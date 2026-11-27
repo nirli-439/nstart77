@@ -25,6 +25,7 @@ public partial class App : Application
     private System.Threading.Timer? _updatePollTimer;
     private string? _lastNotifiedUpdateVersion;
     private string _lastBalloonAction = "launcher";
+    private bool _notifiedReady;
 
     private DatabaseService? _db;
     private HotkeyService? _hotkeys;
@@ -159,7 +160,8 @@ public partial class App : Application
                 if (_trayIcon != null) _trayIcon.Visible = visible;
             },
             broadcastEvent: BroadcastEvent,
-            quitApp: QuitApp
+            quitApp: QuitApp,
+            onLauncherReady: OnLauncherReady
         );
 
         _mainWindow = new MainWindow(_dispatcher, _db, env);
@@ -230,10 +232,7 @@ public partial class App : Application
         // Sync Windows autorun on boot when running from a non-temporary location
         try
         {
-            var exePath = Environment.ProcessPath ?? "";
-            var tempRoot = Path.GetTempPath();
-            bool isTempSmoke = !string.IsNullOrEmpty(exePath) && exePath.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase);
-            if (!isTempSmoke && (_db.GetSetting("launchAtStartup") ?? "true") == "true")
+            if (!IsTempSmokeRun() && (_db.GetSetting("launchAtStartup") ?? "true") == "true")
                 BridgeDispatcher.SetWindowsStartup(true);
         }
         catch { }
@@ -266,12 +265,8 @@ public partial class App : Application
         });
         _updatePollTimer = new System.Threading.Timer(_ => _ = CheckForUpdatesAndNotifyAsync(), null, TimeSpan.FromHours(4), TimeSpan.FromHours(4));
 
-        // Pre-warm main window off-screen briefly or show on startup unless --minimized
-        bool minimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
-        if (!minimized)
-        {
-            ShowLauncherWithRoute(null);
-        }
+        // Start minimized in the tray and pre-warm WebView2 + data invisibly so it pops "ready to use"
+        _mainWindow.PrewarmOffscreen();
         }
         catch (Exception ex)
         {
@@ -330,6 +325,27 @@ public partial class App : Application
         }
     }
 
+    private void OnLauncherReady()
+    {
+        _mainWindow?.CompletePrewarm();
+        if (_notifiedReady) return;
+        _notifiedReady = true;
+        if (IsTempSmokeRun()) return;
+
+        var hotkey = _hotkeys?.CurrentStatus.ActiveLauncherHotkey ?? "Alt+Space";
+        ShowWindowsNotification(
+            "nstart77 is ready to use",
+            $"Minimized in your tray. Press {hotkey} (or Win) anytime, or click here to open.",
+            "launcher");
+    }
+
+    private static bool IsTempSmokeRun()
+    {
+        var exePath = Environment.ProcessPath ?? "";
+        var tempRoot = Path.GetTempPath();
+        return !string.IsNullOrEmpty(exePath) && exePath.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase);
+    }
+
     private void ToggleLauncher()
     {
         if (_mainWindow == null) return;
@@ -382,6 +398,7 @@ public partial class App : Application
         menu.Items.Add("Floating Notes", null, (_, _) => _notesWindow?.Toggle());
         menu.Items.Add("Settings & Themes...", null, (_, _) => _settingsWindow?.OpenTab("general"));
         menu.Items.Add("Indexing & Ignored Folders...", null, (_, _) => _settingsWindow?.OpenTab("file-search"));
+        menu.Items.Add("Quick Guide (5 Steps)...", null, (_, _) => ShowLauncherWithRoute("tour"));
         menu.Items.Add("Check for Updates...", null, (_, _) => _settingsWindow?.OpenTab("about"));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => QuitApp());

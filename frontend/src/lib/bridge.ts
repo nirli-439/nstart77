@@ -572,6 +572,8 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
       return { ok: true, message: 'Launched package operation' } as T;
     case 'app.createShortcuts':
       return { ok: true, message: 'Created Start Menu & Desktop shortcuts' } as T;
+    case 'app.launcherReady':
+      return true as T;
     case 'keyboard.setRemapPaused':
     case 'keyboard.setCaptureMode':
     case 'keyboard.resetRemaps':

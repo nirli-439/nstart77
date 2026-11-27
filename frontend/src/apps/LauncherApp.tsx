@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Command, Cpu, Crop, ExternalLink, EyeOff,
-  FolderSearch, Gamepad2, Globe, HardDrive, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Package, Paintbrush,
+  FolderSearch, Gamepad2, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Package, Paintbrush,
   Pipette, Power, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
 } from 'lucide-react';
@@ -74,6 +74,38 @@ function AppIcon({ src }: { src?: string }) {
   if (!src || failed) return <AppWindow size={15} />;
   return <img src={src} alt="" onError={() => setFailed(true)} />;
 }
+
+const TOUR_STEPS: {
+  title: string;
+  desc: string;
+  keys: string[];
+}[] = [
+  {
+    title: 'Launch & Install Software',
+    desc: 'Type to search apps, Start Menu shortcuts & Steam/Epic games, or install missing software straight from Winget & Chocolatey.',
+    keys: ['Alt+Space', 'Win', 'Ctrl+1..9'],
+  },
+  {
+    title: 'Calculator, Currency & Ask Gemini',
+    desc: 'Calculate math, convert live currencies ($100, 100 usd to ils), check timezones, or type "g <question>" to ask the Gemini Desktop popup.',
+    keys: ['$100', '100 usd to ils', 'g <prompt>'],
+  },
+  {
+    title: 'Home Folder & Google Drive Search',
+    desc: 'Search indexed Home folder files and synced Google Drives. Press Ctrl+I on any result to ignore its folder from indexing.',
+    keys: ['Search Files', 'Search Google Drive', 'Ctrl+I'],
+  },
+  {
+    title: 'Task Switcher, Clipboard & Notes',
+    desc: 'Switch open windows visually with Alt+Tab (Alt+1..9), search Clipboard History with OCR, open Floating Notes, or manage apps in AppControl.',
+    keys: ['Alt+Tab', 'Alt+Shift+V', 'Alt+Shift+N'],
+  },
+  {
+    title: 'Key Remaps, Action Menu & Settings',
+    desc: 'CapsLock switches input language (Shift+CapsLock for real CapsLock). Press Ctrl+K for actions or Ctrl+, for Settings.',
+    keys: ['CapsLock', 'Ctrl+K', 'Ctrl+,'],
+  },
+];
 
 function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
   if (wmLayout) {
@@ -176,11 +208,14 @@ export const LauncherApp: React.FC = () => {
   const [currencyRates, setCurrencyRates] = useState<CurrencyRatesResponse | null>(null);
   const [bootPhase, setBootPhase] = useState<'loading' | 'ready'>('loading');
   const [bootStatus, setBootStatus] = useState('Loading settings & theme...');
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const inlineArgRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<number>();
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const readySentRef = useRef(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -234,8 +269,17 @@ export const LauncherApp: React.FC = () => {
       callBridge<CurrencyRatesResponse>('calc.currencyRates').then((res) => {
         if (res) setCurrencyRates(res);
       }).catch(() => {});
+
+      if (boot.settings.tourDismissed !== 'true') {
+        setTourOpen(true);
+        setTourStep(0);
+      }
     } finally {
       setBootPhase('ready');
+      if (!readySentRef.current) {
+        readySentRef.current = true;
+        callBridge('app.launcherReady').catch(() => {});
+      }
       setTimeout(() => searchRef.current?.focus(), 20);
     }
   }, []);
@@ -250,6 +294,10 @@ export const LauncherApp: React.FC = () => {
       setSelectedIndex(0);
       if (p?.route === 'clipboard') {
         setRoute('clipboard');
+      } else if (p?.route === 'tour') {
+        setRoute('root');
+        setTourOpen(true);
+        setTourStep(0);
       } else if (p?.route === 'alttab:next') {
         setRoute('switch-windows');
         setSwitcherTrigger((s) => ({ seq: s.seq + 1, mode: 'next' }));
@@ -423,6 +471,13 @@ export const LauncherApp: React.FC = () => {
         case 'open-settings':
           await callBridge('window.hide');
           await callBridge('window.openSettings', { tab: 'general' });
+          break;
+        case 'open-tour':
+          setRoute('root');
+          setQuery('');
+          setSelectedIndex(0);
+          setTourOpen(true);
+          setTourStep(0);
           break;
         case 'open-themes':
           await callBridge('window.hide');
@@ -1468,7 +1523,7 @@ export const LauncherApp: React.FC = () => {
               setSelectedIndex(0);
               searchRef.current?.focus();
             }}
-            title="Back (Esc)"
+            title="Back to main search (Esc)"
           >
             <ArrowLeft size={14} />
           </button>
@@ -1499,6 +1554,7 @@ export const LauncherApp: React.FC = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={placeholderText}
+            title="Search apps, files, Google Drive, Winget/Choco, math/currency ($100), or type 'g <question>' to ask Gemini"
             autoFocus
           />
         )}
@@ -1992,29 +2048,130 @@ export const LauncherApp: React.FC = () => {
       {!isCompact && (
         <div className="ray-footer">
           <div className="ray-footer-left">
-            <span className="ray-brand-dot">
+            <span className="ray-brand-dot" title="nstart77 is running locally in the background">
               <Sparkles size={10} />
             </span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {route === 'emoji' ? emojiStatus : route === 'root' ? 'nstart77' : routeTitle[route]}
             </span>
+            <button
+              type="button"
+              className="ray-action-trigger"
+              style={{ height: 22, padding: '0 6px', color: tourOpen ? 'var(--accent)' : 'var(--color-text-secondary)' }}
+              title="Quick Guide: 5-step walkthrough of how to use nstart77"
+              onClick={() => {
+                setTourOpen((o) => !o);
+                setTourStep(0);
+              }}
+            >
+              <HelpCircle size={13} />
+              <span style={{ fontSize: 11 }}>Guide</span>
+            </button>
+            <button
+              type="button"
+              className="ray-action-trigger"
+              style={{ height: 22, padding: '0 6px', color: 'var(--color-text-secondary)' }}
+              title="Open Settings (Ctrl+,) — customize hotkeys, currencies, key remaps & ignored folders"
+              onClick={() => {
+                callBridge('window.hide');
+                callBridge('window.openSettings', { tab: 'general' });
+              }}
+            >
+              <Settings size={13} />
+            </button>
           </div>
 
           <div className="ray-footer-right">
             {activeActions[0] && (
-              <button className="ray-action-trigger" onClick={() => activeActions[0].onSelect()}>
+              <button
+                className="ray-action-trigger"
+                title={`Run "${activeActions[0].title}" (Enter)`}
+                onClick={() => activeActions[0].onSelect()}
+              >
                 <span>{activeActions[0].title}</span>
                 <Shortcut keys={activeActions[0].shortcut ?? ['↵']} />
               </button>
             )}
             <div className="ray-footer-divider" />
-            <button className="ray-action-trigger" onClick={() => setActionPanelOpen((o) => !o)}>
+            <button
+              className="ray-action-trigger"
+              title="Open Actions Menu (Ctrl+K) — reveal, copy, uninstall, ignore folder & more"
+              onClick={() => setActionPanelOpen((o) => !o)}
+            >
               <span>Actions</span>
               <Shortcut keys={['Ctrl', 'K']} />
             </button>
           </div>
         </div>
       )}
+
+      {tourOpen && !isCompact && (() => {
+        const step = TOUR_STEPS[Math.min(tourStep, TOUR_STEPS.length - 1)];
+        const closeTour = () => {
+          setTourOpen(false);
+          setSettings((prev) => ({ ...prev, tourDismissed: 'true' }));
+          callBridge('settings.set', { key: 'tourDismissed', value: 'true' }).catch(() => {});
+          searchRef.current?.focus();
+        };
+        return (
+          <div className="ray-tour-card" role="dialog" aria-label="Quick Guide">
+            <div className="ray-tour-header">
+              <span className="ray-tour-step-badge">Step {tourStep + 1} of {TOUR_STEPS.length}</span>
+              <button
+                type="button"
+                className="ray-btn"
+                style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+                title="Close Quick Guide"
+                onClick={closeTour}
+              >
+                Skip
+              </button>
+            </div>
+            <div className="ray-tour-title">{step.title}</div>
+            <div className="ray-tour-desc">{step.desc}</div>
+            <div className="ray-tour-shortcuts">
+              {step.keys.map((k) => (
+                <span key={k} className="ray-kbd">{k}</span>
+              ))}
+            </div>
+            <div className="ray-tour-footer">
+              <div className="ray-tour-dots">
+                {TOUR_STEPS.map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`ray-tour-dot ${idx === tourStep ? 'is-active' : ''}`}
+                    style={{ cursor: 'pointer' }}
+                    title={`Jump to step ${idx + 1}`}
+                    onClick={() => setTourStep(idx)}
+                  />
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="ray-btn"
+                  style={{ height: 26, padding: '0 10px', fontSize: 11.5 }}
+                  disabled={tourStep === 0}
+                  onClick={() => setTourStep((s) => Math.max(0, s - 1))}
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  className="ray-btn primary"
+                  style={{ height: 26, padding: '0 12px', fontSize: 11.5 }}
+                  onClick={() => {
+                    if (tourStep >= TOUR_STEPS.length - 1) closeTour();
+                    else setTourStep((s) => s + 1);
+                  }}
+                >
+                  {tourStep >= TOUR_STEPS.length - 1 ? 'Got it' : 'Next'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       <ActionPanel open={actionPanelOpen} actions={activeActions} onClose={() => { setActionPanelOpen(false); searchRef.current?.focus(); }} />
 

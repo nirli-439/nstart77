@@ -42,6 +42,7 @@ public sealed class BridgeDispatcher
     private readonly Action<bool> _setTrayVisible;
     private readonly Action<string, object?> _broadcastEvent;
     private readonly Action _quitApp;
+    private readonly Action _onLauncherReady;
 
     private static readonly HttpClient _ratesHttp = new() { Timeout = TimeSpan.FromSeconds(8) };
 
@@ -83,7 +84,8 @@ public sealed class BridgeDispatcher
         Action<string> setTrayStatus,
         Action<bool> setTrayVisible,
         Action<string, object?> broadcastEvent,
-        Action quitApp)
+        Action quitApp,
+        Action onLauncherReady)
     {
         _db = db;
         _hotkeys = hotkeys;
@@ -117,6 +119,7 @@ public sealed class BridgeDispatcher
         _setTrayVisible = setTrayVisible;
         _broadcastEvent = broadcastEvent;
         _quitApp = quitApp;
+        _onLauncherReady = onLauncherReady;
     }
 
     public async Task<string> HandleMessageAsync(string rawJson)
@@ -200,6 +203,10 @@ public sealed class BridgeDispatcher
 
             case "app.quit":
                 System.Windows.Application.Current.Dispatcher.Invoke(_quitApp);
+                return true;
+
+            case "app.launcherReady":
+                System.Windows.Application.Current.Dispatcher.Invoke(_onLauncherReady);
                 return true;
 
             case "app.createShortcuts":

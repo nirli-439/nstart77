@@ -17,8 +17,11 @@ public partial class MainWindow : Window
     private readonly CoreWebView2Environment _env;
     private bool _isInitialized;
     private bool _webViewReady;
+    private bool _isPrewarming;
     private bool _suppressDeactivateHide;
     private DateTime _lastShownUtc = DateTime.MinValue;
+
+    public bool IsPrewarmed { get; private set; }
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -32,7 +35,7 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         Deactivated += (_, _) =>
         {
-            if (_suppressDeactivateHide || !IsVisible) return;
+            if (_isPrewarming || _suppressDeactivateHide || !IsVisible) return;
             if ((DateTime.UtcNow - _lastShownUtc).TotalMilliseconds < 200) return;
             HideLauncher();
         };
@@ -65,7 +68,28 @@ public partial class MainWindow : Window
         _webViewReady = true;
         WebView.Visibility = Visibility.Visible;
         LoadingOverlay.Visibility = Visibility.Collapsed;
-        if (IsVisible) WebView.Focus();
+        if (IsVisible && !_isPrewarming) WebView.Focus();
+    }
+
+    public void PrewarmOffscreen()
+    {
+        if (IsVisible || IsPrewarmed) return;
+        _isPrewarming = true;
+        ShowActivated = false;
+        Opacity = 0;
+        Left = -32000;
+        Top = -32000;
+        Show();
+    }
+
+    public void CompletePrewarm()
+    {
+        IsPrewarmed = true;
+        if (!_isPrewarming) return;
+        _isPrewarming = false;
+        Hide();
+        Opacity = 1;
+        ShowActivated = true;
     }
 
     public static void ConfigureWebView(CoreWebView2 core, DatabaseService db, BridgeDispatcher dispatcher)
@@ -97,6 +121,9 @@ public partial class MainWindow : Window
 
     public void ShowLauncher(string? route = null)
     {
+        _isPrewarming = false;
+        Opacity = 1;
+        ShowActivated = true;
         _lastShownUtc = DateTime.UtcNow;
         PositionOnMonitor();
         Show();

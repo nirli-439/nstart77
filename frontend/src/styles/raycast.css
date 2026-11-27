@@ -719,6 +719,94 @@ html, body, #root {
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 
+/* 5-Step Quick Guide Popover */
+.ray-tour-card {
+  position: absolute;
+  left: 14px;
+  bottom: 48px;
+  width: 390px;
+  max-width: calc(100% - 28px);
+  padding: 13px 15px 12px;
+  border-radius: 11px;
+  background: var(--panel-bg, #1f1f24);
+  border: 1px solid var(--fg-20);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 50;
+  animation: ray-tour-in 140ms ease-out;
+}
+
+@keyframes ray-tour-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ray-tour-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ray-tour-step-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-10);
+  color: var(--accent);
+  border: 1px solid var(--accent-20);
+}
+
+.ray-tour-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.ray-tour-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.ray-tour-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ray-tour-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--fg-10);
+}
+
+.ray-tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ray-tour-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fg-20);
+  transition: width 140ms ease, background 140ms ease;
+}
+
+.ray-tour-dot.is-active {
+  width: 14px;
+  background: var(--accent);
+}
+
 /* Forms & Modals */
 .ray-form {
   padding: 16px 20px;

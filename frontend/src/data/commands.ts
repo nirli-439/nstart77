@@ -66,6 +66,7 @@ export interface PersonalCommandDef {
     | 'ask-gemini'
     | 'gemini-popup'
     | 'gemini-clipboard'
+    | 'open-tour'
     | 'quit';
   hasInlineArg?: boolean;
   inlinePlaceholder?: string;
@@ -170,6 +171,7 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:toggle-compact', title: 'Toggle Compact Mode', subtitle: 'Switch launcher between Compact bar and Expanded list', category: 'nstart77', icon: 'layout-grid', keywords: ['compact', 'expanded', 'window mode'], specialAction: 'toggle-compact' },
   { id: 'util:reload-apps', title: 'Reload Applications & Games', subtitle: 'Rescan installed Windows apps and Steam/Epic games', category: 'nstart77', icon: 'refresh-cw', keywords: ['refresh', 'rescan', 'apps', 'games'], specialAction: 'reload-apps' },
   { id: 'cmd:check-updates', title: 'Check for Updates', subtitle: 'Check GitHub Releases for a newer version of nstart77', category: 'nstart77', icon: 'refresh-cw', keywords: ['update', 'upgrade', 'github', 'version', 'release'], specialAction: 'check-updates' },
+  { id: 'cmd:quick-guide', title: 'Quick Guide (5-Step Tour)', subtitle: 'Interactive 5-step walkthrough of nstart77 features and shortcuts', category: 'nstart77', icon: 'book-open', keywords: ['help', 'guide', 'tour', 'tips', 'tooltips', 'how to', 'shortcuts'], specialAction: 'open-tour' },
   { id: 'cmd:quit', title: 'Quit nstart77', subtitle: 'Exit the background launcher and tray process', category: 'nstart77', icon: 'power', specialAction: 'quit' },
 
   // Developer & Personal Clipboard Utilities (100% Local)

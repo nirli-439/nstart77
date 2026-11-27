@@ -237,6 +237,7 @@ public sealed class BridgeDispatcher
                         _ = Task.Run(() =>
                         {
                             var refreshed = _apps.GetApps(true);
+                            _apps.RestartWatchers();
                             _broadcastEvent("apps:changed", refreshed);
                         });
                     }

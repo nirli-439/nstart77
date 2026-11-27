@@ -22,6 +22,9 @@ public partial class App : Application
     private CancellationTokenSource? _showEventCts;
     private NotifyIcon? _trayIcon;
     private Icon? _trayIconGraphic;
+    private System.Threading.Timer? _updatePollTimer;
+    private string? _lastNotifiedUpdateVersion;
+    private string _lastBalloonAction = "launcher";
 
     private DatabaseService? _db;
     private HotkeyService? _hotkeys;
@@ -216,19 +219,33 @@ public partial class App : Application
 
         SetupTrayIcon();
 
-        // Background GitHub update check 5s after startup
+        _apps.AppsUpdated += list => BroadcastEvent("apps:changed", list);
+        _apps.NewAppsDetected += added =>
+        {
+            BroadcastEvent("apps:newDetected", added);
+            if ((_db?.GetSetting("notifyNewApps") ?? "true") != "true") return;
+
+            string title = added.Count == 1
+                ? "New Software Detected — nstart77"
+                : $"{added.Count} New Apps Detected — nstart77";
+            string body = added.Count == 1
+                ? $"{added[0].Name} is ready to run. Click to configure a shortcut."
+                : $"{string.Join(", ", added.Take(2).Select(a => a.Name))}{(added.Count > 2 ? $" (+{added.Count - 2} more)" : "")} added to nstart77. Click to set shortcuts.";
+            ShowWindowsNotification(title, body, "new-apps");
+        };
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(2500);
+            _apps?.StartWatching();
+        });
+
+        // Background GitHub update check 5s after startup + every 4 hours
         _ = Task.Run(async () =>
         {
             await Task.Delay(5000);
-            try
-            {
-                if (_update == null || (_db?.GetSetting("autoCheckUpdates") ?? "true") != "true") return;
-                var info = await _update.CheckForUpdatesAsync();
-                if (info.UpdateAvailable)
-                    BroadcastEvent("update:available", info);
-            }
-            catch { }
+            await CheckForUpdatesAndNotifyAsync();
         });
+        _updatePollTimer = new System.Threading.Timer(_ => _ = CheckForUpdatesAndNotifyAsync(), null, TimeSpan.FromHours(4), TimeSpan.FromHours(4));
 
         // Pre-warm main window off-screen briefly or show on startup unless --minimized
         bool minimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
@@ -360,6 +377,15 @@ public partial class App : Application
             if (args.Button == MouseButtons.Left)
                 ToggleLauncher();
         };
+        _trayIcon.BalloonTipClicked += (_, _) =>
+        {
+            if (_lastBalloonAction == "update")
+                _settingsWindow?.OpenTab("about");
+            else if (_lastBalloonAction == "new-apps")
+                _settingsWindow?.OpenTab("applications");
+            else
+                ShowLauncherWithRoute(null);
+        };
 
         // Set Visible = true strictly AFTER Icon, Text, and ContextMenuStrip are assigned
         _trayIcon.Visible = (_db?.GetSetting("showInTray") ?? "true") == "true";
@@ -413,6 +439,43 @@ public partial class App : Application
         catch { }
     }
 
+    private async Task CheckForUpdatesAndNotifyAsync()
+    {
+        try
+        {
+            if (_update == null || (_db?.GetSetting("autoCheckUpdates") ?? "true") != "true") return;
+            var info = await _update.CheckForUpdatesAsync();
+            if (info.UpdateAvailable)
+            {
+                BroadcastEvent("update:available", info);
+                if ((_db?.GetSetting("notifyUpdates") ?? "true") == "true" &&
+                    !string.Equals(_lastNotifiedUpdateVersion, info.LatestVersion, StringComparison.OrdinalIgnoreCase))
+                {
+                    _lastNotifiedUpdateVersion = info.LatestVersion;
+                    ShowWindowsNotification(
+                        "nstart77 Update Available",
+                        $"Version v{info.LatestVersion} is available on GitHub. Click to install.",
+                        "update");
+                }
+            }
+        }
+        catch { }
+    }
+
+    private void ShowWindowsNotification(string title, string body, string clickAction)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                _lastBalloonAction = clickAction;
+                if (_trayIcon != null && _trayIcon.Visible)
+                    _trayIcon.ShowBalloonTip(7000, title, body, ToolTipIcon.Info);
+            }
+            catch { }
+        });
+    }
+
     private void LogError(string context, Exception ex)
     {
         try
@@ -431,6 +494,8 @@ public partial class App : Application
         try { _showEvent?.Set(); } catch { }
         try { _showEvent?.Dispose(); } catch { }
         try { _showEventCts?.Dispose(); } catch { }
+        try { _updatePollTimer?.Dispose(); } catch { }
+        try { _apps?.Dispose(); } catch { }
         if (_trayIcon != null)
         {
             _trayIcon.Visible = false;

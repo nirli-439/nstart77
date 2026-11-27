@@ -19,6 +19,7 @@ A 100% local personal Windows launcher, `Alt+Tab` task switcher, window manager,
 - **Full Home Folder File Indexer:** Background crawler indexes `%USERPROFILE%` (Home folder) + custom scopes to a local cache (`file_index.tsv`) with live indexing progress in File Search, Settings, and the launcher bar.
 - **Winget & Chocolatey Package Installer:** Search software on Winget, Microsoft Store, and Chocolatey (automatic root-search fallback when an app isn't installed locally) with one-click install, upgrade, uninstall, and elevated install.
 - **Custom Shortcuts & Key Remapper:** Remap any single key or shortcut globally in **Settings → Keyboard** (`CapsLock → Switch Input Language` enabled by default; `Shift+CapsLock` toggles real CapsLock).
+- **Live Update & New-App Notifications:** Automatic periodic GitHub update notifications and real-time `FileSystemWatcher` detection when new runnable software shortcuts arrive on the device.
 
 ## Build, Run & Release
 ```powershell

@@ -602,8 +602,14 @@ export const SettingsApp: React.FC = () => {
                   <Row title="Show in System Tray" desc="Show quick-access icon in the Windows notification area">
                     <Toggle checked={settings.showInTray !== 'false'} onChange={(v) => updateSetting('showInTray', String(v))} />
                   </Row>
-                  <Row title="Automatically Check for Updates" desc="Check GitHub Releases (nirli-439/nstart77) shortly after launch">
+                  <Row title="Automatically Check for Updates" desc="Check GitHub Releases (nirli-439/nstart77) on startup and every 4 hours">
                     <Toggle checked={settings.autoCheckUpdates !== 'false'} onChange={(v) => updateSetting('autoCheckUpdates', String(v))} />
+                  </Row>
+                  <Row title="Update Notifications" desc="Show a Windows notification when a new nstart77 version arrives">
+                    <Toggle checked={settings.notifyUpdates !== 'false'} onChange={(v) => updateSetting('notifyUpdates', String(v))} />
+                  </Row>
+                  <Row title="New Software Notifications" desc="Notify when new apps or runnable shortcuts are installed on your device">
+                    <Toggle checked={settings.notifyNewApps !== 'false'} onChange={(v) => updateSetting('notifyNewApps', String(v))} />
                   </Row>
                   <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">
                     <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />

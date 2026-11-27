@@ -165,6 +165,7 @@ export const LauncherApp: React.FC = () => {
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState<UpdateCheckInfo | null>(null);
+  const [newAppsBanner, setNewAppsBanner] = useState<AppInfo[]>([]);
   const [fileIndex, setFileIndex] = useState<FileIndexStatus | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
@@ -293,6 +294,9 @@ export const LauncherApp: React.FC = () => {
     const unsub10 = onBridgeEvent<FileIndexStatus>('files:indexProgress', (st) => {
       if (st) setFileIndex(st);
     });
+    const unsub11 = onBridgeEvent<AppInfo[]>('apps:newDetected', (added) => {
+      if (Array.isArray(added) && added.length > 0) setNewAppsBanner(added);
+    });
     return () => {
       unsub1();
       unsub2();
@@ -304,6 +308,7 @@ export const LauncherApp: React.FC = () => {
       unsub8();
       unsub9();
       unsub10();
+      unsub11();
     };
   }, [refreshData]);
 
@@ -1409,6 +1414,52 @@ export const LauncherApp: React.FC = () => {
               >
                 Install Update
               </button>
+            </div>
+          )}
+
+          {newAppsBanner.length > 0 && route === 'root' && query === '' && (
+            <div
+              style={{
+                margin: '6px 10px 2px',
+                padding: '6px 10px',
+                borderRadius: 7,
+                background: 'rgba(16, 185, 129, 0.14)',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                color: 'var(--color-text-primary)',
+                fontSize: 11.5,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                New software ready:{' '}
+                <strong>
+                  {newAppsBanner.slice(0, 2).map((a) => a.name).join(', ')}
+                  {newAppsBanner.length > 2 ? ` (+${newAppsBanner.length - 2})` : ''}
+                </strong>
+              </span>
+              <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                <button
+                  className="ray-btn"
+                  style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+                  onClick={() => {
+                    callBridge('window.openSettings', { tab: 'applications' });
+                    setNewAppsBanner([]);
+                  }}
+                >
+                  Set Shortcut
+                </button>
+                <button
+                  className="ray-btn"
+                  style={{ height: 22, width: 22, padding: 0, fontSize: 12 }}
+                  title="Dismiss"
+                  onClick={() => setNewAppsBanner([])}
+                >
+                  ×
+                </button>
+              </div>
             </div>
           )}
 

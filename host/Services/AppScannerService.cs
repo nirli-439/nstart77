@@ -9,12 +9,20 @@ using System.Text.Json;
 
 namespace RaycastPersonal.Services;
 
-public sealed class AppScannerService
+public sealed class AppScannerService : IDisposable
 {
     private readonly DatabaseService _db;
     private List<AppInfo> _cachedApps = new();
     private readonly object _lock = new();
     private bool _scanning;
+
+    private readonly List<FileSystemWatcher> _watchers = new();
+    private System.Threading.Timer? _watchDebounceTimer;
+    private HashSet<string> _knownAppKeys = new(StringComparer.OrdinalIgnoreCase);
+    private bool _baselineCaptured;
+
+    public event Action<List<AppInfo>>? AppsUpdated;
+    public event Action<List<AppInfo>>? NewAppsDetected;
 
     private static readonly string[] ExcludedKeywords =
     {
@@ -215,9 +223,30 @@ public sealed class AppScannerService
             }
 
             var sorted = map.Values.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            List<AppInfo>? newlyDetected = null;
             lock (_lock)
             {
                 _cachedApps = sorted;
+                if (!_baselineCaptured)
+                {
+                    _knownAppKeys = new HashSet<string>(sorted.Select(a => a.Id).Concat(sorted.Select(a => a.Name)), StringComparer.OrdinalIgnoreCase);
+                    _baselineCaptured = true;
+                }
+                else
+                {
+                    newlyDetected = sorted
+                        .Where(a => !_knownAppKeys.Contains(a.Id) && !_knownAppKeys.Contains(a.Name))
+                        .ToList();
+                    foreach (var a in sorted)
+                    {
+                        _knownAppKeys.Add(a.Id);
+                        _knownAppKeys.Add(a.Name);
+                    }
+                }
+            }
+            if (newlyDetected != null && newlyDetected.Count > 0)
+            {
+                try { NewAppsDetected?.Invoke(newlyDetected); } catch { }
             }
             return sorted;
         }
@@ -891,6 +920,101 @@ public sealed class AppScannerService
         catch { }
 
         return games.Values.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public void StartWatching()
+    {
+        RestartWatchers();
+    }
+
+    public void RestartWatchers()
+    {
+        lock (_lock)
+        {
+            foreach (var w in _watchers)
+            {
+                try { w.Dispose(); } catch { }
+            }
+            _watchers.Clear();
+
+            var dirs = GetConfiguredScopes()
+                .Select(ExpandScopePath)
+                .Concat(new[]
+                {
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+                    Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+                    Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
+                })
+                .Where(d => !string.IsNullOrWhiteSpace(d) && Directory.Exists(d))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var dir in dirs)
+            {
+                try
+                {
+                    var fsw = new FileSystemWatcher(dir)
+                    {
+                        IncludeSubdirectories = true,
+                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime | NotifyFilters.LastWrite,
+                        EnableRaisingEvents = true
+                    };
+                    fsw.Created += OnShortcutFsChanged;
+                    fsw.Renamed += OnShortcutFsChanged;
+                    _watchers.Add(fsw);
+                }
+                catch { }
+            }
+        }
+    }
+
+    private void OnShortcutFsChanged(object sender, FileSystemEventArgs e)
+    {
+        try
+        {
+            var ext = Path.GetExtension(e.FullPath);
+            if (!ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase) &&
+                !ext.Equals(".url", StringComparison.OrdinalIgnoreCase) &&
+                !ext.Equals(".appref-ms", StringComparison.OrdinalIgnoreCase) &&
+                !ext.Equals(".exe", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            lock (_lock)
+            {
+                if (_watchDebounceTimer == null)
+                {
+                    _watchDebounceTimer = new System.Threading.Timer(_ =>
+                    {
+                        try
+                        {
+                            var updated = RefreshApps();
+                            AppsUpdated?.Invoke(updated);
+                        }
+                        catch { }
+                    }, null, 2500, Timeout.Infinite);
+                }
+                else
+                {
+                    _watchDebounceTimer.Change(2500, Timeout.Infinite);
+                }
+            }
+        }
+        catch { }
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            try { _watchDebounceTimer?.Dispose(); } catch { }
+            _watchDebounceTimer = null;
+            foreach (var w in _watchers)
+            {
+                try { w.Dispose(); } catch { }
+            }
+            _watchers.Clear();
+        }
     }
 
     private static string HashId(string input)

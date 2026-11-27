@@ -295,6 +295,8 @@ public sealed class DatabaseService
             ["clipboardMaxItems"] = "500",
             ["clipboardExcludedApps"] = "KeePass,1Password,Bitwarden",
             ["autoCheckUpdates"] = "true",
+            ["notifyUpdates"] = "true",
+            ["notifyNewApps"] = "true",
             ["windowGap"] = "8",
             ["almostMaximizeRatio"] = "0.9",
             ["notesOpacity"] = "0.96",

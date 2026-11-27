@@ -32,6 +32,36 @@ public sealed class DatabaseService
         MigrateLegacyDataIfNeeded(localApp, DataDirectory);
         InitializeSchema();
         SeedDefaultsIfFirstRun();
+        MigrateFileScopesToHomeIfNeeded();
+    }
+
+    private void MigrateFileScopesToHomeIfNeeded()
+    {
+        try
+        {
+            if (GetSetting("fileIndexHomeMigrated") == "1") return;
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!Directory.Exists(home)) return;
+
+            var raw = GetSetting("fileSearchScopes");
+            List<string> scopes = new();
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                try { scopes = JsonSerializer.Deserialize<List<string>>(raw) ?? new(); } catch { }
+            }
+
+            if (!scopes.Any(s => string.Equals(s.TrimEnd('\\'), home.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
+            {
+                var homePrefix = home.TrimEnd('\\') + "\\";
+                var kept = scopes
+                    .Where(s => !s.StartsWith(homePrefix, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                kept.Insert(0, home);
+                SetSetting("fileSearchScopes", JsonSerializer.Serialize(kept));
+            }
+            SetSetting("fileIndexHomeMigrated", "1");
+        }
+        catch { }
     }
 
     private void MigrateLegacyDataIfNeeded(string localApp, string targetDir)
@@ -244,10 +274,7 @@ public sealed class DatabaseService
             ["notesAlwaysOnTop"] = "true",
             ["fileSearchScopes"] = JsonSerializer.Serialize(new[]
             {
-                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
-                Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             }.Where(Directory.Exists).Distinct().ToArray()),
             ["scriptDirectories"] = JsonSerializer.Serialize(new[] { ScriptsDirectory }),
         };

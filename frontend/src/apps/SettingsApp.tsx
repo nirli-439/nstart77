@@ -6,7 +6,7 @@ import {
   Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
 } from 'lucide-react';
 import {
-  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, HotkeyStatus, onBridgeEvent,
+  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, FileIndexStatus, HotkeyStatus, onBridgeEvent,
   UpdateCheckInfo, UpdateProgressEvent,
 } from '../lib/bridge';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
@@ -203,6 +203,7 @@ export const SettingsApp: React.FC = () => {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
+  const [fileIndex, setFileIndex] = useState<FileIndexStatus | null>(null);
 
   const [studio, setStudio] = useState<CustomTheme>({
     id: 'custom-personal',
@@ -251,6 +252,7 @@ export const SettingsApp: React.FC = () => {
     callBridge<AppInfo[]>('apps.list').then(setApps);
     callBridge<AppInfo[]>('games.list').then(setGames);
     callBridge<UpdateCheckInfo>('update.status').then((u) => { if (u) setUpdateInfo(u); }).catch(() => {});
+    callBridge<FileIndexStatus>('files.indexStatus').then((f) => { if (f) setFileIndex(f); }).catch(() => {});
 
     const u1 = onBridgeEvent<{ tab: string }>('settings:tab', (p) => {
       if (p?.tab) {
@@ -277,6 +279,9 @@ export const SettingsApp: React.FC = () => {
     const u7 = onBridgeEvent<UpdateProgressEvent>('update:progress', (prog) => {
       if (prog) setUpdateProgress(prog);
     });
+    const u8 = onBridgeEvent<FileIndexStatus>('files:indexProgress', (st) => {
+      if (st) setFileIndex(st);
+    });
     return () => {
       u1();
       u2();
@@ -285,6 +290,7 @@ export const SettingsApp: React.FC = () => {
       u5();
       u6();
       u7();
+      u8();
     };
   }, []);
 
@@ -1147,6 +1153,59 @@ export const SettingsApp: React.FC = () => {
 
             {nav === 'file-search' && (
               <>
+                <div className="ray-settings-group">
+                  <Row
+                    title={
+                      fileIndex?.isIndexing
+                        ? `Indexing Home Folder… ${fileIndex.percent}%`
+                        : `File Search Index (${(fileIndex?.indexedCount ?? 0).toLocaleString()} items)`
+                    }
+                    desc={
+                      fileIndex?.isIndexing
+                        ? `${fileIndex.indexedCount.toLocaleString()} files found across ${fileIndex.directoriesScanned.toLocaleString()} folders${fileIndex.currentFolder ? ` · ${fileIndex.currentFolder}` : ''}`
+                        : fileIndex?.lastIndexedAt
+                          ? `Last indexed: ${new Date(fileIndex.lastIndexedAt).toLocaleString()}`
+                          : 'Indexes your Home folder and custom scopes in the background'
+                    }
+                  >
+                    <button
+                      className="ray-btn"
+                      disabled={fileIndex?.isIndexing}
+                      onClick={async () => {
+                        const st = await callBridge<FileIndexStatus>('files.reindex');
+                        if (st) setFileIndex(st);
+                        flash('Indexing started');
+                      }}
+                    >
+                      <RotateCcw size={13} /> {fileIndex?.isIndexing ? 'Indexing...' : 'Reindex Now'}
+                    </button>
+                    <button
+                      className="ray-btn"
+                      onClick={async () => {
+                        await callBridge('files.resetScopes');
+                        flash('Reset scopes to Home folder');
+                      }}
+                    >
+                      Reset to Home
+                    </button>
+                  </Row>
+                  {fileIndex?.isIndexing && (
+                    <div style={{ padding: '0 16px 12px' }}>
+                      <div style={{ width: '100%', height: 5, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${Math.max(4, fileIndex.percent)}%`,
+                            height: '100%',
+                            background: 'var(--accent)',
+                            transition: 'width 160ms ease',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="ray-settings-section-title">Indexed Folders</div>
                 <div className="ray-settings-group">
                   {fileScopes.map((dir, i) => (
                     <div key={`${dir}-${i}`} className="ray-settings-row" style={{ padding: '9px 14px' }}>

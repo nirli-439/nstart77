@@ -345,6 +345,18 @@ export interface UpdateProgressEvent {
   message: string;
 }
 
+export interface FileIndexStatus {
+  isIndexing: boolean;
+  indexedCount: number;
+  directoriesScanned: number;
+  totalTopDirs: number;
+  completedTopDirs: number;
+  percent: number;
+  currentFolder: string;
+  lastIndexedAt: number;
+  scopes: string[];
+}
+
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
 const pending = new Map<string, Pending>();
 const listeners = new Map<string, Set<(payload: any) => void>>();
@@ -452,6 +464,20 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
     case 'quicklinks.list': return mockStore.quicklinks as T;
     case 'notes.list': return mockStore.notes as T;
     case 'files.search': return [] as T;
+    case 'files.indexStatus':
+    case 'files.reindex':
+      return {
+        isIndexing: false,
+        indexedCount: 0,
+        directoriesScanned: 0,
+        totalTopDirs: 0,
+        completedTopDirs: 0,
+        percent: 100,
+        currentFolder: '',
+        lastIndexedAt: 0,
+        scopes: [],
+      } as T;
+    case 'files.resetScopes': return [] as T;
     case 'system.processes': return [{ pid: 1000, name: 'chrome', memoryMb: 420.5, windowTitle: 'New Tab' }] as T;
     case 'wm.listWindows': return [] as T;
     case 'appcontrol.snapshot':

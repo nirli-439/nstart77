@@ -160,6 +160,12 @@ public partial class App : Application
         _clipboard.ItemCaptured += item => BroadcastEvent("clipboard:updated", item);
         _clipboard.Initialize();
         _snippets.Start();
+        _files.IndexProgressChanged += status => BroadcastEvent("files:indexProgress", status);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1500);
+            _files?.StartIndexing();
+        });
         _winKey.StartMenuTriggered += ToggleLauncher;
         _winKey.AltTabTriggered += reverse =>
         {

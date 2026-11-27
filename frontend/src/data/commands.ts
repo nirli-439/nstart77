@@ -56,6 +56,7 @@ export interface PersonalCommandDef {
     | 'reload-apps'
     | 'toggle-compact'
     | 'check-updates'
+    | 'reindex-files'
     | 'quit';
   hasInlineArg?: boolean;
   inlinePlaceholder?: string;
@@ -121,7 +122,8 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
 
   { id: 'cmd:snippets', title: 'Search Snippets', subtitle: 'Create, search and auto-expand text snippets', category: 'Snippets', icon: 'scissors', extensionId: 'snippets', keywords: ['expand', 'template', 'text'], route: 'snippets' },
   { id: 'cmd:quicklinks', title: 'Quicklinks', subtitle: 'Open frequently used websites, searches and folders', category: 'Quicklinks', icon: 'link', extensionId: 'quicklinks', keywords: ['bookmark', 'url', 'web'], route: 'quicklinks' },
-  { id: 'cmd:files', title: 'Search Files', subtitle: 'Find files and folders across your PC', category: 'File Search', icon: 'folder-search', extensionId: 'file-search', keywords: ['finder', 'explorer', 'documents'], route: 'files' },
+  { id: 'cmd:files', title: 'Search Files', subtitle: 'Find files and folders across your Home folder & scopes', category: 'File Search', icon: 'folder-search', extensionId: 'file-search', keywords: ['finder', 'explorer', 'documents', 'home'], route: 'files' },
+  { id: 'cmd:reindex-files', title: 'Reindex Home Folder Files', subtitle: 'Rebuild the local file search index across your Home folder', category: 'File Search', icon: 'refresh-cw', extensionId: 'file-search', keywords: ['index', 'reindex', 'files', 'home', 'search', 'refresh'], specialAction: 'reindex-files' },
   { id: 'cmd:dictionary', title: 'Define Word', subtitle: 'Look up English word definitions, phonetics and synonyms', category: 'Dictionary', icon: 'book-open', extensionId: 'dictionary', keywords: ['dictionary', 'meaning', 'synonyms', 'word'], route: 'dictionary' },
   { id: 'cmd:notes', title: 'Floating Notes', subtitle: 'Toggle always-on-top scratchpad notes window', category: 'Notes', icon: 'sticky-note', keywords: ['scratchpad', 'markdown', 'memo'], specialAction: 'open-notes' },
   { id: 'cmd:wm', title: 'Window Management', subtitle: 'Browse and trigger all 27 window snap layouts', category: 'Window Management', icon: 'layout-grid', extensionId: 'window-management', keywords: ['tile', 'snap', 'resize', 'move'], route: 'window-management' },

@@ -16,6 +16,7 @@ A 100% local personal Windows launcher, `Alt+Tab` task switcher, window manager,
 - **Window Management (27 Layouts):** DWM-border-compensated tiling (`Left Half`, `Right Half`, `Almost Maximize`, `Thirds`, `Quarters`, `Next Display`, `Restore`, etc.).
 - **Inline Calculator, Floating Notes, Emoji Picker, Color Eyedropper, Script Commands, Theme Studio & Backups:** All stored locally under `%LOCALAPPDATA%\nstart77\data.db`.
 - **Built-in GitHub Self-Updater:** Automatic & on-demand update checks against GitHub Releases (`Check for Updates` command, tray menu, or **Settings → About**), SHA-256 verification, and one-click update & restart.
+- **Full Home Folder File Indexer:** Background crawler indexes `%USERPROFILE%` (Home folder) + custom scopes to a local cache (`file_index.tsv`) with live indexing progress in File Search, Settings, and the launcher bar.
 
 ## Build, Run & Release
 ```powershell

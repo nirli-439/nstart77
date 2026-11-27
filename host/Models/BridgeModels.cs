@@ -383,3 +383,16 @@ public sealed class UpdateCheckDto
     public bool IsSelfContained { get; set; }
     public string? Error { get; set; }
 }
+
+public sealed class FileIndexStatusDto
+{
+    public bool IsIndexing { get; set; }
+    public int IndexedCount { get; set; }
+    public int DirectoriesScanned { get; set; }
+    public int TotalTopDirs { get; set; }
+    public int CompletedTopDirs { get; set; }
+    public int Percent { get; set; }
+    public string CurrentFolder { get; set; } = "";
+    public long LastIndexedAt { get; set; }
+    public List<string> Scopes { get; set; } = new();
+}

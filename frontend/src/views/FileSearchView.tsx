@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Copy, File, Folder, FolderOpen, Terminal } from 'lucide-react';
-import { callBridge, FilePreview, FileSearchResult } from '../lib/bridge';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Copy, File, Folder, FolderOpen, RefreshCw, Terminal } from 'lucide-react';
+import { callBridge, FileIndexStatus, FilePreview, FileSearchResult, onBridgeEvent } from '../lib/bridge';
 import type { ActionItem } from '../components/ActionPanel';
 
 interface Props {
@@ -28,25 +28,51 @@ export const FileSearchView: React.FC<Props> = ({
   const [results, setResults] = useState<FileSearchResult[]>([]);
   const [preview, setPreview] = useState<FilePreview | null>(null);
   const [loading, setLoading] = useState(false);
+  const [indexStatus, setIndexStatus] = useState<FileIndexStatus | null>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const wasIndexingRef = useRef(false);
+  const queryRef = useRef(query);
+  queryRef.current = query;
+
+  const runSearch = useCallback(async (q: string) => {
+    setLoading(true);
+    try {
+      const res = await callBridge<FileSearchResult[]>('files.search', { query: q, limit: 60 });
+      setResults(Array.isArray(res) ? res : []);
+      setSelectedIndex(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [setSelectedIndex]);
+
+  useEffect(() => {
+    callBridge<FileIndexStatus>('files.indexStatus').then((st) => {
+      if (st) {
+        setIndexStatus(st);
+        wasIndexingRef.current = st.isIndexing;
+      }
+    }).catch(() => {});
+
+    return onBridgeEvent<FileIndexStatus>('files:indexProgress', (st) => {
+      if (!st) return;
+      setIndexStatus(st);
+      if (wasIndexingRef.current && !st.isIndexing) {
+        runSearch(queryRef.current);
+      }
+      wasIndexingRef.current = st.isIndexing;
+    });
+  }, [runSearch]);
 
   useEffect(() => {
     rowRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
   useEffect(() => {
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const res = await callBridge<FileSearchResult[]>('files.search', { query, limit: 60 });
-        setResults(res);
-        setSelectedIndex(0);
-      } finally {
-        setLoading(false);
-      }
-    }, 120);
+    const timer = setTimeout(() => {
+      runSearch(query);
+    }, 90);
     return () => clearTimeout(timer);
-  }, [query, setSelectedIndex]);
+  }, [query, runSearch]);
 
   const current = results[selectedIndex];
 
@@ -65,8 +91,20 @@ export const FileSearchView: React.FC<Props> = ({
   }, [current?.path]);
 
   useEffect(() => {
+    const reindexAction: ActionItem = {
+      id: 'reindex',
+      title: 'Reindex Home Folder Files',
+      shortcut: ['Ctrl', 'R'],
+      icon: <RefreshCw size={14} />,
+      onSelect: async () => {
+        const st = await callBridge<FileIndexStatus>('files.reindex');
+        if (st) setIndexStatus(st);
+        showToast('Reindexing Home folder files...');
+      },
+    };
+
     if (!current) {
-      setActions([]);
+      setActions([reindexAction]);
       return;
     }
     setActions([
@@ -101,65 +139,124 @@ export const FileSearchView: React.FC<Props> = ({
           showToast('Path Copied');
         },
       },
+      reindexAction,
     ]);
   }, [current, setActions, showToast]);
 
   return (
-    <div className="ray-split">
-      <div className="ray-split-left">
-        {loading && results.length === 0 ? (
-          <div className="ray-empty">Searching files...</div>
-        ) : results.length === 0 ? (
-          <div className="ray-empty">No matching files found</div>
-        ) : (
-          results.map((f, idx) => (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      {indexStatus?.isIndexing ? (
+        <div
+          style={{
+            padding: '7px 14px',
+            borderBottom: '1px solid var(--border-subtle)',
+            background: 'rgba(59, 130, 246, 0.08)',
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, marginBottom: 4 }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              Indexing Home folder… <strong>{indexStatus.indexedCount.toLocaleString()}</strong> files
+              {indexStatus.currentFolder ? ` (${indexStatus.currentFolder})` : ''}
+            </span>
+            <span style={{ flexShrink: 0, color: 'var(--color-text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+              {indexStatus.percent}%
+            </span>
+          </div>
+          <div style={{ width: '100%', height: 3, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
             <div
-              key={f.path}
-              ref={(el) => { rowRefs.current[idx] = el; }}
-              className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
-              onClick={() => setSelectedIndex(idx)}
-              onDoubleClick={() => callBridge('files.open', { path: f.path })}
-            >
-              <div className="ray-row-icon">
-                {f.isDirectory ? <Folder size={15} style={{ color: 'var(--blue)' }} /> : <File size={15} />}
-              </div>
-              <div className="ray-row-main">
-                <span className="ray-row-title">{f.name}</span>
-              </div>
+              style={{
+                width: `${Math.max(4, indexStatus.percent)}%`,
+                height: '100%',
+                background: 'var(--accent)',
+                transition: 'width 160ms ease',
+              }}
+            />
+          </div>
+        </div>
+      ) : indexStatus && (
+        <div
+          style={{
+            padding: '4px 14px',
+            borderBottom: '1px solid var(--border-subtle)',
+            fontSize: 11,
+            color: 'var(--color-text-secondary)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <span>{indexStatus.indexedCount.toLocaleString()} indexed items across {indexStatus.scopes.length} scope{indexStatus.scopes.length === 1 ? '' : 's'}</span>
+          <button
+            className="ray-btn"
+            style={{ height: 20, padding: '0 7px', fontSize: 10.5 }}
+            onClick={() => callBridge<FileIndexStatus>('files.reindex').then((st) => { if (st) setIndexStatus(st); })}
+          >
+            <RefreshCw size={10} /> Reindex
+          </button>
+        </div>
+      )}
+
+      <div className="ray-split" style={{ flex: 1, minHeight: 0 }}>
+        <div className="ray-split-left">
+          {loading && results.length === 0 ? (
+            <div className="ray-empty">Searching files...</div>
+          ) : results.length === 0 ? (
+            <div className="ray-empty">
+              {indexStatus?.isIndexing ? 'Indexing files in background...' : 'No matching files found'}
             </div>
-          ))
-        )}
-      </div>
-      <div className="ray-split-right">
-        {current ? (
-          <>
-            <div className="ray-preview-body">
-              {preview?.kind === 'image' && preview.imageUrl ? (
-                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
-                  <img src={preview.imageUrl} alt={current.name} style={{ maxWidth: '100%', maxHeight: 230, borderRadius: 8 }} />
+          ) : (
+            results.map((f, idx) => (
+              <div
+                key={f.path}
+                ref={(el) => { rowRefs.current[idx] = el; }}
+                className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+                onClick={() => setSelectedIndex(idx)}
+                onDoubleClick={() => callBridge('files.open', { path: f.path })}
+              >
+                <div className="ray-row-icon">
+                  {f.isDirectory ? <Folder size={15} style={{ color: 'var(--blue)' }} /> : <File size={15} />}
                 </div>
-              ) : preview?.kind === 'text' && preview.textContent ? (
-                <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'var(--font-mono)', fontSize: 11.5, lineHeight: 1.5 }}>
-                  {preview.textContent}
-                </pre>
-              ) : (
-                <div className="ray-empty" style={{ minHeight: 160 }}>
-                  {current.isDirectory ? <Folder size={38} opacity={0.45} /> : <File size={38} opacity={0.45} />}
-                  <div style={{ fontSize: 13, color: 'var(--color-text-primary)', fontWeight: 500 }}>{current.name}</div>
-                  <div style={{ fontSize: 11.5, wordBreak: 'break-all' }}>{current.path}</div>
+                <div className="ray-row-main">
+                  <span className="ray-row-title">{f.name}</span>
+                  <span className="ray-row-subtitle" style={{ fontSize: 11 }}>{f.directory}</span>
                 </div>
-              )}
-            </div>
-            <div className="ray-preview-meta">
-              <div className="ray-meta-row"><span className="ray-meta-label">Name</span><span>{current.name}</span></div>
-              <div className="ray-meta-row"><span className="ray-meta-label">Where</span><span style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{current.directory}</span></div>
-              <div className="ray-meta-row"><span className="ray-meta-label">Size</span><span>{current.isDirectory ? 'Folder' : formatBytes(current.sizeBytes)}</span></div>
-              <div className="ray-meta-row"><span className="ray-meta-label">Modified</span><span>{new Date(current.modifiedAt).toLocaleString()}</span></div>
-            </div>
-          </>
-        ) : (
-          <div className="ray-empty">Type to search local files & folders</div>
-        )}
+              </div>
+            ))
+          )}
+        </div>
+        <div className="ray-split-right">
+          {current ? (
+            <>
+              <div className="ray-preview-body">
+                {preview?.kind === 'image' && preview.imageUrl ? (
+                  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
+                    <img src={preview.imageUrl} alt={current.name} style={{ maxWidth: '100%', maxHeight: 230, borderRadius: 8 }} />
+                  </div>
+                ) : preview?.kind === 'text' && preview.textContent ? (
+                  <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'var(--font-mono)', fontSize: 11.5, lineHeight: 1.5 }}>
+                    {preview.textContent}
+                  </pre>
+                ) : (
+                  <div className="ray-empty" style={{ minHeight: 160 }}>
+                    {current.isDirectory ? <Folder size={38} opacity={0.45} /> : <File size={38} opacity={0.45} />}
+                    <div style={{ fontSize: 13, color: 'var(--color-text-primary)', fontWeight: 500 }}>{current.name}</div>
+                    <div style={{ fontSize: 11.5, wordBreak: 'break-all' }}>{current.path}</div>
+                  </div>
+                )}
+              </div>
+              <div className="ray-preview-meta">
+                <div className="ray-meta-row"><span className="ray-meta-label">Name</span><span>{current.name}</span></div>
+                <div className="ray-meta-row"><span className="ray-meta-label">Where</span><span style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{current.directory}</span></div>
+                <div className="ray-meta-row"><span className="ray-meta-label">Size</span><span>{current.isDirectory ? 'Folder' : formatBytes(current.sizeBytes)}</span></div>
+                <div className="ray-meta-row"><span className="ray-meta-label">Modified</span><span>{new Date(current.modifiedAt).toLocaleString()}</span></div>
+              </div>
+            </>
+          ) : (
+            <div className="ray-empty">Type to search local files & folders</div>
+          )}
+        </div>
       </div>
     </div>
   );

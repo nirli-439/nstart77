@@ -235,6 +235,10 @@ public sealed class BridgeDispatcher
                             _broadcastEvent("apps:changed", refreshed);
                         });
                     }
+                    else if (key == "fileSearchScopes")
+                    {
+                        _files.StartIndexing(force: true);
+                    }
 
                     _broadcastEvent("settings:changed", new { key, value = val, all = _db.GetAllSettings(), systemAppearance = GetWindowsAppearance() });
                     return _hotkeys.CurrentStatus;
@@ -419,6 +423,24 @@ public sealed class BridgeDispatcher
             // File Search
             case "files.search":
                 return await Task.Run(() => _files.Search(GetString(p, "query") ?? "", GetInt(p, "limit", 60)));
+
+            case "files.indexStatus":
+                return _files.GetIndexStatus();
+
+            case "files.reindex":
+                _files.StartIndexing(force: true);
+                return _files.GetIndexStatus();
+
+            case "files.resetScopes":
+                {
+                    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                    var scopes = Directory.Exists(home) ? new[] { home } : Array.Empty<string>();
+                    var val = JsonSerializer.Serialize(scopes);
+                    _db.SetSetting("fileSearchScopes", val);
+                    _files.StartIndexing(force: true);
+                    _broadcastEvent("settings:changed", new { key = "fileSearchScopes", value = val, all = _db.GetAllSettings(), systemAppearance = GetWindowsAppearance() });
+                    return scopes;
+                }
 
             case "files.preview":
                 return await Task.Run(() => _files.GetPreview(GetString(p, "path") ?? ""));

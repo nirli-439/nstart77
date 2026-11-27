@@ -1,6 +1,7 @@
 using RaycastPersonal.Models;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 
 namespace RaycastPersonal.Services;
@@ -8,11 +9,30 @@ namespace RaycastPersonal.Services;
 public sealed class FileSearchService
 {
     private readonly DatabaseService _db;
+    private readonly string _cachePath;
+    private readonly object _indexLock = new();
+    private CancellationTokenSource? _indexCts;
+    private volatile FileSearchResultDto[] _index = Array.Empty<FileSearchResultDto>();
+    private bool _hasStarted;
+
+    private bool _isIndexing;
+    private int _indexedCount;
+    private int _directoriesScanned;
+    private int _totalTopDirs;
+    private int _completedTopDirs;
+    private int _percent;
+    private string _currentFolder = "";
+    private long _lastIndexedAt;
+    private List<string> _lastScopes = new();
+
+    public event Action<FileIndexStatusDto>? IndexProgressChanged;
 
     private static readonly HashSet<string> ExcludedDirs = new(StringComparer.OrdinalIgnoreCase)
     {
         "node_modules", ".git", ".hg", ".svn", "bin", "obj", ".vs", ".idea", "__pycache__",
-        "$RECYCLE.BIN", "System Volume Information", ".venv", "venv", "dist", "target", ".tools"
+        "$RECYCLE.BIN", "System Volume Information", ".venv", "venv", "dist", "target", ".tools",
+        ".cache", ".nuget", ".gradle", ".cargo", ".rustup", ".npm", ".pnpm-store",
+        "OneDriveTemp", "Application Data", "Local Settings", "Cookies", "NetHood", "PrintHood", "Recent", "SendTo", "Templates"
     };
 
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -30,6 +50,8 @@ public sealed class FileSearchService
     public FileSearchService(DatabaseService db)
     {
         _db = db;
+        _cachePath = Path.Combine(_db.DataDirectory, "file_index.tsv");
+        LoadCacheFromDisk();
     }
 
     public List<string> GetScopes()
@@ -41,20 +63,69 @@ public sealed class FileSearchService
             {
                 var parsed = JsonSerializer.Deserialize<List<string>>(raw);
                 if (parsed != null && parsed.Count > 0)
-                    return parsed.Where(Directory.Exists).ToList();
+                {
+                    var valid = parsed.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    if (valid.Count > 0) return valid;
+                }
             }
             catch { }
         }
-        return new List<string>();
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Directory.Exists(home) ? new List<string> { home } : new List<string>();
     }
 
-    public List<FileSearchResultDto> Search(string query, int limit = 60)
+    public FileIndexStatusDto GetIndexStatus()
     {
-        var scopes = GetScopes();
-        var results = new List<FileSearchResultDto>();
-        var q = (query ?? "").Trim();
-        var terms = q.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        lock (_indexLock)
+        {
+            return new FileIndexStatusDto
+            {
+                IsIndexing = _isIndexing,
+                IndexedCount = _isIndexing ? _indexedCount : _index.Length,
+                DirectoriesScanned = _directoriesScanned,
+                TotalTopDirs = _totalTopDirs,
+                CompletedTopDirs = _completedTopDirs,
+                Percent = _percent,
+                CurrentFolder = _currentFolder,
+                LastIndexedAt = _lastIndexedAt,
+                Scopes = _lastScopes.Count > 0 ? new List<string>(_lastScopes) : GetScopes()
+            };
+        }
+    }
 
+    public void StartIndexing(bool force = false)
+    {
+        CancellationToken token;
+        lock (_indexLock)
+        {
+            if (_isIndexing && !force) return;
+            _indexCts?.Cancel();
+            _indexCts?.Dispose();
+            _indexCts = new CancellationTokenSource();
+            token = _indexCts.Token;
+            _hasStarted = true;
+
+            _lastScopes = GetScopes();
+            _isIndexing = true;
+            _indexedCount = 0;
+            _directoriesScanned = 0;
+            _totalTopDirs = 0;
+            _completedTopDirs = 0;
+            _percent = 0;
+            _currentFolder = _lastScopes.FirstOrDefault() ?? "";
+        }
+
+        EmitStatus();
+
+        _ = Task.Run(() => RunIndexingPass(_lastScopes, token), token);
+    }
+
+    private void RunIndexingPass(List<string> scopes, CancellationToken ct)
+    {
+        const int maxDepth = 10;
+        const int maxEntries = 300_000;
+
+        var collected = new List<FileSearchResultDto>(16384);
         var opts = new EnumerationOptions
         {
             IgnoreInaccessible = true,
@@ -62,64 +133,288 @@ public sealed class FileSearchService
             AttributesToSkip = FileAttributes.System | FileAttributes.Hidden
         };
 
-        var queue = new Queue<(string Dir, int Depth)>();
-        foreach (var s in scopes)
-            if (Directory.Exists(s)) queue.Enqueue((s, 0));
-
-        int visited = 0;
-        const int maxVisited = 25000;
-        const int maxDepth = 5;
-
-        while (queue.Count > 0 && results.Count < limit * 2 && visited < maxVisited)
+        try
         {
-            var (dir, depth) = queue.Dequeue();
-            IEnumerable<FileSystemInfo> entries;
-            try
+            // Build top-level unit list across scopes so progress % advances smoothly
+            var workUnits = new List<string>();
+            foreach (var scope in scopes)
             {
-                entries = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", opts);
-            }
-            catch { continue; }
-
-            foreach (var entry in entries)
-            {
-                visited++;
-                bool isDir = entry is DirectoryInfo;
-                if (isDir && ExcludedDirs.Contains(entry.Name)) continue;
-
-                bool matched = terms.Length == 0 || terms.All(t =>
-                    entry.Name.Contains(t, StringComparison.OrdinalIgnoreCase) ||
-                    entry.FullName.Contains(t, StringComparison.OrdinalIgnoreCase));
-
-                if (matched)
+                if (ct.IsCancellationRequested || !Directory.Exists(scope)) continue;
+                bool skipAppData = !IsExplicitAppDataScope(scope);
+                IEnumerable<FileSystemInfo> rootItems;
+                try
                 {
-                    long size = 0;
-                    if (entry is FileInfo fi) size = fi.Length;
+                    rootItems = new DirectoryInfo(scope).EnumerateFileSystemInfos("*", opts);
+                }
+                catch { continue; }
 
-                    results.Add(new FileSearchResultDto
+                foreach (var entry in rootItems)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    if (entry is DirectoryInfo dirInfo)
                     {
-                        Name = entry.Name,
-                        Path = entry.FullName,
-                        Directory = Path.GetDirectoryName(entry.FullName) ?? dir,
-                        Extension = isDir ? "folder" : entry.Extension.ToLowerInvariant(),
-                        IsDirectory = isDir,
-                        SizeBytes = size,
-                        ModifiedAt = new DateTimeOffset(entry.LastWriteTimeUtc).ToUnixTimeMilliseconds()
-                    });
+                        if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                        if (ExcludedDirs.Contains(dirInfo.Name)) continue;
+                        if (skipAppData && dirInfo.Name.Equals("AppData", StringComparison.OrdinalIgnoreCase)) continue;
+                        workUnits.Add(dirInfo.FullName);
+                    }
+                    collected.Add(ToDto(entry, scope));
+                }
+            }
+
+            lock (_indexLock)
+            {
+                _totalTopDirs = Math.Max(1, workUnits.Count);
+                _completedTopDirs = 0;
+                _indexedCount = collected.Count;
+            }
+            EmitStatus();
+
+            var lastEmit = DateTime.UtcNow;
+            int lastSnapshotCount = 0;
+
+            foreach (var topDir in workUnits)
+            {
+                if (ct.IsCancellationRequested || collected.Count >= maxEntries) break;
+
+                var stack = new Stack<(string Dir, int Depth)>();
+                stack.Push((topDir, 1));
+
+                while (stack.Count > 0 && !ct.IsCancellationRequested && collected.Count < maxEntries)
+                {
+                    var (dir, depth) = stack.Pop();
+                    IEnumerable<FileSystemInfo> entries;
+                    try
+                    {
+                        entries = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", opts);
+                    }
+                    catch { continue; }
+
+                    int dirsNow;
+                    lock (_indexLock)
+                    {
+                        _directoriesScanned++;
+                        _currentFolder = Path.GetFileName(dir);
+                        if (string.IsNullOrEmpty(_currentFolder)) _currentFolder = dir;
+                        dirsNow = _directoriesScanned;
+                    }
+
+                    foreach (var entry in entries)
+                    {
+                        if (ct.IsCancellationRequested || collected.Count >= maxEntries) break;
+                        bool isDir = entry is DirectoryInfo;
+                        if (isDir)
+                        {
+                            if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                            if (ExcludedDirs.Contains(entry.Name)) continue;
+                            if (depth < maxDepth)
+                                stack.Push((entry.FullName, depth + 1));
+                        }
+
+                        collected.Add(ToDto(entry, dir));
+                    }
+
+                    if (collected.Count - lastSnapshotCount >= 2500)
+                    {
+                        lastSnapshotCount = collected.Count;
+                        _index = collected.ToArray();
+                    }
+
+                    if ((DateTime.UtcNow - lastEmit).TotalMilliseconds >= 180)
+                    {
+                        lastEmit = DateTime.UtcNow;
+                        lock (_indexLock)
+                        {
+                            _indexedCount = collected.Count;
+                            _percent = Math.Clamp((int)Math.Floor(_completedTopDirs * 99.0 / Math.Max(1, _totalTopDirs)), 1, 99);
+                        }
+                        EmitStatus();
+                    }
                 }
 
-                if (isDir && depth < maxDepth)
-                    queue.Enqueue((entry.FullName, depth + 1));
+                lock (_indexLock)
+                {
+                    _completedTopDirs++;
+                    _indexedCount = collected.Count;
+                    _percent = Math.Clamp((int)Math.Floor(_completedTopDirs * 99.0 / Math.Max(1, _totalTopDirs)), 1, 99);
+                }
 
-                if (visited >= maxVisited || results.Count >= limit * 2) break;
+                if ((DateTime.UtcNow - lastEmit).TotalMilliseconds >= 120)
+                {
+                    lastEmit = DateTime.UtcNow;
+                    EmitStatus();
+                }
             }
+
+            if (ct.IsCancellationRequested) return;
+
+            var finalArray = collected.ToArray();
+            _index = finalArray;
+            SaveCacheToDisk(finalArray);
+
+            lock (_indexLock)
+            {
+                _isIndexing = false;
+                _indexedCount = finalArray.Length;
+                _percent = 100;
+                _currentFolder = "";
+                _lastIndexedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            }
+            EmitStatus();
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer reindex call
+        }
+        catch
+        {
+            lock (_indexLock)
+            {
+                _isIndexing = false;
+                _percent = 100;
+                _currentFolder = "";
+            }
+            EmitStatus();
+        }
+    }
+
+    public List<FileSearchResultDto> Search(string query, int limit = 60)
+    {
+        if (_index.Length == 0 && !_hasStarted)
+            StartIndexing();
+
+        var snapshot = _index;
+        var q = (query ?? "").Trim();
+        var terms = q.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (terms.Length == 0)
+        {
+            return snapshot
+                .OrderByDescending(r => r.ModifiedAt)
+                .Take(limit)
+                .ToList();
         }
 
-        // Rank exact prefix matches first, then most recently modified
-        return results
-            .OrderByDescending(r => terms.Length > 0 && r.Name.StartsWith(terms[0], StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(r => r.ModifiedAt)
+        var nameStartMatches = new List<FileSearchResultDto>();
+        var nameMatches = new List<FileSearchResultDto>();
+        var pathMatches = new List<FileSearchResultDto>();
+
+        foreach (var item in snapshot)
+        {
+            if (terms.All(t => item.Name.Contains(t, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (item.Name.StartsWith(terms[0], StringComparison.OrdinalIgnoreCase))
+                    nameStartMatches.Add(item);
+                else
+                    nameMatches.Add(item);
+                continue;
+            }
+
+            if (terms.All(t => item.Path.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                pathMatches.Add(item);
+        }
+
+        return nameStartMatches
+            .OrderByDescending(r => r.ModifiedAt)
+            .Concat(nameMatches.OrderByDescending(r => r.ModifiedAt))
+            .Concat(pathMatches.OrderByDescending(r => r.ModifiedAt))
             .Take(limit)
             .ToList();
+    }
+
+    private static bool IsExplicitAppDataScope(string scope)
+    {
+        return scope.Contains("AppData", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static FileSearchResultDto ToDto(FileSystemInfo entry, string parentDir)
+    {
+        bool isDir = entry is DirectoryInfo;
+        long size = 0;
+        if (entry is FileInfo fi)
+        {
+            try { size = fi.Length; } catch { }
+        }
+        long mod = 0;
+        try { mod = new DateTimeOffset(entry.LastWriteTimeUtc).ToUnixTimeMilliseconds(); } catch { }
+
+        return new FileSearchResultDto
+        {
+            Name = entry.Name,
+            Path = entry.FullName,
+            Directory = Path.GetDirectoryName(entry.FullName) ?? parentDir,
+            Extension = isDir ? "folder" : entry.Extension.ToLowerInvariant(),
+            IsDirectory = isDir,
+            SizeBytes = size,
+            ModifiedAt = mod
+        };
+    }
+
+    private void EmitStatus()
+    {
+        try { IndexProgressChanged?.Invoke(GetIndexStatus()); } catch { }
+    }
+
+    private void LoadCacheFromDisk()
+    {
+        try
+        {
+            if (!File.Exists(_cachePath)) return;
+            var lines = File.ReadAllLines(_cachePath, Encoding.UTF8);
+            var list = new List<FileSearchResultDto>(lines.Length);
+            foreach (var line in lines)
+            {
+                if (string.IsNullOrEmpty(line)) continue;
+                var parts = line.Split('\t');
+                if (parts.Length < 4) continue;
+                bool isDir = parts[0] == "1";
+                long.TryParse(parts[1], out long size);
+                long.TryParse(parts[2], out long mod);
+                var fullPath = parts[3];
+                var name = Path.GetFileName(fullPath);
+                if (string.IsNullOrEmpty(name)) name = fullPath;
+
+                list.Add(new FileSearchResultDto
+                {
+                    Name = name,
+                    Path = fullPath,
+                    Directory = Path.GetDirectoryName(fullPath) ?? "",
+                    Extension = isDir ? "folder" : Path.GetExtension(fullPath).ToLowerInvariant(),
+                    IsDirectory = isDir,
+                    SizeBytes = size,
+                    ModifiedAt = mod
+                });
+            }
+
+            _index = list.ToArray();
+            _indexedCount = _index.Length;
+            _lastIndexedAt = new DateTimeOffset(File.GetLastWriteTimeUtc(_cachePath)).ToUnixTimeMilliseconds();
+            _percent = _index.Length > 0 ? 100 : 0;
+        }
+        catch { }
+    }
+
+    private void SaveCacheToDisk(FileSearchResultDto[] items)
+    {
+        try
+        {
+            var tmp = _cachePath + ".tmp";
+            using (var sw = new StreamWriter(tmp, append: false, new UTF8Encoding(false)))
+            {
+                foreach (var it in items)
+                {
+                    sw.Write(it.IsDirectory ? '1' : '0');
+                    sw.Write('\t');
+                    sw.Write(it.SizeBytes);
+                    sw.Write('\t');
+                    sw.Write(it.ModifiedAt);
+                    sw.Write('\t');
+                    sw.WriteLine(it.Path);
+                }
+            }
+            File.Move(tmp, _cachePath, overwrite: true);
+        }
+        catch { }
     }
 
     public FilePreviewDto GetPreview(string path)

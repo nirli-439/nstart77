@@ -6,7 +6,7 @@ import {
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
 } from 'lucide-react';
 import {
-  AppInfo, BootstrapData, callBridge, CommandOverride, CustomExtension, CustomTheme, FrecencyEntry,
+  AppInfo, BootstrapData, callBridge, CommandOverride, CustomExtension, CustomTheme, FileIndexStatus, FrecencyEntry,
   NoteItem, onBridgeEvent, QuicklinkItem, ScriptCommand, ScriptRunResult, SnippetItem, UpdateCheckInfo,
 } from '../lib/bridge';
 import { evaluateCalculator } from '../lib/calculator';
@@ -162,6 +162,7 @@ export const LauncherApp: React.FC = () => {
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState<UpdateCheckInfo | null>(null);
+  const [fileIndex, setFileIndex] = useState<FileIndexStatus | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const inlineArgRef = useRef<HTMLInputElement>(null);
@@ -208,7 +209,9 @@ export const LauncherApp: React.FC = () => {
     setQuicklinks(q);
     setSnippets(s);
     setScripts(sc);
-    setNotes(nts);
+    callBridge<FileIndexStatus>('files.indexStatus').then((st) => {
+      if (st) setFileIndex(st);
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -283,6 +286,9 @@ export const LauncherApp: React.FC = () => {
     const unsub9 = onBridgeEvent<UpdateCheckInfo>('update:available', (info) => {
       if (info?.updateAvailable) setUpdateAvailable(info);
     });
+    const unsub10 = onBridgeEvent<FileIndexStatus>('files:indexProgress', (st) => {
+      if (st) setFileIndex(st);
+    });
     return () => {
       unsub1();
       unsub2();
@@ -293,6 +299,7 @@ export const LauncherApp: React.FC = () => {
       unsub7();
       unsub8();
       unsub9();
+      unsub10();
     };
   }, [refreshData]);
 
@@ -503,8 +510,15 @@ export const LauncherApp: React.FC = () => {
             } else if (res?.error) {
               showToast(`Update check failed: ${res.error}`);
             } else {
-              showToast(`nstart77 v${res?.currentVersion ?? '1.1.0'} is up to date`);
+              showToast(`nstart77 v${res?.currentVersion ?? '1.2.0'} is up to date`);
             }
+          }
+          break;
+        case 'reindex-files':
+          {
+            const st = await callBridge<FileIndexStatus>('files.reindex');
+            if (st) setFileIndex(st);
+            showToast('Indexing Home folder files...');
           }
           break;
         case 'quit':
@@ -1558,6 +1572,36 @@ export const LauncherApp: React.FC = () => {
           {route === 'typing-practice' && (
             <TypingPracticeView setActions={setSubviewActions} />
           )}
+        </div>
+      )}
+
+      {/* Slim Home-Folder Indexing Progress Strip */}
+      {!isCompact && fileIndex?.isIndexing && (
+        <div
+          style={{
+            padding: '4px 14px 5px',
+            borderTop: '1px solid var(--border-subtle)',
+            background: 'rgba(255, 255, 255, 0.025)',
+            fontSize: 11,
+            color: 'var(--color-text-secondary)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              Indexing Home folder… {fileIndex.indexedCount.toLocaleString()} files{fileIndex.currentFolder ? ` · ${fileIndex.currentFolder}` : ''}
+            </span>
+            <span style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{fileIndex.percent}%</span>
+          </div>
+          <div style={{ width: '100%', height: 2.5, borderRadius: 99, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${Math.max(5, fileIndex.percent)}%`,
+                height: '100%',
+                background: 'var(--accent)',
+                transition: 'width 160ms ease',
+              }}
+            />
+          </div>
         </div>
       )}
 

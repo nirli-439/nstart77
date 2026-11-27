@@ -6,7 +6,7 @@ import {
   Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
 } from 'lucide-react';
 import {
-  AppInfo, BootstrapData, callBridge, CommandOverride, CurrencyConfig, CurrencyRatesResponse, CustomTheme, FileIndexStatus, GoogleDriveIndexStatus, HotkeyStatus, isWebViewHost, KeyRemapRule,
+  AppInfo, BootstrapData, callBridge, CommandOverride, CurrencyConfig, CurrencyRatesResponse, CustomTheme, FileIndexStatus, GeminiDesktopStatus, GoogleDriveIndexStatus, HotkeyStatus, isWebViewHost, KeyRemapRule,
   onBridgeEvent, UpdateCheckInfo, UpdateProgressEvent,
 } from '../lib/bridge';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
@@ -28,6 +28,7 @@ type NavId =
   | 'developer'
   | 'emoji'
   | 'file-search'
+  | 'gemini'
   | 'google-drive'
   | 'games'
   | 'navigation'
@@ -81,6 +82,7 @@ const NAV_ITEMS: NavDef[] = [
   { id: 'developer', label: 'Developer', section: 'ext', extensionId: 'color-picker', iconBg: 'linear-gradient(180deg, #10B981, #047857)', keywords: ['color picker', 'kill process'], renderIcon: () => <Code2 size={12} color="#fff" /> },
   { id: 'emoji', label: 'Emoji & Symbols', section: 'ext', iconBg: 'linear-gradient(180deg, #EC4899, #BE185D)', keywords: ['skin tone', 'unicode'], renderIcon: () => <Smile size={12} color="#fff" /> },
   { id: 'file-search', label: 'File Search', section: 'ext', iconBg: 'linear-gradient(180deg, #60A5FA, #2563EB)', keywords: ['folders', 'scopes', 'index', 'ignore', 'exclude', 'ignored folders'], renderIcon: () => <FolderSearch size={12} color="#fff" /> },
+  { id: 'gemini', label: 'Gemini Desktop', section: 'ext', iconBg: 'linear-gradient(135deg, #4285F4, #8B5CF6, #EC4899)', keywords: ['gemini', 'google', 'popup', 'desktop', 'ask', 'chat'], renderIcon: () => <Sparkles size={12} color="#fff" /> },
   { id: 'google-drive', label: 'Google Drive', section: 'ext', extensionId: 'google-drive', iconBg: 'linear-gradient(180deg, #34A853, #137333)', keywords: ['gdrive', 'google drive', 'sync', 'cloud', 'docs', 'sheets', 'ignore', 'exclude', 'ignored folders'], renderIcon: () => <HardDrive size={12} color="#fff" /> },
   { id: 'games', label: 'Games', section: 'ext', extensionId: 'games', iconBg: 'linear-gradient(180deg, #475569, #1E293B)', keywords: ['steam', 'epic'], renderIcon: () => <Gamepad2 size={12} color="#fff" /> },
   { id: 'navigation', label: 'Navigation', section: 'ext', iconBg: 'linear-gradient(180deg, #2563EB, #1E40AF)', keywords: ['switch windows', 'window switcher'], renderIcon: () => <Compass size={12} color="#fff" /> },
@@ -381,6 +383,7 @@ export const SettingsApp: React.FC = () => {
   const [customCurSymbol, setCustomCurSymbol] = useState('');
   const [customCurName, setCustomCurName] = useState('');
   const [customCurRate, setCustomCurRate] = useState('');
+  const [geminiStatus, setGeminiStatus] = useState<GeminiDesktopStatus | null>(null);
 
   const [studio, setStudio] = useState<CustomTheme>({
     id: 'custom-personal',
@@ -432,6 +435,7 @@ export const SettingsApp: React.FC = () => {
     callBridge<FileIndexStatus>('files.indexStatus').then((f) => { if (f) setFileIndex(f); }).catch(() => {});
     callBridge<GoogleDriveIndexStatus>('gdrive.status').then((g) => { if (g) setGdriveIndex(g); }).catch(() => {});
     callBridge<CurrencyRatesResponse>('calc.currencyRates').then((r) => { if (r) setCurrencyRates(r); }).catch(() => {});
+    callBridge<GeminiDesktopStatus>('gemini.status').then((gm) => { if (gm) setGeminiStatus(gm); }).catch(() => {});
 
     const u1 = onBridgeEvent<{ tab: string }>('settings:tab', (p) => {
       if (p?.tab) {
@@ -2017,6 +2021,113 @@ export const SettingsApp: React.FC = () => {
                 </>
               );
             })()}
+            {nav === 'gemini' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row
+                    title={
+                      geminiStatus?.installed
+                        ? `Gemini Desktop ${geminiStatus.running ? '(Running)' : '(Ready to Launch)'}`
+                        : 'Gemini Desktop Not Found'
+                    }
+                    desc={
+                      geminiStatus?.installed
+                        ? `${geminiStatus.executablePath}${geminiStatus.detectedShortcut ? ` · Popup shortcut: ${geminiStatus.detectedShortcut}${geminiStatus.shortcutConflictsWithLauncher ? ' (matches nstart77 hotkey — Auto launches directly)' : ''}` : ''}`
+                        : 'Install Google Gemini for Windows or set the custom executable path below'
+                    }
+                  >
+                    <button
+                      className="ray-btn"
+                      onClick={async () => {
+                        const st = await callBridge<GeminiDesktopStatus>('gemini.status');
+                        if (st) setGeminiStatus(st);
+                        flash('Refreshed Gemini status');
+                      }}
+                    >
+                      <RefreshCw size={13} /> Refresh
+                    </button>
+                    <button
+                      className="ray-btn primary"
+                      onClick={async () => {
+                        const res = await callBridge<{ ok: boolean; message: string }>('gemini.ask', { prompt: '' });
+                        if (res?.message) flash(res.message);
+                      }}
+                    >
+                      <Sparkles size={13} /> Open Popup
+                    </button>
+                  </Row>
+                </div>
+
+                <div className="ray-settings-section-title">Behavior</div>
+                <div className="ray-settings-group">
+                  <Row
+                    title='Show "Ask Gemini" in Root Search'
+                    desc='Type "g <prompt>" or "gemini <prompt>" or pick Ask Gemini from fallback search actions'
+                  >
+                    <Toggle
+                      checked={settings.showGeminiInRoot !== 'false'}
+                      onChange={(v) => updateSetting('showGeminiInRoot', String(v))}
+                    />
+                  </Row>
+                  <Row
+                    title="Auto-Submit Prompt"
+                    desc="Press Enter automatically after pasting your prompt into the Gemini Desktop popup"
+                  >
+                    <Toggle
+                      checked={settings.geminiAutoSubmit !== 'false'}
+                      onChange={(v) => updateSetting('geminiAutoSubmit', String(v))}
+                    />
+                  </Row>
+                  <Row
+                    title="Popup Trigger Mode"
+                    desc="How nstart77 opens the Gemini Desktop popup"
+                  >
+                    <select
+                      className="ray-input"
+                      style={{ width: 220 }}
+                      value={settings.geminiTriggerMode ?? 'auto'}
+                      onChange={(e) => updateSetting('geminiTriggerMode', e.target.value)}
+                    >
+                      <option value="auto">Auto (avoid hotkey conflicts)</option>
+                      <option value="launch">Launch / Focus Gemini.exe</option>
+                      <option value="shortcut">Send Gemini Popup Shortcut</option>
+                    </select>
+                  </Row>
+                  <Row
+                    title="Custom Gemini Executable Path"
+                    desc={settings.geminiAppPath ? settings.geminiAppPath : 'Auto-detected from LocalAppData / Start Menu'}
+                  >
+                    <button
+                      className="ray-btn"
+                      onClick={async () => {
+                        const picked = await callBridge<string | null>('gemini.pickExe');
+                        if (!picked) return;
+                        await updateSetting('geminiAppPath', picked);
+                        const st = await callBridge<GeminiDesktopStatus>('gemini.status');
+                        if (st) setGeminiStatus(st);
+                        flash('Updated Gemini path');
+                      }}
+                    >
+                      <FolderOpen size={13} /> Browse...
+                    </button>
+                    {settings.geminiAppPath && (
+                      <button
+                        className="ray-btn"
+                        onClick={async () => {
+                          await updateSetting('geminiAppPath', '');
+                          const st = await callBridge<GeminiDesktopStatus>('gemini.status');
+                          if (st) setGeminiStatus(st);
+                          flash('Cleared custom Gemini path');
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Gemini Desktop')}
+              </>
+            )}
             {nav === 'calculator' && (() => {
               const currencies = parseCurrenciesSetting(settings.calculatorCurrencies);
               const saveCurrencies = (next: CurrencyConfig[]) => {

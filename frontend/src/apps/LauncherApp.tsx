@@ -110,6 +110,7 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'timer': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FF6363,#D93B3B)' }}><Timer size={12} /></span>;
     case 'keyboard': return <Keyboard size={15} />;
     case 'sparkles': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#A855F7,#7E22CE)' }}><Sparkles size={12} /></span>;
+    case 'gemini': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(135deg,#4285F4,#8B5CF6,#EC4899)' }}><Sparkles size={12} /></span>;
     case 'settings': return <Settings size={15} />;
     case 'paintbrush': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#C084FC,#7C3AED)' }}><Paintbrush size={12} /></span>;
     case 'power': return <Power size={15} style={{ color: 'var(--red)' }} />;
@@ -586,6 +587,42 @@ export const LauncherApp: React.FC = () => {
           await callBridge('window.hide');
           await callBridge('window.openSettings', { tab: 'file-search' });
           break;
+        case 'ask-gemini':
+          if (!inlineArg) {
+            setInlinePrompt({
+              title: 'Ask Gemini',
+              placeholder: 'Ask Gemini anything...',
+              onSubmit: async (val) => {
+                setInlinePrompt(null);
+                setQuery('');
+                const res = await callBridge<{ ok: boolean; message: string }>('gemini.ask', { prompt: val });
+                if (res?.message) showToast(res.message);
+              },
+            });
+            setTimeout(() => inlineArgRef.current?.focus(), 20);
+            return;
+          } else {
+            const res = await callBridge<{ ok: boolean; message: string }>('gemini.ask', { prompt: inlineArg });
+            if (res?.message) showToast(res.message);
+          }
+          break;
+        case 'gemini-popup':
+          {
+            const res = await callBridge<{ ok: boolean; message: string }>('gemini.ask', { prompt: '' });
+            if (res?.message) showToast(res.message);
+          }
+          break;
+        case 'gemini-clipboard':
+          {
+            const clip = await callBridge<string>('clipboard.readText');
+            if (!clip || !clip.trim()) {
+              showToast('Clipboard has no text');
+              return;
+            }
+            const res = await callBridge<{ ok: boolean; message: string }>('gemini.ask', { prompt: clip });
+            if (res?.message) showToast(res.message);
+          }
+          break;
         case 'quit':
           await callBridge('app.quit');
           break;
@@ -1005,6 +1042,43 @@ export const LauncherApp: React.FC = () => {
         if (noLocalMatch) trimmed.unshift(pkgFallback);
         else trimmed.push(pkgFallback);
       }
+      if (settings.showGeminiInRoot !== 'false') {
+        const gPrefix = q.match(/^(?:g|gemini)\s+(.+)$/i);
+        const geminiPrompt = gPrefix ? gPrefix[1].trim() : q;
+        const geminiRow: RootRow = {
+          id: 'fallback:gemini',
+          title: `Ask Gemini "${geminiPrompt}"`,
+          subtitle: 'Gemini Desktop Popup',
+          section: gPrefix ? 'Suggestions' : useSection,
+          tag: 'Gemini Popup',
+          score: gPrefix ? 2100 : -8,
+          icon: renderCommandIcon('gemini'),
+          primaryLabel: 'Ask Gemini',
+          onExecute: async () => {
+            const res = await callBridge<{ ok: boolean; message: string }>('gemini.ask', { prompt: geminiPrompt });
+            if (res?.message) showToast(res.message);
+          },
+          extraActions: [
+            {
+              id: 'gemini-paste-only',
+              title: 'Paste into Gemini Popup Without Sending',
+              shortcut: ['Ctrl', 'Enter'],
+              onSelect: async () => {
+                const res = await callBridge<{ ok: boolean; message: string }>('gemini.ask', { prompt: geminiPrompt, autoSubmit: false });
+                if (res?.message) showToast(res.message);
+              },
+            },
+            {
+              id: 'gemini-web',
+              title: 'Open Gemini in Browser',
+              shortcut: ['Ctrl', 'O'],
+              onSelect: () => callBridge('quicklinks.open', { url: 'https://gemini.google.com/app' }),
+            },
+          ],
+        };
+        if (gPrefix) trimmed.unshift(geminiRow);
+        else trimmed.push(geminiRow);
+      }
       trimmed.push(
         {
           id: 'fallback:files',
@@ -1074,7 +1148,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, executeBuiltin, recordUse, showToast]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, executeBuiltin, recordUse, showToast]);
 
   // Group root rows FIRST and derive flatRootRows in exact visual top-to-bottom order
   const { groupedRoot, flatRootRows } = useMemo(() => {

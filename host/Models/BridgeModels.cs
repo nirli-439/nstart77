@@ -458,3 +458,15 @@ public sealed class GoogleDriveIndexStatusDto
     public long LastIndexedAt { get; set; }
     public List<GoogleDriveRootDto> DetectedDrives { get; set; } = new();
 }
+
+public sealed class GeminiDesktopStatusDto
+{
+    public bool Installed { get; set; }
+    public bool Running { get; set; }
+    public string? ExecutablePath { get; set; }
+    public string? DetectedShortcut { get; set; }
+    public string? DetectedStcShortcut { get; set; }
+    public bool ShortcutConflictsWithLauncher { get; set; }
+    public string TriggerMode { get; set; } = "auto";
+    public bool AutoSubmit { get; set; } = true;
+}

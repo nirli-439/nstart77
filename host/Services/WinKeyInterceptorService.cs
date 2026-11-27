@@ -433,7 +433,7 @@ public sealed class WinKeyInterceptorService : IDisposable
         return list.ToArray();
     }
 
-    private static bool TryParseShortcut(string? raw, out ushort[] mods, out ushort vk, out bool exactModifierVk)
+    internal static bool TryParseShortcut(string? raw, out ushort[] mods, out ushort vk, out bool exactModifierVk)
     {
         mods = Array.Empty<ushort>();
         vk = 0;

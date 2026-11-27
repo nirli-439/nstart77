@@ -44,6 +44,7 @@ public partial class App : Application
     private PackageManagerService? _packages;
     private GoogleDriveService? _gdrive;
     private UpdateService? _update;
+    private GeminiDesktopService? _gemini;
     private BridgeDispatcher? _dispatcher;
 
     private MainWindow? _mainWindow;
@@ -124,6 +125,7 @@ public partial class App : Application
         _packages = new PackageManagerService();
         _gdrive = new GoogleDriveService(_db);
         _update = new UpdateService();
+        _gemini = new GeminiDesktopService(_db, _clipboard);
         _hotkeys = new HotkeyService(_db);
 
         var wv2Data = Path.Combine(_db.DataDirectory, "WebView2");
@@ -132,7 +134,7 @@ public partial class App : Application
 
         _dispatcher = new BridgeDispatcher(
             _db, _hotkeys, _windowManager, _apps, _clipboard, _snippets, _files, _system, _scripts, _colorPicker, _winKey,
-            _chrome, _extensions, _capture, _appControl, _packages, _gdrive, _update,
+            _chrome, _extensions, _capture, _appControl, _packages, _gdrive, _update, _gemini,
             getMainHandle: () => _mainWindow != null ? new WindowInteropHelper(_mainWindow).Handle : 0,
             showLauncher: ToggleOrShowLauncher,
             hideLauncher: () =>

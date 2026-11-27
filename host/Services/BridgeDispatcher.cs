@@ -26,6 +26,7 @@ public sealed class BridgeDispatcher
     private readonly PackageManagerService _packages;
     private readonly GoogleDriveService _gdrive;
     private readonly UpdateService _update;
+    private readonly GeminiDesktopService _gemini;
 
     private readonly Func<nint> _getMainHandle;
     private readonly Action _showLauncher;
@@ -69,6 +70,7 @@ public sealed class BridgeDispatcher
         PackageManagerService packages,
         GoogleDriveService gdrive,
         UpdateService update,
+        GeminiDesktopService gemini,
         Func<nint> getMainHandle,
         Action showLauncher,
         Action hideLauncher,
@@ -101,6 +103,7 @@ public sealed class BridgeDispatcher
         _packages = packages;
         _gdrive = gdrive;
         _update = update;
+        _gemini = gemini;
         _getMainHandle = getMainHandle;
         _showLauncher = showLauncher;
         _hideLauncher = hideLauncher;
@@ -699,6 +702,34 @@ public sealed class BridgeDispatcher
                     _broadcastEvent("currency:ratesUpdated", res);
                     return res;
                 }
+
+            // Gemini Desktop Popup
+            case "gemini.status":
+                return _gemini.GetStatus();
+
+            case "gemini.ask":
+                {
+                    bool? autoSubmitOverride = null;
+                    if (p.HasValue && p.Value.TryGetProperty("autoSubmit", out var asEl) &&
+                        (asEl.ValueKind == JsonValueKind.True || asEl.ValueKind == JsonValueKind.False))
+                    {
+                        autoSubmitOverride = asEl.GetBoolean();
+                    }
+                    var (ok, message) = await _gemini.AskAsync(GetString(p, "prompt"), autoSubmitOverride, _hideLauncher);
+                    return new { ok, message };
+                }
+
+            case "gemini.pickExe":
+                return System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    var dlg = new Microsoft.Win32.OpenFileDialog
+                    {
+                        Title = "Select Gemini Desktop Executable",
+                        Filter = "Executable (*.exe;*.lnk)|*.exe;*.lnk|All files (*.*)|*.*",
+                        CheckFileExists = true
+                    };
+                    return dlg.ShowDialog() == true ? dlg.FileName : null;
+                });
 
             // Focus Timer
             case "focus.sessions":

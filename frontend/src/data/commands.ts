@@ -63,6 +63,9 @@ export interface PersonalCommandDef {
     | 'reindex-gdrive'
     | 'ignore-folder'
     | 'manage-ignored-folders'
+    | 'ask-gemini'
+    | 'gemini-popup'
+    | 'gemini-clipboard'
     | 'quit';
   hasInlineArg?: boolean;
   inlinePlaceholder?: string;
@@ -106,6 +109,9 @@ export const WINDOW_LAYOUTS: {
 export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   // Extension Store & Flagship Extensions
   { id: 'cmd:store', title: 'Store', subtitle: 'Browse, install and create local extensions', category: 'Extensions', icon: 'store', keywords: ['extensions', 'plugins', 'store', 'install', 'marketplace'], route: 'store' },
+  { id: 'cmd:ask-gemini', title: 'Ask Gemini', subtitle: 'Send a prompt directly to the Google Gemini Desktop popup', category: 'Gemini Desktop', icon: 'gemini', keywords: ['gemini', 'ask', 'google', 'popup', 'chat', 'prompt'], specialAction: 'ask-gemini', hasInlineArg: true, inlinePlaceholder: 'Ask Gemini anything...' },
+  { id: 'cmd:gemini-popup', title: 'Open Gemini Desktop Popup', subtitle: 'Open or focus the native Google Gemini Desktop popup window', category: 'Gemini Desktop', icon: 'gemini', keywords: ['gemini', 'popup', 'desktop', 'open', 'chat'], specialAction: 'gemini-popup' },
+  { id: 'cmd:gemini-clipboard', title: 'Ask Gemini About Clipboard', subtitle: 'Open Gemini Desktop popup and send your current clipboard text', category: 'Gemini Desktop', icon: 'gemini', keywords: ['gemini', 'clipboard', 'explain', 'summarize', 'popup'], specialAction: 'gemini-clipboard' },
   { id: 'cmd:translate', title: 'Google Translate', subtitle: 'Translate text across languages instantaneously', category: 'Google Translate', icon: 'languages', extensionId: 'google-translate', keywords: ['translate', 'language', 'hebrew', 'spanish'], route: 'translate' },
   { id: 'cmd:google-search', title: 'Google Search', subtitle: 'Live Google search autocomplete suggestions', category: 'Google Search', icon: 'google', extensionId: 'google-search', keywords: ['google', 'suggest', 'autocomplete', 'web'], route: 'google-search' },
   { id: 'cmd:chrome', title: 'Google Chrome', subtitle: 'Search open tabs, history, downloads, bookmarks & extensions in Chrome', category: 'Google Chrome', icon: 'chrome', extensionId: 'google-chrome', keywords: ['chrome', 'bookmarks', 'history', 'tabs', 'browser', 'downloads'], route: 'chrome', chromeFilter: 'all' },

@@ -256,7 +256,7 @@ public sealed class BridgeDispatcher
                     {
                         _files.StartIndexing(force: true);
                     }
-                    else if (key is "googleDrivePaths" or "googleDriveExcludedFolders")
+                    else if (key is "googleDrivePaths" or "googleDriveExcludedFolders" or "googleDriveIgnoredDrives")
                     {
                         _gdrive.StartIndexing(force: true);
                     }
@@ -968,6 +968,21 @@ public sealed class BridgeDispatcher
                         systemAppearance = GetWindowsAppearance()
                     });
                     return new { ok, message, excluded };
+                }
+
+            case "gdrive.setDriveIgnored":
+                {
+                    var (ok, message, ignored) = _gdrive.SetDriveIgnored(
+                        GetString(p, "rootPath") ?? "",
+                        GetBool(p, "ignored", true));
+                    _broadcastEvent("settings:changed", new
+                    {
+                        key = "googleDriveIgnoredDrives",
+                        value = _db.GetSetting("googleDriveIgnoredDrives") ?? "[]",
+                        all = _db.GetAllSettings(),
+                        systemAppearance = GetWindowsAppearance()
+                    });
+                    return new { ok, message, ignored, status = _gdrive.GetIndexStatus() };
                 }
 
             default:

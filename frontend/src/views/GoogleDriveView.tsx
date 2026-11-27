@@ -244,7 +244,14 @@ export const GoogleDriveView: React.FC<Props> = ({
     setActions(acts);
   }, [current, ignoreSelectedFolder, setActions, showToast, webLink]);
 
-  const drives = status?.detectedDrives ?? [];
+  const allDetectedDrives = status?.detectedDrives ?? [];
+  const drives = allDetectedDrives.filter((d) => !d.ignored);
+
+  useEffect(() => {
+    if (driveFilter !== 'all' && drives.every((d) => d.accountLabel !== driveFilter)) {
+      setDriveFilter('all');
+    }
+  }, [driveFilter, drives]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -332,9 +339,13 @@ export const GoogleDriveView: React.FC<Props> = ({
       {drives.length === 0 && !status?.isIndexing ? (
         <div className="ray-empty" style={{ flex: 1 }}>
           <HardDrive size={30} opacity={0.45} />
-          <div style={{ fontWeight: 600 }}>No Synced Google Drive Found</div>
+          <div style={{ fontWeight: 600 }}>
+            {allDetectedDrives.length > 0 ? 'All Detected Google Drives Are Ignored' : 'No Synced Google Drive Found'}
+          </div>
           <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', maxWidth: 420, textAlign: 'center' }}>
-            Sign in to Google Drive for Desktop so your Drive mounts locally, or add a custom Google Drive sync folder in Settings → Google Drive.
+            {allDetectedDrives.length > 0
+              ? 'Re-enable a synced drive in Settings → Google Drive to resume indexing.'
+              : 'Sign in to Google Drive for Desktop so your Drive mounts locally, or add a custom Google Drive sync folder in Settings → Google Drive.'}
           </div>
           <button className="ray-btn" onClick={() => callBridge('window.openSettings', { tab: 'google-drive' })}>
             Open Google Drive Settings

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Command, Compass,
-  Cpu, Download, EyeOff, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
+  Cpu, Download, Eye, EyeOff, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
   Link2, Paintbrush, Plus, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
   Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
 } from 'lucide-react';
@@ -1710,7 +1710,12 @@ export const SettingsApp: React.FC = () => {
                 if (Array.isArray(parsed)) customPaths = parsed;
               } catch { customPaths = []; }
               const gdriveExcludedFolders = parseJsonList(settings.googleDriveExcludedFolders, []);
+              const ignoredDrives = parseJsonList(settings.googleDriveIgnoredDrives, []);
+              const normDrivePath = (p: string) => p.trim().replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+              const isDriveIgnored = (d: { rootPath: string; ignored?: boolean }) =>
+                Boolean(d.ignored) || ignoredDrives.some((x) => normDrivePath(x) === normDrivePath(d.rootPath));
               const detected = gdriveIndex?.detectedDrives ?? [];
+              const activeCount = detected.filter((d) => !isDriveIgnored(d)).length;
               return (
                 <>
                   <div className="ray-settings-group">
@@ -1756,23 +1761,52 @@ export const SettingsApp: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="ray-settings-section-title">Detected Synced Drives ({detected.length})</div>
+                  <div className="ray-settings-section-title">
+                    Detected Synced Drives ({activeCount < detected.length ? `${activeCount} active / ${detected.length} detected` : detected.length})
+                  </div>
                   <div className="ray-settings-group">
                     {detected.length === 0 ? (
                       <div className="ray-settings-row">
                         <div className="ray-settings-row-desc">No synced Google Drive detected yet. Mount Google Drive for Desktop or add a folder below.</div>
                       </div>
                     ) : (
-                      detected.map((d) => (
-                        <div key={d.rootPath} className="ray-settings-row" style={{ padding: '9px 14px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-                            <HardDrive size={14} style={{ color: '#34A853' }} />
-                            <span style={{ fontSize: 12.5, fontWeight: 500 }}>{d.accountLabel}</span>
-                            <span style={{ fontSize: 11.5, color: 'var(--color-text-secondary)' }}>{d.rootPath}</span>
+                      detected.map((d) => {
+                        const ignored = isDriveIgnored(d);
+                        return (
+                          <div key={d.rootPath} className="ray-settings-row" style={{ padding: '9px 14px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1, opacity: ignored ? 0.55 : 1 }}>
+                              <HardDrive size={14} style={{ color: ignored ? 'var(--color-text-tertiary)' : '#34A853', flexShrink: 0 }} />
+                              <span style={{ fontSize: 12.5, fontWeight: 500 }}>{d.accountLabel}</span>
+                              <span style={{ fontSize: 11.5, color: 'var(--color-text-secondary)' }}>{d.rootPath}</span>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                              {ignored && (
+                                <span
+                                  className="ray-tag"
+                                  style={{ background: 'rgba(239,68,68,0.16)', color: '#F87171', borderColor: 'rgba(239,68,68,0.28)' }}
+                                >
+                                  Ignored
+                                </span>
+                              )}
+                              <span className="ray-tag">{d.kind}</span>
+                              <button
+                                className="ray-btn"
+                                style={{ height: 24, padding: '0 9px', fontSize: 11.5 }}
+                                onClick={async () => {
+                                  const res = await callBridge<{ ok: boolean; message: string; status?: GoogleDriveIndexStatus }>(
+                                    'gdrive.setDriveIgnored',
+                                    { rootPath: d.rootPath, ignored: !ignored }
+                                  );
+                                  if (res?.status) setGdriveIndex(res.status);
+                                  flash(res?.message || (ignored ? 'Drive included' : 'Drive ignored'));
+                                }}
+                              >
+                                {ignored ? <><Eye size={12} /> Include</> : <><EyeOff size={12} /> Ignore</>}
+                              </button>
+                            </div>
                           </div>
-                          <span className="ray-tag">{d.kind}</span>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
 

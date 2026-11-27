@@ -431,6 +431,7 @@ public sealed class GoogleDriveRootDto
     public string AccountLabel { get; set; } = "";
     public string RootPath { get; set; } = "";
     public string Kind { get; set; } = "drive"; // drive | mirror | custom
+    public bool Ignored { get; set; }
 }
 
 public sealed class GoogleDriveItemDto

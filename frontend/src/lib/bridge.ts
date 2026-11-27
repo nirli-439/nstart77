@@ -387,6 +387,7 @@ export interface GoogleDriveRoot {
   accountLabel: string;
   rootPath: string;
   kind: string;
+  ignored?: boolean;
 }
 
 export interface GoogleDriveItem {
@@ -565,6 +566,7 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
     case 'gdrive.resolveLink': return null as T;
     case 'gdrive.preview': return { kind: 'none', sizeBytes: 0, modifiedAt: 0 } as T;
     case 'gdrive.ignoreFolder': return { ok: true, message: 'Ignored folder from Google Drive indexing', excluded: [] } as T;
+    case 'gdrive.setDriveIgnored': return { ok: true, message: 'Updated drive ignore state', ignored: [] } as T;
     case 'system.processes': return [{ pid: 1000, name: 'chrome', memoryMb: 420.5, windowTitle: 'New Tab' }] as T;
     case 'wm.listWindows': return [] as T;
     case 'appcontrol.snapshot':

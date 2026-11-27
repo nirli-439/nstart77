@@ -54,10 +54,37 @@ public sealed class GoogleDriveService
         LoadCacheFromDisk();
     }
 
+    public List<string> GetIgnoredDrives()
+    {
+        var raw = _db.GetSetting("googleDriveIgnoredDrives");
+        if (string.IsNullOrWhiteSpace(raw)) return new List<string>();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<List<string>>(raw);
+            if (parsed != null)
+            {
+                return parsed
+                    .Select(NormalizeExclusionEntry)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+        }
+        catch { }
+        return new List<string>();
+    }
+
+    private static bool IsDriveIgnored(string rootPath, HashSet<string> ignoredDrives)
+    {
+        var norm = NormalizeExclusionEntry(rootPath);
+        return !string.IsNullOrEmpty(norm) && ignoredDrives.Contains(norm);
+    }
+
     public List<GoogleDriveRootDto> DetectDrives()
     {
         var roots = new List<GoogleDriveRootDto>();
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ignoredSet = new HashSet<string>(GetIgnoredDrives(), StringComparer.OrdinalIgnoreCase);
 
         try
         {
@@ -85,7 +112,8 @@ public sealed class GoogleDriveService
                     {
                         AccountLabel = account,
                         RootPath = rootPath,
-                        Kind = "drive"
+                        Kind = "drive",
+                        Ignored = IsDriveIgnored(rootPath, ignoredSet)
                     });
                 }
                 catch { }
@@ -104,7 +132,8 @@ public sealed class GoogleDriveService
                 {
                     AccountLabel = candidateName,
                     RootPath = candidate,
-                    Kind = "mirror"
+                    Kind = "mirror",
+                    Ignored = IsDriveIgnored(candidate, ignoredSet)
                 });
             }
         }
@@ -126,7 +155,8 @@ public sealed class GoogleDriveService
                             {
                                 AccountLabel = Path.GetFileName(p.TrimEnd('\\')) is { Length: > 0 } n ? n : p,
                                 RootPath = p,
-                                Kind = "custom"
+                                Kind = "custom",
+                                Ignored = IsDriveIgnored(p, ignoredSet)
                             });
                         }
                     }
@@ -255,12 +285,66 @@ public sealed class GoogleDriveService
         return (true, $"Ignored \"{displayName}\" from Google Drive indexing", list);
     }
 
+    public (bool Ok, string Message, List<string> Ignored) SetDriveIgnored(string rootPath, bool ignored)
+    {
+        var norm = NormalizeExclusionEntry(rootPath);
+        if (string.IsNullOrWhiteSpace(norm))
+            return (false, "No drive path provided", GetIgnoredDrives());
+
+        var list = GetIgnoredDrives();
+        if (ignored)
+        {
+            if (!list.Any(x => x.Equals(norm, StringComparison.OrdinalIgnoreCase)))
+            {
+                list.Add(norm);
+                _db.SetSetting("googleDriveIgnoredDrives", JsonSerializer.Serialize(list));
+            }
+        }
+        else
+        {
+            int removed = list.RemoveAll(x => x.Equals(norm, StringComparison.OrdinalIgnoreCase));
+            if (removed > 0)
+                _db.SetSetting("googleDriveIgnoredDrives", JsonSerializer.Serialize(list));
+        }
+
+        if (ignored)
+        {
+            var prefix = norm.EndsWith('\\') ? norm : norm + "\\";
+            var pruned = _index.Where(it =>
+                !it.Path.Equals(norm, StringComparison.OrdinalIgnoreCase) &&
+                !it.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToArray();
+            _index = pruned;
+            SaveCacheToDisk(pruned);
+            lock (_lock)
+            {
+                _indexedCount = pruned.Length;
+                _detectedDrives = DetectDrives();
+            }
+            EmitStatus();
+        }
+        else
+        {
+            lock (_lock)
+            {
+                _detectedDrives = DetectDrives();
+            }
+            EmitStatus();
+        }
+
+        StartIndexing(force: true);
+        return (true, ignored ? $"Ignored synced drive {norm}" : $"Enabled synced drive {norm}", list);
+    }
+
     public GoogleDriveIndexStatusDto GetIndexStatus()
     {
+        var ignoredSet = new HashSet<string>(GetIgnoredDrives(), StringComparer.OrdinalIgnoreCase);
         lock (_lock)
         {
             if (_detectedDrives.Count == 0 && !_isIndexing)
                 _detectedDrives = DetectDrives();
+
+            foreach (var d in _detectedDrives)
+                d.Ignored = IsDriveIgnored(d.RootPath, ignoredSet);
 
             return new GoogleDriveIndexStatusDto
             {
@@ -270,7 +354,13 @@ public sealed class GoogleDriveService
                 Percent = _percent,
                 CurrentFolder = _currentFolder,
                 LastIndexedAt = _lastIndexedAt,
-                DetectedDrives = new List<GoogleDriveRootDto>(_detectedDrives)
+                DetectedDrives = _detectedDrives.Select(d => new GoogleDriveRootDto
+                {
+                    AccountLabel = d.AccountLabel,
+                    RootPath = d.RootPath,
+                    Kind = d.Kind,
+                    Ignored = d.Ignored
+                }).ToList()
             };
         }
     }
@@ -279,6 +369,7 @@ public sealed class GoogleDriveService
     {
         CancellationToken ct;
         List<GoogleDriveRootDto> drives;
+        List<GoogleDriveRootDto> activeDrives;
 
         lock (_lock)
         {
@@ -291,10 +382,12 @@ public sealed class GoogleDriveService
 
             drives = DetectDrives();
             _detectedDrives = drives;
+            activeDrives = drives.Where(d => !d.Ignored).ToList();
 
-            if (drives.Count == 0)
+            if (activeDrives.Count == 0)
             {
                 _index = Array.Empty<GoogleDriveItemDto>();
+                SaveCacheToDisk(_index);
                 _isIndexing = false;
                 _indexedCount = 0;
                 _dirsScanned = 0;
@@ -308,11 +401,11 @@ public sealed class GoogleDriveService
             _indexedCount = 0;
             _dirsScanned = 0;
             _percent = 0;
-            _currentFolder = drives[0].AccountLabel;
+            _currentFolder = activeDrives[0].AccountLabel;
         }
 
         EmitStatus();
-        _ = Task.Run(() => RunIndexingPass(drives, ct), ct);
+        _ = Task.Run(() => RunIndexingPass(activeDrives, ct), ct);
     }
 
     private void RunIndexingPass(List<GoogleDriveRootDto> drives, CancellationToken ct)

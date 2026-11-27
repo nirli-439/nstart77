@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Command, Compass,
   Cpu, Download, Eye, EyeOff, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
@@ -6,7 +6,7 @@ import {
   Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
 } from 'lucide-react';
 import {
-  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, FileIndexStatus, GoogleDriveIndexStatus, HotkeyStatus, KeyRemapRule,
+  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, FileIndexStatus, GoogleDriveIndexStatus, HotkeyStatus, isWebViewHost, KeyRemapRule,
   onBridgeEvent, UpdateCheckInfo, UpdateProgressEvent,
 } from '../lib/bridge';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
@@ -145,7 +145,8 @@ function HotkeyInput({
         if (e.altKey) mods.push('Alt');
         if (e.shiftKey) mods.push('Shift');
         if (mods.length === 0) return;
-        const keyName = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+        const keyName = resolveDomKeyName(e);
+        if (!keyName) return;
         onChange([...mods, keyName].join('+'));
         setRecording(false);
       }}
@@ -173,6 +174,53 @@ const SPECIAL_CODE_NAMES: Record<string, string> = {
   Escape: 'Escape',
 };
 
+const VK_CODE_NAMES: Record<number, string> = {
+  20: 'CapsLock',
+  145: 'ScrollLock',
+  32: 'Space',
+  13: 'Enter',
+  9: 'Tab',
+  8: 'Backspace',
+  27: 'Escape',
+  45: 'Insert',
+  46: 'Delete',
+  36: 'Home',
+  35: 'End',
+  33: 'PageUp',
+  34: 'PageDown',
+  37: 'Left',
+  38: 'Up',
+  39: 'Right',
+  40: 'Down',
+};
+
+function resolveDomKeyName(e: React.KeyboardEvent): string | null {
+  if (e.code && SPECIAL_CODE_NAMES[e.code]) return SPECIAL_CODE_NAMES[e.code];
+  const keyMatch = e.code?.match(/^Key([A-Z])$/);
+  if (keyMatch) return keyMatch[1];
+  const digitMatch = e.code?.match(/^Digit([0-9])$/);
+  if (digitMatch) return digitMatch[1];
+  const fMatch = e.code?.match(/^F([1-9]|1[0-9]|2[0-4])$/);
+  if (fMatch) return `F${fMatch[1]}`;
+
+  const kc = e.keyCode || e.which;
+  if (kc && VK_CODE_NAMES[kc]) return VK_CODE_NAMES[kc];
+  if (kc >= 48 && kc <= 57) return String.fromCharCode(kc);
+  if (kc >= 65 && kc <= 90) return String.fromCharCode(kc);
+  if (kc >= 112 && kc <= 135) return `F${kc - 111}`;
+
+  if (
+    !e.key ||
+    e.key === 'Unidentified' ||
+    e.key === 'Process' ||
+    e.key === 'Dead' ||
+    ['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)
+  ) {
+    return null;
+  }
+  return e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+}
+
 function RemapKeyInput({
   value,
   onChange,
@@ -185,14 +233,34 @@ function RemapKeyInput({
   pauseHook?: boolean;
 }) {
   const [recording, setRecording] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    if (!recording || !isWebViewHost) return;
+    callBridge('keyboard.setCaptureMode', { capturing: true });
+    const unsub = onBridgeEvent<{ key?: string; cancelled?: boolean }>('keyboard:capturedKey', (payload) => {
+      if (!payload?.cancelled && payload?.key) {
+        onChangeRef.current(payload.key);
+      }
+      setRecording(false);
+      inputRef.current?.blur();
+    });
+    return () => {
+      unsub();
+      callBridge('keyboard.setCaptureMode', { capturing: false });
+    };
+  }, [recording]);
 
   return (
     <input
+      ref={inputRef}
       readOnly
       className="ray-input"
       style={{
         width: 132,
-        height: 28,
+        height: 30,
         padding: '0 8px',
         textAlign: 'center',
         cursor: 'pointer',
@@ -205,41 +273,44 @@ function RemapKeyInput({
       value={recording ? 'Press key/combo...' : value || placeholder}
       onFocus={() => {
         setRecording(true);
-        if (pauseHook) callBridge('keyboard.setRemapPaused', { paused: true });
+        if (pauseHook && !isWebViewHost) callBridge('keyboard.setRemapPaused', { paused: true });
       }}
       onBlur={() => {
         setRecording(false);
-        if (pauseHook) callBridge('keyboard.setRemapPaused', { paused: false });
+        if (pauseHook && !isWebViewHost) callBridge('keyboard.setRemapPaused', { paused: false });
       }}
       onKeyDown={(e) => {
         e.preventDefault();
         e.stopPropagation();
 
+        if (isWebViewHost) return;
+
         if (e.code === 'AltRight') {
           onChange('RightAlt');
           setRecording(false);
-          (e.currentTarget as HTMLInputElement).blur();
+          inputRef.current?.blur();
           return;
         }
         if (e.code === 'ControlRight') {
           onChange('RightCtrl');
           setRecording(false);
-          (e.currentTarget as HTMLInputElement).blur();
+          inputRef.current?.blur();
           return;
         }
 
         if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+
+        const keyName = resolveDomKeyName(e);
+        if (!keyName) return;
 
         const mods: string[] = [];
         if (e.ctrlKey) mods.push('Ctrl');
         if (e.altKey) mods.push('Alt');
         if (e.shiftKey) mods.push('Shift');
 
-        const keyName = SPECIAL_CODE_NAMES[e.code]
-          ?? (e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key);
         onChange(mods.length ? [...mods, keyName].join('+') : keyName);
         setRecording(false);
-        (e.currentTarget as HTMLInputElement).blur();
+        inputRef.current?.blur();
       }}
     />
   );
@@ -956,14 +1027,14 @@ export const SettingsApp: React.FC = () => {
                     </Row>
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 8 }}>
-                    <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 16, marginBottom: 8 }}>
+                    <div style={{ minWidth: 0, flex: '1 1 260px' }}>
                       <div className="ray-settings-section-title" style={{ margin: 0 }}>Custom Shortcuts &amp; Key Remaps</div>
                       <div className="ray-settings-row-desc" style={{ marginTop: 2 }}>
                         Remap single keys (like CapsLock) or shortcuts globally · Press Shift+CapsLock for real CapsLock
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
                       <button
                         className="ray-btn"
                         onClick={async () => {
@@ -1001,7 +1072,7 @@ export const SettingsApp: React.FC = () => {
                       </div>
                     ) : (
                       remaps.map((rule) => (
-                        <div key={rule.id} className="ray-settings-row" style={{ padding: '10px 14px', gap: 8, opacity: rule.enabled ? 1 : 0.5 }}>
+                        <div key={rule.id} className="ray-settings-row" style={{ padding: '10px 14px', gap: 8, flexWrap: 'wrap', opacity: rule.enabled ? 1 : 0.5 }}>
                           <RemapKeyInput
                             value={rule.trigger}
                             pauseHook
@@ -1011,7 +1082,7 @@ export const SettingsApp: React.FC = () => {
                           <span style={{ color: 'var(--color-text-tertiary)', fontSize: 12 }}>→</span>
                           <select
                             className="ray-input"
-                            style={{ width: 175, height: 28, fontSize: 12 }}
+                            style={{ width: 196, height: 30, fontSize: 12, padding: '0 10px' }}
                             value={rule.action}
                             onChange={(e) => saveRemaps(remaps.map((r) => (r.id === rule.id ? { ...r, action: e.target.value } : r)))}
                           >

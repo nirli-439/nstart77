@@ -923,6 +923,10 @@ public sealed class BridgeDispatcher
                 _winKey.SetRemapsPaused(GetBool(p, "paused", false));
                 return true;
 
+            case "keyboard.setCaptureMode":
+                _winKey.SetCaptureMode(GetBool(p, "capturing", false));
+                return true;
+
             case "keyboard.resetRemaps":
                 {
                     var def = DatabaseService.DefaultKeyRemapsJson();

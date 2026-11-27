@@ -14,6 +14,7 @@ html, body, #root {
   font-size: calc(13px * var(--font-scale));
   color: var(--color-text-primary);
   background: transparent;
+  color-scheme: dark;
   user-select: none;
   -webkit-font-smoothing: antialiased;
 }
@@ -652,6 +653,18 @@ html, body, #root {
   border-color: var(--accent);
 }
 
+select.ray-input {
+  padding: 0 10px;
+  height: 32px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+select.ray-input option {
+  background: var(--panel-bg, #1f1f24);
+  color: var(--color-text-primary, #ffffff);
+}
+
 .ray-btn {
   height: 32px;
   padding: 0 14px;
@@ -666,6 +679,8 @@ html, body, #root {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ray-btn:hover {
@@ -788,6 +803,22 @@ html, body, #root {
   flex-direction: column;
   gap: 2px;
   padding-right: 2px;
+}
+
+.ray-settings-nav-scroll::-webkit-scrollbar,
+.ray-settings-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ray-settings-nav-scroll::-webkit-scrollbar-thumb,
+.ray-settings-content::-webkit-scrollbar-thumb {
+  background: var(--fg-20);
+  border-radius: 999px;
+}
+
+.ray-settings-nav-scroll::-webkit-scrollbar-track,
+.ray-settings-content::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .ray-settings-nav-sep {

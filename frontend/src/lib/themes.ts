@@ -105,6 +105,7 @@ export function applyThemeToDocument(
   const sizeMultiplier = interfaceSize === 'small' ? 0.92 : interfaceSize === 'large' ? 1.1 : 1;
   const root = document.documentElement;
   root.setAttribute('data-appearance', theme.appearance);
+  root.style.colorScheme = theme.appearance;
 
   const bgRgb = hexToRgbTuple(theme.background);
   const bgSecRgb = hexToRgbTuple(theme.backgroundSecondary);

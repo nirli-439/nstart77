@@ -216,6 +216,7 @@ public partial class App : Application
                     break;
             }
         };
+        _winKey.KeyCaptured += (key, cancelled) => BroadcastEvent("keyboard:capturedKey", new { key, cancelled });
         _winKey.Start();
 
         _hotkeys.HotkeyPressed += OnHotkeyPressed;

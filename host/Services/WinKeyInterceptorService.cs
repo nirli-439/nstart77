@@ -32,6 +32,8 @@ public sealed class WinKeyInterceptorService : IDisposable
 
     private volatile List<CompiledRemap> _remaps = new();
     private volatile bool _remapsPaused;
+    private volatile bool _capturing;
+    private uint _capturePendingModVk;
     private readonly HashSet<uint> _swallowedVks = new();
 
     public bool IsEnabled => _enabled;
@@ -45,6 +47,7 @@ public sealed class WinKeyInterceptorService : IDisposable
     public event Action? AltTabCommitted;
     public event Action? AltTabCancelled;
     public event Action<string>? RemapAppAction;
+    public event Action<string, bool>? KeyCaptured;
 
     public WinKeyInterceptorService(DatabaseService db)
     {
@@ -88,6 +91,14 @@ public sealed class WinKeyInterceptorService : IDisposable
     {
         _remapsPaused = paused;
         if (paused)
+            _swallowedVks.Clear();
+    }
+
+    public void SetCaptureMode(bool capturing)
+    {
+        _capturing = capturing;
+        _capturePendingModVk = 0;
+        if (capturing)
             _swallowedVks.Clear();
     }
 
@@ -154,6 +165,67 @@ public sealed class WinKeyInterceptorService : IDisposable
                 // Swallow matching key-up for any intercepted remap trigger (so CapsLock LED never toggles)
                 if (isUp && _swallowedVks.Remove(info.vkCode))
                     return (nint)1;
+
+                // 0. Native key/combo capture for Settings RemapKeyInput
+                if (_capturing)
+                {
+                    bool isMod = info.vkCode is Win32Native.VK_CONTROL or Win32Native.VK_LCONTROL or Win32Native.VK_RCONTROL
+                        or Win32Native.VK_MENU or Win32Native.VK_LMENU or Win32Native.VK_RMENU
+                        or Win32Native.VK_SHIFT or Win32Native.VK_LSHIFT or Win32Native.VK_RSHIFT
+                        or Win32Native.VK_LWIN or Win32Native.VK_RWIN;
+
+                    if (isDown)
+                    {
+                        if (isMod)
+                        {
+                            _capturePendingModVk = info.vkCode is Win32Native.VK_RMENU or Win32Native.VK_RCONTROL
+                                ? info.vkCode
+                                : 0;
+                            return Win32Native.CallNextHookEx(_hookId, nCode, wParam, lParam);
+                        }
+
+                        _capturePendingModVk = 0;
+                        bool ctrlDown = (Win32Native.GetAsyncKeyState(Win32Native.VK_CONTROL) & 0x8000) != 0;
+                        bool altDown = (info.flags & Win32Native.LLKHF_ALTDOWN) != 0 ||
+                                       (Win32Native.GetAsyncKeyState(Win32Native.VK_MENU) & 0x8000) != 0;
+                        bool shiftDown = (Win32Native.GetAsyncKeyState(Win32Native.VK_SHIFT) & 0x8000) != 0;
+                        bool winHeld = (Win32Native.GetAsyncKeyState(Win32Native.VK_LWIN) & 0x8000) != 0 ||
+                                       (Win32Native.GetAsyncKeyState(Win32Native.VK_RWIN) & 0x8000) != 0;
+
+                        if (info.vkCode == Win32Native.VK_ESCAPE && !ctrlDown && !altDown && !shiftDown && !winHeld)
+                        {
+                            _capturing = false;
+                            _swallowedVks.Add(info.vkCode);
+                            Application.Current?.Dispatcher.BeginInvoke(() => KeyCaptured?.Invoke("", true));
+                            return (nint)1;
+                        }
+
+                        var keyName = FormatVkName(info.vkCode);
+                        if (!string.IsNullOrEmpty(keyName))
+                        {
+                            var mods = new List<string>(4);
+                            if (ctrlDown) mods.Add("Ctrl");
+                            if (altDown) mods.Add("Alt");
+                            if (shiftDown) mods.Add("Shift");
+                            if (winHeld) mods.Add("Win");
+                            var combo = mods.Count > 0 ? string.Join('+', mods) + "+" + keyName : keyName;
+
+                            _capturing = false;
+                            _swallowedVks.Add(info.vkCode);
+                            Application.Current?.Dispatcher.BeginInvoke(() => KeyCaptured?.Invoke(combo, false));
+                            return (nint)1;
+                        }
+                    }
+                    else if (isUp && _capturePendingModVk != 0 && info.vkCode == _capturePendingModVk)
+                    {
+                        string solo = info.vkCode == Win32Native.VK_RMENU ? "RightAlt" : "RightCtrl";
+                        _capturePendingModVk = 0;
+                        _capturing = false;
+                        Application.Current?.Dispatcher.BeginInvoke(() => KeyCaptured?.Invoke(solo, false));
+                    }
+
+                    return Win32Native.CallNextHookEx(_hookId, nCode, wParam, lParam);
+                }
 
                 // 1. Replace Windows Alt+Tab Switcher
                 if (_altTabEnabled)
@@ -488,6 +560,31 @@ public sealed class WinKeyInterceptorService : IDisposable
 
         return false;
     }
+
+    private static string? FormatVkName(uint vk) => vk switch
+    {
+        Win32Native.VK_CAPITAL => "CapsLock",
+        Win32Native.VK_SCROLL => "ScrollLock",
+        Win32Native.VK_ESCAPE => "Escape",
+        Win32Native.VK_TAB => "Tab",
+        Win32Native.VK_SPACE => "Space",
+        Win32Native.VK_RETURN => "Enter",
+        Win32Native.VK_BACK => "Backspace",
+        Win32Native.VK_INSERT => "Insert",
+        Win32Native.VK_DELETE => "Delete",
+        Win32Native.VK_HOME => "Home",
+        Win32Native.VK_END => "End",
+        Win32Native.VK_PRIOR => "PageUp",
+        Win32Native.VK_NEXT => "PageDown",
+        Win32Native.VK_LEFT => "Left",
+        Win32Native.VK_UP => "Up",
+        Win32Native.VK_RIGHT => "Right",
+        Win32Native.VK_DOWN => "Down",
+        >= 0x30 and <= 0x39 => ((char)vk).ToString(),
+        >= 0x41 and <= 0x5A => ((char)vk).ToString(),
+        >= 0x70 and <= 0x87 => $"F{vk - 0x70 + 1}",
+        _ => null
+    };
 
     public void Dispose()
     {

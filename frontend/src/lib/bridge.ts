@@ -383,6 +383,35 @@ export interface KeyRemapRule {
   description?: string;
 }
 
+export interface GoogleDriveRoot {
+  accountLabel: string;
+  rootPath: string;
+  kind: string;
+}
+
+export interface GoogleDriveItem {
+  name: string;
+  path: string;
+  directory: string;
+  driveLabel: string;
+  section: string;
+  extension: string;
+  kind: 'folder' | 'doc' | 'sheet' | 'slide' | 'pdf' | 'image' | 'video' | 'file' | string;
+  isDirectory: boolean;
+  sizeBytes: number;
+  modifiedAt: number;
+}
+
+export interface GoogleDriveIndexStatus {
+  isIndexing: boolean;
+  indexedCount: number;
+  directoriesScanned: number;
+  percent: number;
+  currentFolder: string;
+  lastIndexedAt: number;
+  detectedDrives: GoogleDriveRoot[];
+}
+
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
 const pending = new Map<string, Pending>();
 const listeners = new Map<string, Set<(payload: any) => void>>();
@@ -517,6 +546,20 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
     case 'keyboard.resetRemaps':
     case 'keyboard.switchLanguage':
       return true as T;
+    case 'gdrive.status':
+    case 'gdrive.reindex':
+      return {
+        isIndexing: false,
+        indexedCount: 0,
+        directoriesScanned: 0,
+        percent: 100,
+        currentFolder: '',
+        lastIndexedAt: 0,
+        detectedDrives: [],
+      } as T;
+    case 'gdrive.search': return [] as T;
+    case 'gdrive.resolveLink': return null as T;
+    case 'gdrive.preview': return { kind: 'none', sizeBytes: 0, modifiedAt: 0 } as T;
     case 'system.processes': return [{ pid: 1000, name: 'chrome', memoryMb: 420.5, windowTitle: 'New Tab' }] as T;
     case 'wm.listWindows': return [] as T;
     case 'appcontrol.snapshot':

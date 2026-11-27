@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Command, Cpu, Crop, ExternalLink,
-  FolderSearch, Gamepad2, Globe, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Package, Paintbrush,
+  FolderSearch, Gamepad2, Globe, HardDrive, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Package, Paintbrush,
   Pipette, Power, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
 } from 'lucide-react';
 import {
   AppInfo, BootstrapData, callBridge, CommandOverride, CustomExtension, CustomTheme, FileIndexStatus, FrecencyEntry,
-  NoteItem, onBridgeEvent, QuicklinkItem, ScriptCommand, ScriptRunResult, SnippetItem, UpdateCheckInfo,
+  GoogleDriveIndexStatus, NoteItem, onBridgeEvent, QuicklinkItem, ScriptCommand, ScriptRunResult, SnippetItem, UpdateCheckInfo,
 } from '../lib/bridge';
 import { evaluateCalculator } from '../lib/calculator';
 import { frecencyBoost, fuzzyMatch } from '../lib/fuzzy';
@@ -35,6 +35,7 @@ import { ExtensionStoreView } from '../views/ExtensionStoreView';
 import { TranslateView } from '../views/TranslateView';
 import { GoogleSearchView } from '../views/GoogleSearchView';
 import { ChromeView } from '../views/ChromeView';
+import { GoogleDriveView } from '../views/GoogleDriveView';
 import { ScreenCaptureView } from '../views/ScreenCaptureView';
 import { PackageManagerView } from '../views/PackageManagerView';
 
@@ -92,6 +93,7 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'scissors': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FF6363,#D93B3B)' }}><Scissors size={12} /></span>;
     case 'link': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#38BDF8,#0284C7)' }}><Link2 size={12} /></span>;
     case 'folder-search': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#4FA3F8,#1B74E4)' }}><FolderSearch size={12} /></span>;
+    case 'hard-drive': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#34A853,#137333)' }}><HardDrive size={12} /></span>;
     case 'package': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#8B5CF6,#6D28D9)' }}><Package size={12} /></span>;
     case 'book-open': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#27272A)', border: '1px solid rgba(255,255,255,0.16)' }}><BookOpen size={12} /></span>;
     case 'sticky-note': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FACC15,#CA8A04)' }}><StickyNote size={12} /></span>;
@@ -139,6 +141,7 @@ export const LauncherApp: React.FC = () => {
   // Filter dropdown states for subviews
   const [clipFilter, setClipFilter] = useState('all');
   const [chromeFilter, setChromeFilter] = useState('all');
+  const [gdriveFilter, setGdriveFilter] = useState('all');
   const [packageSource, setPackageSource] = useState<'all' | 'winget' | 'choco'>('all');
   const [appControlTab, setAppControlTab] = useState<AppControlTab>('activity');
   const [switcherTrigger, setSwitcherTrigger] = useState<{ seq: number; mode: 'default' | 'next' | 'prev' }>({ seq: 0, mode: 'default' });
@@ -167,6 +170,7 @@ export const LauncherApp: React.FC = () => {
   const [updateAvailable, setUpdateAvailable] = useState<UpdateCheckInfo | null>(null);
   const [newAppsBanner, setNewAppsBanner] = useState<AppInfo[]>([]);
   const [fileIndex, setFileIndex] = useState<FileIndexStatus | null>(null);
+  const [gdriveIndex, setGdriveIndex] = useState<GoogleDriveIndexStatus | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const inlineArgRef = useRef<HTMLInputElement>(null);
@@ -215,6 +219,9 @@ export const LauncherApp: React.FC = () => {
     setScripts(sc);
     callBridge<FileIndexStatus>('files.indexStatus').then((st) => {
       if (st) setFileIndex(st);
+    }).catch(() => {});
+    callBridge<GoogleDriveIndexStatus>('gdrive.status').then((st) => {
+      if (st) setGdriveIndex(st);
     }).catch(() => {});
   }, []);
 
@@ -297,6 +304,9 @@ export const LauncherApp: React.FC = () => {
     const unsub11 = onBridgeEvent<AppInfo[]>('apps:newDetected', (added) => {
       if (Array.isArray(added) && added.length > 0) setNewAppsBanner(added);
     });
+    const unsub12 = onBridgeEvent<GoogleDriveIndexStatus>('gdrive:indexProgress', (st) => {
+      if (st) setGdriveIndex(st);
+    });
     return () => {
       unsub1();
       unsub2();
@@ -309,6 +319,7 @@ export const LauncherApp: React.FC = () => {
       unsub9();
       unsub10();
       unsub11();
+      unsub12();
     };
   }, [refreshData]);
 
@@ -529,6 +540,13 @@ export const LauncherApp: React.FC = () => {
             const st = await callBridge<FileIndexStatus>('files.reindex');
             if (st) setFileIndex(st);
             showToast('Indexing Home folder files...');
+          }
+          break;
+        case 'reindex-gdrive':
+          {
+            const st = await callBridge<GoogleDriveIndexStatus>('gdrive.reindex');
+            if (st) setGdriveIndex(st);
+            showToast('Indexing Google Drive...');
           }
           break;
         case 'quit':
@@ -1221,6 +1239,7 @@ export const LauncherApp: React.FC = () => {
     snippets: 'Snippets',
     quicklinks: 'Quicklinks',
     files: 'File Search',
+    'google-drive': 'Google Drive',
     packages: 'Package Manager (Winget & Chocolatey)',
     dictionary: 'Dictionary',
     translate: 'Google Translate',
@@ -1326,6 +1345,20 @@ export const LauncherApp: React.FC = () => {
             <option value="bookmark">Bookmarks</option>
             <option value="topsite">Top Sites</option>
             <option value="extension">Extensions</option>
+          </select>
+        )}
+
+        {route === 'google-drive' && (
+          <select className="ray-header-filter" value={gdriveFilter} onChange={(e) => setGdriveFilter(e.target.value)}>
+            <option value="all">All Types</option>
+            <option value="folder">Folders</option>
+            <option value="doc">Docs</option>
+            <option value="sheet">Sheets</option>
+            <option value="slide">Slides</option>
+            <option value="pdf">PDFs</option>
+            <option value="image">Images</option>
+            <option value="video">Videos</option>
+            <option value="file">Other Files</option>
           </select>
         )}
 
@@ -1595,6 +1628,9 @@ export const LauncherApp: React.FC = () => {
           {route === 'files' && (
             <FileSearchView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
           )}
+          {route === 'google-drive' && (
+            <GoogleDriveView query={query} filterKind={gdriveFilter} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
           {route === 'packages' && (
             <PackageManagerView
               query={query}
@@ -1675,35 +1711,39 @@ export const LauncherApp: React.FC = () => {
         </div>
       )}
 
-      {/* Slim Home-Folder Indexing Progress Strip */}
-      {!isCompact && fileIndex?.isIndexing && (
-        <div
-          style={{
-            padding: '4px 14px 5px',
-            borderTop: '1px solid var(--border-subtle)',
-            background: 'rgba(255, 255, 255, 0.025)',
-            fontSize: 11,
-            color: 'var(--color-text-secondary)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 3 }}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Indexing Home folder… {fileIndex.indexedCount.toLocaleString()} files{fileIndex.currentFolder ? ` · ${fileIndex.currentFolder}` : ''}
-            </span>
-            <span style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{fileIndex.percent}%</span>
+      {/* Slim Indexing Progress Strip (Home folder or Google Drive) */}
+      {!isCompact && (fileIndex?.isIndexing || gdriveIndex?.isIndexing) && (() => {
+        const active = fileIndex?.isIndexing ? fileIndex : gdriveIndex!;
+        const label = fileIndex?.isIndexing ? 'Indexing Home folder…' : 'Indexing Google Drive…';
+        return (
+          <div
+            style={{
+              padding: '4px 14px 5px',
+              borderTop: '1px solid var(--border-subtle)',
+              background: 'rgba(255, 255, 255, 0.025)',
+              fontSize: 11,
+              color: 'var(--color-text-secondary)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {label} {active.indexedCount.toLocaleString()} items{active.currentFolder ? ` · ${active.currentFolder}` : ''}
+              </span>
+              <span style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{active.percent}%</span>
+            </div>
+            <div style={{ width: '100%', height: 2.5, borderRadius: 99, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${Math.max(5, active.percent)}%`,
+                  height: '100%',
+                  background: fileIndex?.isIndexing ? 'var(--accent)' : '#34A853',
+                  transition: 'width 160ms ease',
+                }}
+              />
+            </div>
           </div>
-          <div style={{ width: '100%', height: 2.5, borderRadius: 99, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-            <div
-              style={{
-                width: `${Math.max(5, fileIndex.percent)}%`,
-                height: '100%',
-                background: 'var(--accent)',
-                transition: 'width 160ms ease',
-              }}
-            />
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Compact Mode Favorites Dock */}
       {showCompactFavs && (

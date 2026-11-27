@@ -23,6 +23,7 @@ public sealed class BridgeDispatcher
     private readonly ScreenCaptureService _capture;
     private readonly AppControlService _appControl;
     private readonly PackageManagerService _packages;
+    private readonly GoogleDriveService _gdrive;
     private readonly UpdateService _update;
 
     private readonly Func<nint> _getMainHandle;
@@ -63,6 +64,7 @@ public sealed class BridgeDispatcher
         ScreenCaptureService capture,
         AppControlService appControl,
         PackageManagerService packages,
+        GoogleDriveService gdrive,
         UpdateService update,
         Func<nint> getMainHandle,
         Action showLauncher,
@@ -94,6 +96,7 @@ public sealed class BridgeDispatcher
         _capture = capture;
         _appControl = appControl;
         _packages = packages;
+        _gdrive = gdrive;
         _update = update;
         _getMainHandle = getMainHandle;
         _showLauncher = showLauncher;
@@ -244,6 +247,10 @@ public sealed class BridgeDispatcher
                     else if (key == "fileSearchScopes")
                     {
                         _files.StartIndexing(force: true);
+                    }
+                    else if (key == "googleDrivePaths")
+                    {
+                        _gdrive.StartIndexing(force: true);
                     }
 
                     _broadcastEvent("settings:changed", new { key, value = val, all = _db.GetAllSettings(), systemAppearance = GetWindowsAppearance() });
@@ -896,6 +903,27 @@ public sealed class BridgeDispatcher
             case "keyboard.switchLanguage":
                 Win32Native.SwitchInputLanguage();
                 return true;
+
+            // Google Drive Synced Search
+            case "gdrive.status":
+                return _gdrive.GetIndexStatus();
+
+            case "gdrive.reindex":
+                _gdrive.StartIndexing(force: true);
+                return _gdrive.GetIndexStatus();
+
+            case "gdrive.search":
+                return await Task.Run(() => _gdrive.Search(
+                    GetString(p, "query") ?? "",
+                    GetString(p, "kind") ?? "all",
+                    GetString(p, "drive") ?? "all",
+                    GetInt(p, "limit", 80)));
+
+            case "gdrive.resolveLink":
+                return _gdrive.ResolveWebUrl(GetString(p, "path") ?? "");
+
+            case "gdrive.preview":
+                return await Task.Run(() => _gdrive.GetSafePreview(GetString(p, "path") ?? ""));
 
             default:
                 throw new InvalidOperationException($"Unknown bridge method: {method}");

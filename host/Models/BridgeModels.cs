@@ -425,3 +425,35 @@ public sealed class KeyRemapDto
     public bool Enabled { get; set; } = true;
     public string Description { get; set; } = "";
 }
+
+public sealed class GoogleDriveRootDto
+{
+    public string AccountLabel { get; set; } = "";
+    public string RootPath { get; set; } = "";
+    public string Kind { get; set; } = "drive"; // drive | mirror | custom
+}
+
+public sealed class GoogleDriveItemDto
+{
+    public string Name { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Directory { get; set; } = "";
+    public string DriveLabel { get; set; } = "";
+    public string Section { get; set; } = ""; // My Drive | Shared drives | Synced
+    public string Extension { get; set; } = "";
+    public string Kind { get; set; } = "file"; // folder | doc | sheet | slide | pdf | image | video | file
+    public bool IsDirectory { get; set; }
+    public long SizeBytes { get; set; }
+    public long ModifiedAt { get; set; }
+}
+
+public sealed class GoogleDriveIndexStatusDto
+{
+    public bool IsIndexing { get; set; }
+    public int IndexedCount { get; set; }
+    public int DirectoriesScanned { get; set; }
+    public int Percent { get; set; }
+    public string CurrentFolder { get; set; } = "";
+    public long LastIndexedAt { get; set; }
+    public List<GoogleDriveRootDto> DetectedDrives { get; set; } = new();
+}

@@ -42,6 +42,7 @@ public partial class App : Application
     private ScreenCaptureService? _capture;
     private AppControlService? _appControl;
     private PackageManagerService? _packages;
+    private GoogleDriveService? _gdrive;
     private UpdateService? _update;
     private BridgeDispatcher? _dispatcher;
 
@@ -121,6 +122,7 @@ public partial class App : Application
         _capture = new ScreenCaptureService(_db, _clipboard, _windowManager);
         _appControl = new AppControlService(_db, _apps);
         _packages = new PackageManagerService();
+        _gdrive = new GoogleDriveService(_db);
         _update = new UpdateService();
         _hotkeys = new HotkeyService(_db);
 
@@ -130,7 +132,7 @@ public partial class App : Application
 
         _dispatcher = new BridgeDispatcher(
             _db, _hotkeys, _windowManager, _apps, _clipboard, _snippets, _files, _system, _scripts, _colorPicker, _winKey,
-            _chrome, _extensions, _capture, _appControl, _packages, _update,
+            _chrome, _extensions, _capture, _appControl, _packages, _gdrive, _update,
             getMainHandle: () => _mainWindow != null ? new WindowInteropHelper(_mainWindow).Handle : 0,
             showLauncher: ToggleOrShowLauncher,
             hideLauncher: () =>
@@ -166,10 +168,13 @@ public partial class App : Application
         _clipboard.Initialize();
         _snippets.Start();
         _files.IndexProgressChanged += status => BroadcastEvent("files:indexProgress", status);
+        _gdrive.IndexProgressChanged += status => BroadcastEvent("gdrive:indexProgress", status);
         _ = Task.Run(async () =>
         {
             await Task.Delay(1500);
             _files?.StartIndexing();
+            await Task.Delay(1500);
+            _gdrive?.StartIndexing();
         });
         _winKey.StartMenuTriggered += ToggleLauncher;
         _winKey.AltTabTriggered += reverse =>

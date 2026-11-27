@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity, BookOpen, Camera, Check, Clipboard, FolderOpen, FolderSearch, Globe,
-  Keyboard, Languages, LayoutGrid, Link2, Pipette, Plus, Scissors, Search, Smile, Terminal, Timer,
+  Activity, BookOpen, Camera, Check, Clipboard, FolderOpen, FolderSearch, Globe, HardDrive,
+  Keyboard, Languages, LayoutGrid, Link2, Package, Pipette, Plus, Scissors, Search, Smile, Terminal, Timer,
 } from 'lucide-react';
 import { STORE_EXTENSIONS, StoreExtensionDef } from '../data/extensions';
 import { BuiltinRoute } from '../data/commands';
@@ -33,6 +33,8 @@ function renderStoreIcon(name: string) {
     case 'scissors': return <Scissors size={15} />;
     case 'link': return <Link2 size={15} />;
     case 'folder-search': return <FolderSearch size={15} />;
+    case 'hard-drive': return <HardDrive size={15} />;
+    case 'package': return <Package size={15} />;
     case 'smile': return <Smile size={15} />;
     case 'keyboard': return <Keyboard size={15} />;
     default: return <Terminal size={15} />;

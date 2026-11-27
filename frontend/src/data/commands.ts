@@ -4,6 +4,7 @@ export type BuiltinRoute =
   | 'snippets'
   | 'quicklinks'
   | 'files'
+  | 'google-drive'
   | 'packages'
   | 'dictionary'
   | 'translate'
@@ -59,6 +60,7 @@ export interface PersonalCommandDef {
     | 'toggle-compact'
     | 'check-updates'
     | 'reindex-files'
+    | 'reindex-gdrive'
     | 'quit';
   hasInlineArg?: boolean;
   inlinePlaceholder?: string;
@@ -126,6 +128,8 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:quicklinks', title: 'Quicklinks', subtitle: 'Open frequently used websites, searches and folders', category: 'Quicklinks', icon: 'link', extensionId: 'quicklinks', keywords: ['bookmark', 'url', 'web'], route: 'quicklinks' },
   { id: 'cmd:files', title: 'Search Files', subtitle: 'Find files and folders across your Home folder & scopes', category: 'File Search', icon: 'folder-search', extensionId: 'file-search', keywords: ['finder', 'explorer', 'documents', 'home'], route: 'files' },
   { id: 'cmd:reindex-files', title: 'Reindex Home Folder Files', subtitle: 'Rebuild the local file search index across your Home folder', category: 'File Search', icon: 'refresh-cw', extensionId: 'file-search', keywords: ['index', 'reindex', 'files', 'home', 'search', 'refresh'], specialAction: 'reindex-files' },
+  { id: 'cmd:google-drive', title: 'Search Google Drive', subtitle: 'Search synced Google Drive folders, Docs, Sheets, Slides and files', category: 'Google Drive', icon: 'hard-drive', extensionId: 'google-drive', keywords: ['gdrive', 'google drive', 'docs', 'sheets', 'slides', 'my drive', 'shared', 'cloud'], route: 'google-drive' },
+  { id: 'cmd:google-drive-reindex', title: 'Reindex Google Drive', subtitle: 'Rescan all synced Google Drive accounts and folders', category: 'Google Drive', icon: 'refresh-cw', extensionId: 'google-drive', keywords: ['gdrive', 'google drive', 'reindex', 'sync', 'refresh'], specialAction: 'reindex-gdrive' },
   { id: 'cmd:install-packages', title: 'Install Software (Winget & Chocolatey)', subtitle: 'Search and install apps from Winget, Microsoft Store, and Chocolatey', category: 'Package Manager', icon: 'package', extensionId: 'package-manager', keywords: ['winget', 'chocolatey', 'choco', 'install', 'software', 'package', 'download', 'app'], route: 'packages', packageSource: 'all' },
   { id: 'cmd:winget', title: 'Search Winget Packages', subtitle: 'Search and install Windows software via Winget', category: 'Package Manager', icon: 'package', extensionId: 'package-manager', keywords: ['winget', 'install', 'msstore', 'microsoft'], route: 'packages', packageSource: 'winget' },
   { id: 'cmd:chocolatey', title: 'Search Chocolatey Packages', subtitle: 'Search and install Windows packages from Chocolatey Community', category: 'Package Manager', icon: 'package', extensionId: 'package-manager', keywords: ['chocolatey', 'choco', 'install', 'nuget'], route: 'packages', packageSource: 'choco' },

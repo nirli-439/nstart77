@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Command, Compass,
-  Cpu, Download, FolderOpen, FolderSearch, Gamepad2, Info, Keyboard, Languages, LayoutGrid,
+  Cpu, Download, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
   Link2, Paintbrush, Plus, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
   Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
 } from 'lucide-react';
 import {
-  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, FileIndexStatus, HotkeyStatus, KeyRemapRule,
+  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, FileIndexStatus, GoogleDriveIndexStatus, HotkeyStatus, KeyRemapRule,
   onBridgeEvent, UpdateCheckInfo, UpdateProgressEvent,
 } from '../lib/bridge';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
@@ -27,6 +27,7 @@ type NavId =
   | 'developer'
   | 'emoji'
   | 'file-search'
+  | 'google-drive'
   | 'games'
   | 'navigation'
   | 'quicklinks'
@@ -79,6 +80,7 @@ const NAV_ITEMS: NavDef[] = [
   { id: 'developer', label: 'Developer', section: 'ext', extensionId: 'color-picker', iconBg: 'linear-gradient(180deg, #10B981, #047857)', keywords: ['color picker', 'kill process'], renderIcon: () => <Code2 size={12} color="#fff" /> },
   { id: 'emoji', label: 'Emoji & Symbols', section: 'ext', iconBg: 'linear-gradient(180deg, #EC4899, #BE185D)', keywords: ['skin tone', 'unicode'], renderIcon: () => <Smile size={12} color="#fff" /> },
   { id: 'file-search', label: 'File Search', section: 'ext', iconBg: 'linear-gradient(180deg, #60A5FA, #2563EB)', keywords: ['folders', 'scopes', 'index'], renderIcon: () => <FolderSearch size={12} color="#fff" /> },
+  { id: 'google-drive', label: 'Google Drive', section: 'ext', extensionId: 'google-drive', iconBg: 'linear-gradient(180deg, #34A853, #137333)', keywords: ['gdrive', 'google drive', 'sync', 'cloud', 'docs', 'sheets'], renderIcon: () => <HardDrive size={12} color="#fff" /> },
   { id: 'games', label: 'Games', section: 'ext', extensionId: 'games', iconBg: 'linear-gradient(180deg, #475569, #1E293B)', keywords: ['steam', 'epic'], renderIcon: () => <Gamepad2 size={12} color="#fff" /> },
   { id: 'navigation', label: 'Navigation', section: 'ext', iconBg: 'linear-gradient(180deg, #2563EB, #1E40AF)', keywords: ['switch windows', 'window switcher'], renderIcon: () => <Compass size={12} color="#fff" /> },
   { id: 'quicklinks', label: 'Quicklinks', section: 'ext', iconBg: 'linear-gradient(180deg, #8B5CF6, #6D28D9)', keywords: ['web search', 'urls', 'google', 'duckduckgo'], renderIcon: () => <Link2 size={12} color="#fff" /> },
@@ -291,6 +293,8 @@ export const SettingsApp: React.FC = () => {
   const [cmdFilter, setCmdFilter] = useState('');
   const [newScopePath, setNewScopePath] = useState('');
   const [newFileScopePath, setNewFileScopePath] = useState('');
+  const [newGdrivePath, setNewGdrivePath] = useState('');
+  const [gdriveIndex, setGdriveIndex] = useState<GoogleDriveIndexStatus | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -345,6 +349,7 @@ export const SettingsApp: React.FC = () => {
     callBridge<AppInfo[]>('games.list').then(setGames);
     callBridge<UpdateCheckInfo>('update.status').then((u) => { if (u) setUpdateInfo(u); }).catch(() => {});
     callBridge<FileIndexStatus>('files.indexStatus').then((f) => { if (f) setFileIndex(f); }).catch(() => {});
+    callBridge<GoogleDriveIndexStatus>('gdrive.status').then((g) => { if (g) setGdriveIndex(g); }).catch(() => {});
 
     const u1 = onBridgeEvent<{ tab: string }>('settings:tab', (p) => {
       if (p?.tab) {
@@ -374,6 +379,9 @@ export const SettingsApp: React.FC = () => {
     const u8 = onBridgeEvent<FileIndexStatus>('files:indexProgress', (st) => {
       if (st) setFileIndex(st);
     });
+    const u9 = onBridgeEvent<GoogleDriveIndexStatus>('gdrive:indexProgress', (st) => {
+      if (st) setGdriveIndex(st);
+    });
     return () => {
       u1();
       u2();
@@ -383,6 +391,7 @@ export const SettingsApp: React.FC = () => {
       u6();
       u7();
       u8();
+      u9();
     };
   }, []);
 
@@ -1601,6 +1610,122 @@ export const SettingsApp: React.FC = () => {
 
             {nav === 'appcontrol' && commandsForPage((c) => c.category === 'AppControl')}
             {nav === 'browser' && commandsForPage((c) => c.category === 'Google Chrome')}
+            {nav === 'google-drive' && (() => {
+              let customPaths: string[] = [];
+              try {
+                const parsed = settings.googleDrivePaths ? JSON.parse(settings.googleDrivePaths) : [];
+                if (Array.isArray(parsed)) customPaths = parsed;
+              } catch { customPaths = []; }
+              const detected = gdriveIndex?.detectedDrives ?? [];
+              return (
+                <>
+                  <div className="ray-settings-group">
+                    <Row
+                      title={
+                        gdriveIndex?.isIndexing
+                          ? `Indexing Google Drive… ${gdriveIndex.percent}%`
+                          : `Google Drive Index (${(gdriveIndex?.indexedCount ?? 0).toLocaleString()} items)`
+                      }
+                      desc={
+                        gdriveIndex?.isIndexing
+                          ? `${gdriveIndex.indexedCount.toLocaleString()} items${gdriveIndex.currentFolder ? ` · ${gdriveIndex.currentFolder}` : ''}`
+                          : gdriveIndex?.lastIndexedAt
+                            ? `Last indexed: ${new Date(gdriveIndex.lastIndexedAt).toLocaleString()}`
+                            : 'Auto-detects mounted Google Drive for Desktop drives and mirrored folders'
+                      }
+                    >
+                      <button
+                        className="ray-btn"
+                        disabled={gdriveIndex?.isIndexing}
+                        onClick={async () => {
+                          const st = await callBridge<GoogleDriveIndexStatus>('gdrive.reindex');
+                          if (st) setGdriveIndex(st);
+                          flash('Google Drive indexing started');
+                        }}
+                      >
+                        <RotateCcw size={13} /> {gdriveIndex?.isIndexing ? 'Indexing...' : 'Reindex Now'}
+                      </button>
+                    </Row>
+                    {gdriveIndex?.isIndexing && (
+                      <div style={{ padding: '0 16px 12px' }}>
+                        <div style={{ width: '100%', height: 5, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                          <div
+                            style={{
+                              width: `${Math.max(4, gdriveIndex.percent)}%`,
+                              height: '100%',
+                              background: '#34A853',
+                              transition: 'width 160ms ease',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="ray-settings-section-title">Detected Synced Drives ({detected.length})</div>
+                  <div className="ray-settings-group">
+                    {detected.length === 0 ? (
+                      <div className="ray-settings-row">
+                        <div className="ray-settings-row-desc">No synced Google Drive detected yet. Mount Google Drive for Desktop or add a folder below.</div>
+                      </div>
+                    ) : (
+                      detected.map((d) => (
+                        <div key={d.rootPath} className="ray-settings-row" style={{ padding: '9px 14px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                            <HardDrive size={14} style={{ color: '#34A853' }} />
+                            <span style={{ fontSize: 12.5, fontWeight: 500 }}>{d.accountLabel}</span>
+                            <span style={{ fontSize: 11.5, color: 'var(--color-text-secondary)' }}>{d.rootPath}</span>
+                          </div>
+                          <span className="ray-tag">{d.kind}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="ray-settings-section-title">Custom Google Drive Folders</div>
+                  <div className="ray-settings-group">
+                    {customPaths.map((dir, i) => (
+                      <div key={`${dir}-${i}`} className="ray-settings-row" style={{ padding: '9px 14px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                          <FolderOpen size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                          <span style={{ fontSize: 12.5 }}>{dir}</span>
+                        </div>
+                        <button
+                          className="ray-btn"
+                          style={{ height: 24, padding: '0 8px' }}
+                          onClick={() => updateSetting('googleDrivePaths', JSON.stringify(customPaths.filter((_, idx) => idx !== i)))}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                    <div className="ray-settings-row" style={{ padding: '8px 14px', gap: 8 }}>
+                      <input
+                        className="ray-input"
+                        style={{ flex: 1, height: 28, fontSize: 12 }}
+                        placeholder="Add synced Google Drive folder path..."
+                        value={newGdrivePath}
+                        onChange={(e) => setNewGdrivePath(e.target.value)}
+                      />
+                      <button
+                        className="ray-btn"
+                        style={{ height: 28 }}
+                        onClick={() => {
+                          const v = newGdrivePath.trim();
+                          if (!v) return;
+                          updateSetting('googleDrivePaths', JSON.stringify([...customPaths, v]));
+                          setNewGdrivePath('');
+                          flash('Google Drive folder added');
+                        }}
+                      >
+                        <Plus size={13} /> Add
+                      </button>
+                    </div>
+                  </div>
+                  {commandsForPage((c) => c.category === 'Google Drive')}
+                </>
+              );
+            })()}
             {nav === 'calculator' && commandsForPage((c) => c.category === 'Calculator')}
             {nav === 'developer' && commandsForPage((c) => c.category === 'Color Picker' || c.category === 'System Utilities' || c.category === 'Developer Utilities')}
             {nav === 'navigation' && (

@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private readonly DatabaseService _db;
     private readonly CoreWebView2Environment _env;
     private bool _isInitialized;
+    private bool _webViewReady;
     private bool _suppressDeactivateHide;
     private DateTime _lastShownUtc = DateTime.MinValue;
 
@@ -46,8 +47,25 @@ public partial class MainWindow : Window
         Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
 
         await WebView.EnsureCoreWebView2Async(_env);
+        LoadingText.Text = "Loading interface...";
         ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
+        WebView.CoreWebView2.NavigationCompleted += (_, _) => RevealWebView();
         WebView.CoreWebView2.Navigate("https://app.local/index.html#/");
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(4000);
+            _ = Dispatcher.BeginInvoke(RevealWebView);
+        });
+    }
+
+    private void RevealWebView()
+    {
+        if (_webViewReady) return;
+        _webViewReady = true;
+        WebView.Visibility = Visibility.Visible;
+        LoadingOverlay.Visibility = Visibility.Collapsed;
+        if (IsVisible) WebView.Focus();
     }
 
     public static void ConfigureWebView(CoreWebView2 core, DatabaseService db, BridgeDispatcher dispatcher)

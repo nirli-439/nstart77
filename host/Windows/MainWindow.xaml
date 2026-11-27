@@ -11,6 +11,21 @@
         Topmost="True"
         Background="#1C1C1F">
     <Grid>
-        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#1C1C1F" />
+        <wv2:WebView2 x:Name="WebView" Visibility="Hidden" DefaultBackgroundColor="#1C1C1F" />
+        <Border x:Name="LoadingOverlay" Background="#1C1C1F" BorderBrush="#2A2A30" BorderThickness="1">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border Width="48" Height="48" CornerRadius="12" Background="#FF6363" HorizontalAlignment="Center" Margin="0,0,0,14">
+                    <TextBlock Text="&#x2726;" Foreground="#FFFFFF" FontSize="22" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="nstart77" Foreground="#FFFFFF" FontSize="20" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" Margin="0,0,0,6" />
+                <TextBlock x:Name="LoadingText" Text="Starting nstart77..." Foreground="#A1A1AA" FontSize="12.5"
+                           HorizontalAlignment="Center" Margin="0,0,0,16" />
+                <ProgressBar Width="220" Height="4" IsIndeterminate="True"
+                             Foreground="#FF6363" Background="#2C2C33" BorderThickness="0"
+                             HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

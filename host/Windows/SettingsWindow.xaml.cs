@@ -13,6 +13,7 @@ public partial class SettingsWindow : Window
     private readonly DatabaseService _db;
     private readonly CoreWebView2Environment _env;
     private bool _isInitialized;
+    private bool _webViewReady;
     private string? _pendingTab;
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -42,8 +43,23 @@ public partial class SettingsWindow : Window
 
         await WebView.EnsureCoreWebView2Async(_env);
         MainWindow.ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
+        WebView.CoreWebView2.NavigationCompleted += (_, _) => RevealWebView();
         var tabQuery = string.IsNullOrEmpty(_pendingTab) ? "" : $"?tab={Uri.EscapeDataString(_pendingTab)}";
         WebView.CoreWebView2.Navigate($"https://app.local/index.html#/settings{tabQuery}");
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(4000);
+            _ = Dispatcher.BeginInvoke(RevealWebView);
+        });
+    }
+
+    private void RevealWebView()
+    {
+        if (_webViewReady) return;
+        _webViewReady = true;
+        WebView.Visibility = Visibility.Visible;
+        LoadingOverlay.Visibility = Visibility.Collapsed;
     }
 
     public void OpenTab(string? tab = null)

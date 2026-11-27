@@ -174,6 +174,8 @@ export const LauncherApp: React.FC = () => {
   const [fileIndex, setFileIndex] = useState<FileIndexStatus | null>(null);
   const [gdriveIndex, setGdriveIndex] = useState<GoogleDriveIndexStatus | null>(null);
   const [currencyRates, setCurrencyRates] = useState<CurrencyRatesResponse | null>(null);
+  const [bootPhase, setBootPhase] = useState<'loading' | 'ready'>('loading');
+  const [bootStatus, setBootStatus] = useState('Loading settings & theme...');
 
   const searchRef = useRef<HTMLInputElement>(null);
   const inlineArgRef = useRef<HTMLInputElement>(null);
@@ -187,48 +189,55 @@ export const LauncherApp: React.FC = () => {
   }, []);
 
   const refreshData = useCallback(async () => {
-    const boot = await callBridge<BootstrapData>('bootstrap.get');
-    setSettings(boot.settings);
-    const sysApp = boot.systemAppearance ?? 'dark';
-    setSystemAppearance(sysApp);
-    setCustomThemes(boot.customThemes);
-    setFrecency(boot.frecency);
-    setOverrides(boot.overrides);
-    setExtensionStates(boot.extensionStates ?? {});
-    setLocalExtensions(boot.localExtensions ?? []);
-    applyThemeToDocument(
-      resolveEffectiveThemeId(boot.settings, sysApp),
-      boot.customThemes,
-      boot.settings.interfaceSize ?? 'medium'
-    );
-    if (boot.hotkeyStatus.fallbackUsed && boot.hotkeyStatus.conflictMessage) {
-      setConflictBanner(boot.hotkeyStatus.conflictMessage);
-    } else {
-      setConflictBanner(null);
-    }
+    try {
+      const boot = await callBridge<BootstrapData>('bootstrap.get');
+      setSettings(boot.settings);
+      const sysApp = boot.systemAppearance ?? 'dark';
+      setSystemAppearance(sysApp);
+      setCustomThemes(boot.customThemes);
+      setFrecency(boot.frecency);
+      setOverrides(boot.overrides);
+      setExtensionStates(boot.extensionStates ?? {});
+      setLocalExtensions(boot.localExtensions ?? []);
+      applyThemeToDocument(
+        resolveEffectiveThemeId(boot.settings, sysApp),
+        boot.customThemes,
+        boot.settings.interfaceSize ?? 'medium'
+      );
+      if (boot.hotkeyStatus.fallbackUsed && boot.hotkeyStatus.conflictMessage) {
+        setConflictBanner(boot.hotkeyStatus.conflictMessage);
+      } else {
+        setConflictBanner(null);
+      }
 
-    const [a, g, q, s, sc, nts] = await Promise.all([
-      callBridge<AppInfo[]>('apps.list'),
-      callBridge<AppInfo[]>('games.list'),
-      callBridge<QuicklinkItem[]>('quicklinks.list'),
-      callBridge<SnippetItem[]>('snippets.list'),
-      callBridge<ScriptCommand[]>('scripts.list'),
-      callBridge<NoteItem[]>('notes.list'),
-    ]);
-    setApps(a);
-    setGames(g);
-    setQuicklinks(q);
-    setSnippets(s);
-    setScripts(sc);
-    callBridge<FileIndexStatus>('files.indexStatus').then((st) => {
-      if (st) setFileIndex(st);
-    }).catch(() => {});
-    callBridge<GoogleDriveIndexStatus>('gdrive.status').then((st) => {
-      if (st) setGdriveIndex(st);
-    }).catch(() => {});
-    callBridge<CurrencyRatesResponse>('calc.currencyRates').then((res) => {
-      if (res) setCurrencyRates(res);
-    }).catch(() => {});
+      setBootStatus('Loading apps, commands & shortcuts...');
+      const [a, g, q, s, sc, nts] = await Promise.all([
+        callBridge<AppInfo[]>('apps.list'),
+        callBridge<AppInfo[]>('games.list'),
+        callBridge<QuicklinkItem[]>('quicklinks.list'),
+        callBridge<SnippetItem[]>('snippets.list'),
+        callBridge<ScriptCommand[]>('scripts.list'),
+        callBridge<NoteItem[]>('notes.list'),
+      ]);
+      setApps(a);
+      setGames(g);
+      setQuicklinks(q);
+      setSnippets(s);
+      setScripts(sc);
+      setNotes(nts);
+      callBridge<FileIndexStatus>('files.indexStatus').then((st) => {
+        if (st) setFileIndex(st);
+      }).catch(() => {});
+      callBridge<GoogleDriveIndexStatus>('gdrive.status').then((st) => {
+        if (st) setGdriveIndex(st);
+      }).catch(() => {});
+      callBridge<CurrencyRatesResponse>('calc.currencyRates').then((res) => {
+        if (res) setCurrencyRates(res);
+      }).catch(() => {});
+    } finally {
+      setBootPhase('ready');
+      setTimeout(() => searchRef.current?.focus(), 20);
+    }
   }, []);
 
   useEffect(() => {
@@ -343,7 +352,7 @@ export const LauncherApp: React.FC = () => {
   }, [settings, systemAppearance, customThemes]);
 
   // Compact mode height management
-  const isCompact = route === 'root' && settings.compactMode === 'true' && query.trim() === '' && !inlinePrompt;
+  const isCompact = bootPhase === 'ready' && route === 'root' && settings.compactMode === 'true' && query.trim() === '' && !inlinePrompt;
   const showCompactFavs = isCompact && settings.showFavoritesInCompact !== 'false';
   useEffect(() => {
     callBridge('window.setHeight', { height: isCompact ? (showCompactFavs ? 114 : 62) : 475 });
@@ -1412,6 +1421,29 @@ export const LauncherApp: React.FC = () => {
       : route === 'clipboard'
         ? 'Type to filter entries...'
         : `Search ${routeTitle[route]}...`;
+
+  if (bootPhase === 'loading') {
+    return (
+      <div
+        className="ray-shell"
+        onMouseDown={(e) => {
+          if (e.button === 0) callBridge('window.startDrag');
+        }}
+      >
+        <div className="ray-boot-screen">
+          <div className="ray-boot-logo">
+            <Sparkles size={22} />
+          </div>
+          <div className="ray-boot-title">nstart77</div>
+          <div className="ray-boot-status">{bootStatus}</div>
+          <div className="ray-boot-track">
+            <div className="ray-boot-bar" />
+          </div>
+          <div className="ray-boot-pills">Apps · Files · Shortcuts · Extensions</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`ray-shell ${isCompact ? 'is-compact' : ''}`}>

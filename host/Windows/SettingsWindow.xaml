@@ -10,6 +10,21 @@
         WindowStartupLocation="CenterScreen"
         Background="#18181B">
     <Grid>
-        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#18181B" />
+        <wv2:WebView2 x:Name="WebView" Visibility="Hidden" DefaultBackgroundColor="#18181B" />
+        <Border x:Name="LoadingOverlay" Background="#18181B">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border Width="44" Height="44" CornerRadius="11" Background="#FF6363" HorizontalAlignment="Center" Margin="0,0,0,14">
+                    <TextBlock Text="&#x2726;" Foreground="#FFFFFF" FontSize="20" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="nstart77 Settings" Foreground="#FFFFFF" FontSize="18" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" Margin="0,0,0,6" />
+                <TextBlock x:Name="LoadingText" Text="Loading preferences..." Foreground="#A1A1AA" FontSize="12.5"
+                           HorizontalAlignment="Center" Margin="0,0,0,16" />
+                <ProgressBar Width="220" Height="4" IsIndeterminate="True"
+                             Foreground="#FF6363" Background="#2C2C33" BorderThickness="0"
+                             HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

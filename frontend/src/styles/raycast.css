@@ -47,6 +47,75 @@ html, body, #root {
   height: 100%;
 }
 
+/* Boot Loading Screen */
+.ray-boot-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  cursor: default;
+}
+
+.ray-boot-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--accent, #FF6363);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  margin-bottom: 4px;
+}
+
+.ray-boot-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
+}
+
+.ray-boot-status {
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  margin-bottom: 6px;
+}
+
+.ray-boot-track {
+  width: 220px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fg-10);
+  overflow: hidden;
+  position: relative;
+}
+
+.ray-boot-bar {
+  width: 42%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #FF6363);
+  position: absolute;
+  animation: ray-loading-slide 1.15s ease-in-out infinite;
+}
+
+.ray-boot-pills {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+@keyframes ray-loading-slide {
+  0% { left: -45%; }
+  100% { left: 105%; }
+}
+
 .ray-back-btn {
   width: 26px;
   height: 26px;

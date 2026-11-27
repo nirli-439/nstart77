@@ -22,15 +22,22 @@ A 100% local personal Windows launcher, `Alt+Tab` task switcher, window manager,
 - **Live Update & New-App Notifications:** Automatic periodic GitHub update notifications and real-time `FileSystemWatcher` detection when new runnable software shortcuts arrive on the device.
 - **Google Drive Synced Search:** Auto-detects mounted Google Drive for Desktop drives and mirrored/custom sync folders, indexes metadata in the background without hydrating cloud-only files, filters by account/type, and opens `.gdoc`/`.gsheet`/`.gslides` web links.
 
-## Build, Run & Release
+## Install, Build & Release
+
+### Windows Installer (End Users)
+Download **`nstart77-v1.7.0-Setup.exe`** from [GitHub Releases](https://github.com/nirli-439/nstart77/releases) to install cleanly with Start Menu & Desktop shortcuts, Windows boot autorun (minimized in tray), and Windows Installed Apps uninstaller registration.
+
+### From Source
 ```powershell
 .\build.ps1
 .\run.ps1
+# Or install locally to %LOCALAPPDATA%\Programs\nstart77 with Start Menu, Desktop & autorun:
+.\install.ps1
 ```
 
-To publish a new GitHub Release (creates standalone + `.NET 8` `win-x64` zips and `SHA256SUMS.txt`):
+To publish a new GitHub Release (creates `Setup.exe` installer, standalone + `.NET 8` `win-x64` zips, and `SHA256SUMS.txt`):
 ```powershell
-.\publish-release.ps1 -Version 1.1.0
+.\publish-release.ps1 -Version 1.7.0
 ```
 
 > **Note:** Default launcher hotkey is `Alt+Space` (and solo `Win` key or `Alt+Tab` when enabled). If another app holds `Alt+Space`, **nstart77** automatically falls back to `Ctrl+Alt+Space`. All hotkeys and toggles are configurable in **Settings → General / Keyboard**.

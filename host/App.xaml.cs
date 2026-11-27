@@ -224,6 +224,17 @@ public partial class App : Application
 
         SetupTrayIcon();
 
+        // Sync Windows autorun on boot when running from a non-temporary location
+        try
+        {
+            var exePath = Environment.ProcessPath ?? "";
+            var tempRoot = Path.GetTempPath();
+            bool isTempSmoke = !string.IsNullOrEmpty(exePath) && exePath.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase);
+            if (!isTempSmoke && (_db.GetSetting("launchAtStartup") ?? "true") == "true")
+                BridgeDispatcher.SetWindowsStartup(true);
+        }
+        catch { }
+
         _apps.AppsUpdated += list => BroadcastEvent("apps:changed", list);
         _apps.NewAppsDetected += added =>
         {

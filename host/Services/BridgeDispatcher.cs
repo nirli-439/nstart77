@@ -196,6 +196,14 @@ public sealed class BridgeDispatcher
                 System.Windows.Application.Current.Dispatcher.Invoke(_quitApp);
                 return true;
 
+            case "app.createShortcuts":
+                {
+                    bool startMenu = GetBool(p, "startMenu", true);
+                    bool desktop = GetBool(p, "desktop", true);
+                    var (ok, message) = CreateAppShortcuts(startMenu, desktop);
+                    return new { ok, message };
+                }
+
             // Bootstrap / Settings
             case "bootstrap.get":
                 return new
@@ -942,7 +950,7 @@ public sealed class BridgeDispatcher
         return "dark";
     }
 
-    private static void SetWindowsStartup(bool enable)
+    internal static void SetWindowsStartup(bool enable)
     {
         try
         {
@@ -953,7 +961,7 @@ public sealed class BridgeDispatcher
             {
                 var exe = Environment.ProcessPath;
                 if (!string.IsNullOrEmpty(exe))
-                    key.SetValue("nstart77", $"\"{exe}\"");
+                    key.SetValue("nstart77", $"\"{exe}\" --minimized");
                 key.DeleteValue("RaycastPersonal", throwOnMissingValue: false);
             }
             else
@@ -963,6 +971,71 @@ public sealed class BridgeDispatcher
             }
         }
         catch { }
+    }
+
+    internal static (bool Ok, string Message) CreateAppShortcuts(bool startMenu, bool desktop)
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe) || !File.Exists(exe))
+                return (false, "Could not locate nstart77 executable.");
+
+            var workDir = Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory;
+            int created = 0;
+
+            if (startMenu)
+            {
+                var smFolder = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                    "nstart77");
+                Directory.CreateDirectory(smFolder);
+                var smLnk = Path.Combine(smFolder, "nstart77.lnk");
+                if (CreateShortcut(smLnk, exe, workDir, "nstart77 — Personal Launcher & Task Switcher"))
+                    created++;
+            }
+
+            if (desktop)
+            {
+                var deskLnk = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    "nstart77.lnk");
+                if (CreateShortcut(deskLnk, exe, workDir, "nstart77 — Personal Launcher & Task Switcher"))
+                    created++;
+            }
+
+            return created > 0
+                ? (true, $"Created Start Menu & Desktop shortcuts ({created})")
+                : (false, "No shortcuts created.");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    internal static bool CreateShortcut(string lnkPath, string targetExe, string workingDir, string description, string arguments = "")
+    {
+        try
+        {
+            var shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType == null) return false;
+            dynamic? shell = Activator.CreateInstance(shellType);
+            if (shell == null) return false;
+            dynamic shortcut = shell.CreateShortcut(lnkPath);
+            shortcut.TargetPath = targetExe;
+            shortcut.WorkingDirectory = workingDir;
+            shortcut.Description = description;
+            shortcut.IconLocation = targetExe + ",0";
+            if (!string.IsNullOrEmpty(arguments))
+                shortcut.Arguments = arguments;
+            shortcut.Save();
+            return File.Exists(lnkPath);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static string? GetString(JsonElement? p, string name)

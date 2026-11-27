@@ -58,23 +58,59 @@ $zipNet8 = "$stage\nstart77-$tag-win-x64-net8.zip"
 Compress-Archive -Path "$stage\standalone\nstart77\*" -DestinationPath $zipStandalone -CompressionLevel Optimal
 Compress-Archive -Path "$stage\net8\nstart77\*" -DestinationPath $zipNet8 -CompressionLevel Optimal
 
+Write-Host "Building native GUI Windows Setup installer..." -ForegroundColor Cyan
+$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$setupExe = "$stage\nstart77-$tag-Setup.exe"
+$setupSrc = Join-Path $root 'installer\SetupProgram.cs'
+$setupVerCs = "$stage\SetupVersion.cs"
+$icoPath = Join-Path $root 'host\app.ico'
+$fxDir = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
+
+@"
+using System.Reflection;
+[assembly: AssemblyVersion("$Version.0")]
+[assembly: AssemblyFileVersion("$Version.0")]
+[assembly: AssemblyTitle("nstart77 Setup")]
+[assembly: AssemblyProduct("nstart77")]
+"@ | Set-Content -Path $setupVerCs -Encoding UTF8
+
+& $csc /nologo /target:winexe /optimize+ /out:$setupExe /win32icon:$icoPath `
+    "/resource:$zipStandalone,nstart77.payload.zip" `
+    "/r:$fxDir\System.Windows.Forms.dll" `
+    "/r:$fxDir\System.Drawing.dll" `
+    "/r:$fxDir\System.IO.Compression.dll" `
+    "/r:$fxDir\System.IO.Compression.FileSystem.dll" `
+    "/r:$fxDir\Microsoft.CSharp.dll" `
+    $setupSrc $setupVerCs
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $setupExe)) { throw 'Failed to compile nstart77 Setup.exe' }
+
+$hSetup = (Get-FileHash -Path $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
 $h1 = (Get-FileHash -Path $zipStandalone -Algorithm SHA256).Hash.ToLowerInvariant()
 $h2 = (Get-FileHash -Path $zipNet8 -Algorithm SHA256).Hash.ToLowerInvariant()
-@("$h1  nstart77-$tag-win-x64.zip", "$h2  nstart77-$tag-win-x64-net8.zip") | Set-Content -Path "$stage\SHA256SUMS.txt" -Encoding ascii
+@(
+    "$hSetup  nstart77-$tag-Setup.exe",
+    "$h1  nstart77-$tag-win-x64.zip",
+    "$h2  nstart77-$tag-win-x64-net8.zip"
+) | Set-Content -Path "$stage\SHA256SUMS.txt" -Encoding ascii
 
 if ([string]::IsNullOrWhiteSpace($Notes)) {
     $Notes = @"
-## Download & Quick Start (Windows 10 / 11 x64)
+## Download & Install (Windows 10 / 11 x64)
 
-- **Recommended (Zero dependencies):** Download **``nstart77-$tag-win-x64.zip``**, extract anywhere, and run **``nstart77.exe``**.
-- **Lightweight (.NET 8 Desktop Runtime already installed):** Download **``nstart77-$tag-win-x64-net8.zip``**, extract, and run **``nstart77.exe``**.
+- **Recommended — Windows Installer:** Download and run **``nstart77-$tag-Setup.exe``**
+  - Installs to ``%LOCALAPPDATA%\Programs\nstart77`` (zero .NET dependencies required)
+  - Creates **Start Menu** & **Desktop** shortcuts
+  - Enables **Autorun on Windows boot** (minimized in tray)
+  - Registers **nstart77** in Windows *Installed Apps* with a clean uninstaller
+- **Portable Standalone ZIP:** Download **``nstart77-$tag-win-x64.zip``**, extract anywhere, and run **``nstart77.exe``**.
+- **Lightweight (.NET 8 Desktop Runtime installed):** Download **``nstart77-$tag-win-x64-net8.zip``**.
 
 Existing **nstart77** users can update directly from inside the app via **Check for Updates** or **Settings → About**.
 "@
 }
 
 Write-Host "Creating GitHub Release $tag on nirli-439/nstart77..." -ForegroundColor Cyan
-gh release create $tag $zipStandalone $zipNet8 "$stage\SHA256SUMS.txt" --repo nirli-439/nstart77 --target main --title "nstart77 $tag" --notes $Notes
+gh release create $tag $setupExe $zipStandalone $zipNet8 "$stage\SHA256SUMS.txt" --repo nirli-439/nstart77 --target main --title "nstart77 $tag" --notes $Notes
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue

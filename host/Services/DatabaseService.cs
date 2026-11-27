@@ -280,7 +280,7 @@ public sealed class DatabaseService
             ["compactMode"] = "false",
             ["showFavoritesInCompact"] = "true",
             ["showInTray"] = "true",
-            ["launchAtStartup"] = "false",
+            ["launchAtStartup"] = "true",
             ["showOnActiveMonitor"] = "true",
             ["timeFormat"] = "24h",
             ["appDeepSearch"] = "false",

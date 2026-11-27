@@ -1,0 +1,520 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace NStart77Setup
+{
+    internal static class SetupProgram
+    {
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            bool silent = false;
+            bool noLaunch = false;
+            string overrideDir = null;
+
+            foreach (string raw in args)
+            {
+                string a = (raw ?? "").Trim();
+                if (a.Equals("/S", StringComparison.OrdinalIgnoreCase) ||
+                    a.Equals("--silent", StringComparison.OrdinalIgnoreCase) ||
+                    a.Equals("-s", StringComparison.OrdinalIgnoreCase))
+                {
+                    silent = true;
+                }
+                else if (a.Equals("--no-launch", StringComparison.OrdinalIgnoreCase))
+                {
+                    noLaunch = true;
+                }
+                else if (a.StartsWith("/D=", StringComparison.OrdinalIgnoreCase))
+                {
+                    overrideDir = a.Substring(3).Trim('"');
+                }
+            }
+
+            if (silent)
+            {
+                string dir = string.IsNullOrEmpty(overrideDir) ? GetDefaultInstallDir() : overrideDir;
+                try
+                {
+                    InstallCore(dir, true, true, true, !noLaunch, null);
+                    return 0;
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(ex.ToString());
+                    return 1;
+                }
+            }
+
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            using (var form = new SetupForm(overrideDir, noLaunch))
+            {
+                Application.Run(form);
+            }
+            return 0;
+        }
+
+        internal static string GetAppVersion()
+        {
+            try
+            {
+                var v = Assembly.GetExecutingAssembly().GetName().Version;
+                if (v != null)
+                    return string.Format("{0}.{1}.{2}", v.Major, v.Minor, Math.Max(0, v.Build));
+            }
+            catch { }
+            return "1.7.0";
+        }
+
+        internal static string GetDefaultInstallDir()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "nstart77");
+        }
+
+        internal static void InstallCore(
+            string installDir,
+            bool createStartMenu,
+            bool createDesktop,
+            bool enableAutorun,
+            bool launchAfter,
+            Action<int, string> reportProgress)
+        {
+            Action<int, string> progress = delegate(int pct, string msg)
+            {
+                if (reportProgress != null) reportProgress(pct, msg);
+            };
+
+            progress(5, "Stopping any running nstart77 process...");
+            StopRunningInstances();
+
+            progress(15, "Preparing install directory...");
+            Directory.CreateDirectory(installDir);
+
+            progress(25, "Extracting nstart77 files...");
+            using (Stream res = Assembly.GetExecutingAssembly().GetManifestResourceStream("nstart77.payload.zip"))
+            {
+                if (res == null)
+                    throw new InvalidOperationException("Embedded installer payload missing.");
+
+                using (var archive = new ZipArchive(res, ZipArchiveMode.Read))
+                {
+                    int total = Math.Max(1, archive.Entries.Count);
+                    int idx = 0;
+                    foreach (var entry in archive.Entries)
+                    {
+                        idx++;
+                        string destPath = Path.GetFullPath(Path.Combine(installDir, entry.FullName));
+                        string fullRoot = Path.GetFullPath(installDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                        if (!destPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        if (string.IsNullOrEmpty(entry.Name))
+                        {
+                            Directory.CreateDirectory(destPath);
+                        }
+                        else
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(destPath));
+                            entry.ExtractToFile(destPath, true);
+                        }
+
+                        if (idx % 10 == 0)
+                        {
+                            int pct = 25 + (idx * 50 / total);
+                            progress(pct, string.Format("Extracting ({0}/{1})...", idx, total));
+                        }
+                    }
+                }
+            }
+
+            string targetExe = Path.Combine(installDir, "nstart77.exe");
+            if (!File.Exists(targetExe))
+                throw new FileNotFoundException("nstart77.exe was not found after extraction.", targetExe);
+
+            progress(80, "Writing uninstaller...");
+            string uninstallCmd = WriteUninstallerScripts(installDir);
+
+            progress(86, "Creating Start Menu & Desktop shortcuts...");
+            string startMenuDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                "nstart77");
+            string startMenuLnk = Path.Combine(startMenuDir, "nstart77.lnk");
+            string uninstallLnk = Path.Combine(startMenuDir, "Uninstall nstart77.lnk");
+            string desktopLnk = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                "nstart77.lnk");
+
+            if (createStartMenu)
+            {
+                Directory.CreateDirectory(startMenuDir);
+                CreateShortcut(startMenuLnk, targetExe, installDir, "nstart77 — Personal Launcher & Task Switcher", "", targetExe);
+                CreateShortcut(uninstallLnk, uninstallCmd, installDir, "Uninstall nstart77", "", targetExe);
+            }
+
+            if (createDesktop)
+            {
+                CreateShortcut(desktopLnk, targetExe, installDir, "nstart77 — Personal Launcher & Task Switcher", "", targetExe);
+            }
+
+            progress(93, "Configuring boot autorun & Windows registry...");
+            using (var runKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+            {
+                if (runKey != null)
+                {
+                    if (enableAutorun)
+                        runKey.SetValue("nstart77", string.Format("\"{0}\" --minimized", targetExe));
+                    else
+                        runKey.DeleteValue("nstart77", false);
+
+                    runKey.DeleteValue("RaycastPersonal", false);
+                }
+            }
+
+            long totalBytes = 0;
+            try
+            {
+                foreach (string f in Directory.GetFiles(installDir, "*", SearchOption.AllDirectories))
+                    totalBytes += new FileInfo(f).Length;
+            }
+            catch { }
+            int estimatedKb = (int)Math.Max(1024, totalBytes / 1024);
+
+            using (var uninstKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\nstart77"))
+            {
+                if (uninstKey != null)
+                {
+                    uninstKey.SetValue("DisplayName", "nstart77");
+                    uninstKey.SetValue("DisplayVersion", GetAppVersion());
+                    uninstKey.SetValue("Publisher", "nirli-439");
+                    uninstKey.SetValue("DisplayIcon", targetExe + ",0");
+                    uninstKey.SetValue("InstallLocation", installDir);
+                    uninstKey.SetValue("UninstallString", string.Format("\"{0}\"", uninstallCmd));
+                    uninstKey.SetValue("URLInfoAbout", "https://github.com/nirli-439/nstart77");
+                    uninstKey.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                    uninstKey.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                    uninstKey.SetValue("EstimatedSize", estimatedKb, RegistryValueKind.DWord);
+                }
+            }
+
+            if (launchAfter)
+            {
+                progress(98, "Launching nstart77...");
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = targetExe,
+                    WorkingDirectory = installDir,
+                    UseShellExecute = true
+                });
+            }
+
+            progress(100, "Installation complete!");
+        }
+
+        private static string WriteUninstallerScripts(string installDir)
+        {
+            string psPath = Path.Combine(installDir, "Uninstall-nstart77.ps1");
+            string cmdPath = Path.Combine(installDir, "Uninstall-nstart77.cmd");
+
+            string psBody = @"param([switch]$Quiet)
+$ErrorActionPreference = 'SilentlyContinue'
+Get-Process -Name 'nstart77', 'RaycastPersonal' | Stop-Process -Force
+Start-Sleep -Milliseconds 400
+
+$smDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'nstart77'
+if (Test-Path $smDir) { Remove-Item $smDir -Recurse -Force }
+
+$deskLnk = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'nstart77.lnk'
+if (Test-Path $deskLnk) { Remove-Item $deskLnk -Force }
+
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'nstart77', 'RaycastPersonal'
+Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\nstart77' -Recurse -Force
+
+$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Start-Process -FilePath 'cmd.exe' -ArgumentList ""/c ping -n 2 127.0.0.1 >nul & rmdir /s /q `""$dir`"""" -WindowStyle Hidden
+if (-not $Quiet) {
+    Add-Type -AssemblyName PresentationFramework
+    [System.Windows.MessageBox]::Show('nstart77 has been uninstalled.', 'nstart77 Uninstaller', 'OK', 'Information') | Out-Null
+}
+";
+            File.WriteAllText(psPath, psBody, new UTF8Encoding(false));
+
+            string cmdBody = "@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"%~dp0Uninstall-nstart77.ps1\" %*\r\n";
+            File.WriteAllText(cmdPath, cmdBody, Encoding.ASCII);
+            return cmdPath;
+        }
+
+        private static void StopRunningInstances()
+        {
+            string[] names = new string[] { "nstart77", "RaycastPersonal" };
+            foreach (string name in names)
+            {
+                try
+                {
+                    foreach (var p in Process.GetProcessesByName(name))
+                    {
+                        try { p.Kill(); p.WaitForExit(3000); } catch { }
+                    }
+                }
+                catch { }
+            }
+            Thread.Sleep(250);
+        }
+
+        private static void CreateShortcut(string lnkPath, string targetPath, string workDir, string description, string args, string iconExe)
+        {
+            try
+            {
+                Type t = Type.GetTypeFromProgID("WScript.Shell");
+                if (t == null) return;
+                dynamic shell = Activator.CreateInstance(t);
+                if (shell == null) return;
+                dynamic sc = shell.CreateShortcut(lnkPath);
+                sc.TargetPath = targetPath;
+                sc.WorkingDirectory = workDir;
+                sc.Description = description;
+                sc.IconLocation = iconExe + ",0";
+                if (!string.IsNullOrEmpty(args))
+                    sc.Arguments = args;
+                sc.Save();
+            }
+            catch { }
+        }
+    }
+
+    internal sealed class SetupForm : Form
+    {
+        private readonly TextBox _dirBox;
+        private readonly CheckBox _chkStartMenu;
+        private readonly CheckBox _chkDesktop;
+        private readonly CheckBox _chkAutorun;
+        private readonly CheckBox _chkLaunch;
+        private readonly ProgressBar _progress;
+        private readonly Label _statusLabel;
+        private readonly Button _installBtn;
+        private readonly Button _cancelBtn;
+        private readonly Button _browseBtn;
+        private readonly bool _noLaunch;
+
+        public SetupForm(string overrideDir, bool noLaunch)
+        {
+            _noLaunch = noLaunch;
+            string ver = SetupProgram.GetAppVersion();
+
+            Text = "nstart77 Setup v" + ver;
+            ClientSize = new Size(490, 415);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.FromArgb(24, 24, 28);
+            ForeColor = Color.White;
+            Font = new Font("Segoe UI", 9.5f);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+            var header = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 76,
+                BackColor = Color.FromArgb(32, 32, 38)
+            };
+            var titleLbl = new Label
+            {
+                Text = "Install nstart77  v" + ver,
+                Font = new Font("Segoe UI Semibold", 15f),
+                ForeColor = Color.White,
+                Location = new Point(22, 14),
+                AutoSize = true
+            };
+            var subLbl = new Label
+            {
+                Text = "Personal Windows Launcher, Task Switcher, AppControl & Google Drive Search",
+                Font = new Font("Segoe UI", 9f),
+                ForeColor = Color.FromArgb(170, 175, 185),
+                Location = new Point(24, 44),
+                AutoSize = true
+            };
+            header.Controls.Add(titleLbl);
+            header.Controls.Add(subLbl);
+            Controls.Add(header);
+
+            var pathLbl = new Label
+            {
+                Text = "Install Location",
+                Location = new Point(24, 94),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(200, 204, 212)
+            };
+            Controls.Add(pathLbl);
+
+            _dirBox = new TextBox
+            {
+                Text = string.IsNullOrEmpty(overrideDir) ? SetupProgram.GetDefaultInstallDir() : overrideDir,
+                Location = new Point(24, 118),
+                Width = 352,
+                BackColor = Color.FromArgb(38, 38, 46),
+                ForeColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            Controls.Add(_dirBox);
+
+            _browseBtn = new Button
+            {
+                Text = "Browse...",
+                Location = new Point(384, 117),
+                Size = new Size(82, 26),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(46, 46, 56),
+                ForeColor = Color.White
+            };
+            _browseBtn.FlatAppearance.BorderColor = Color.FromArgb(72, 72, 86);
+            _browseBtn.Click += delegate
+            {
+                using (var dlg = new FolderBrowserDialog())
+                {
+                    dlg.SelectedPath = _dirBox.Text;
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                        _dirBox.Text = Path.Combine(dlg.SelectedPath, "nstart77");
+                }
+            };
+            Controls.Add(_browseBtn);
+
+            _chkStartMenu = MakeCheck("Create Start Menu shortcut", 164, true);
+            _chkDesktop = MakeCheck("Create Desktop shortcut", 192, true);
+            _chkAutorun = MakeCheck("Run automatically at Windows boot (minimized in tray)", 220, true);
+            _chkLaunch = MakeCheck("Launch nstart77 after installation", 248, !_noLaunch);
+            Controls.Add(_chkStartMenu);
+            Controls.Add(_chkDesktop);
+            Controls.Add(_chkAutorun);
+            Controls.Add(_chkLaunch);
+
+            _statusLabel = new Label
+            {
+                Text = "Ready to install nstart77.",
+                Location = new Point(24, 294),
+                Size = new Size(442, 20),
+                ForeColor = Color.FromArgb(175, 180, 190)
+            };
+            Controls.Add(_statusLabel);
+
+            _progress = new ProgressBar
+            {
+                Location = new Point(24, 318),
+                Size = new Size(442, 16),
+                Minimum = 0,
+                Maximum = 100
+            };
+            Controls.Add(_progress);
+
+            _installBtn = new Button
+            {
+                Text = "Install",
+                Location = new Point(282, 358),
+                Size = new Size(92, 32),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(255, 99, 99),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI Semibold", 9.5f)
+            };
+            _installBtn.FlatAppearance.BorderSize = 0;
+            _installBtn.Click += OnInstallClick;
+            Controls.Add(_installBtn);
+
+            _cancelBtn = new Button
+            {
+                Text = "Cancel",
+                Location = new Point(382, 358),
+                Size = new Size(84, 32),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(46, 46, 56),
+                ForeColor = Color.White
+            };
+            _cancelBtn.FlatAppearance.BorderColor = Color.FromArgb(72, 72, 86);
+            _cancelBtn.Click += delegate { Close(); };
+            Controls.Add(_cancelBtn);
+        }
+
+        private static CheckBox MakeCheck(string text, int y, bool checkedDefault)
+        {
+            return new CheckBox
+            {
+                Text = text,
+                Location = new Point(24, y),
+                AutoSize = true,
+                Checked = checkedDefault,
+                ForeColor = Color.White
+            };
+        }
+
+        private void OnInstallClick(object sender, EventArgs e)
+        {
+            string targetDir = (_dirBox.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(targetDir))
+            {
+                MessageBox.Show(this, "Please choose an install folder.", "nstart77 Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            _installBtn.Enabled = false;
+            _browseBtn.Enabled = false;
+            _cancelBtn.Enabled = false;
+            _dirBox.Enabled = false;
+            _chkStartMenu.Enabled = false;
+            _chkDesktop.Enabled = false;
+            _chkAutorun.Enabled = false;
+            _chkLaunch.Enabled = false;
+
+            bool sm = _chkStartMenu.Checked;
+            bool desk = _chkDesktop.Checked;
+            bool autorun = _chkAutorun.Checked;
+            bool launch = _chkLaunch.Checked && !_noLaunch;
+
+            var worker = new Thread(delegate()
+            {
+                try
+                {
+                    SetupProgram.InstallCore(targetDir, sm, desk, autorun, launch, delegate(int pct, string msg)
+                    {
+                        BeginInvoke((MethodInvoker)delegate
+                        {
+                            _progress.Value = Math.Max(0, Math.Min(100, pct));
+                            _statusLabel.Text = msg;
+                        });
+                    });
+
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _progress.Value = 100;
+                        _statusLabel.Text = "nstart77 installed successfully!";
+                        _installBtn.Visible = false;
+                        _cancelBtn.Text = "Finish";
+                        _cancelBtn.Enabled = true;
+                        AcceptButton = _cancelBtn;
+                    });
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        _statusLabel.Text = "Installation failed: " + ex.Message;
+                        _installBtn.Enabled = true;
+                        _cancelBtn.Enabled = true;
+                        MessageBox.Show(this, ex.ToString(), "Installation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    });
+                }
+            });
+            worker.IsBackground = true;
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+        }
+    }
+}

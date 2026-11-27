@@ -605,8 +605,19 @@ export const SettingsApp: React.FC = () => {
             {nav === 'general' && (
               <>
                 <div className="ray-settings-group">
-                  <Row title="Open at Login" desc="Automatically start nstart77 when signing into Windows">
-                    <Toggle checked={settings.launchAtStartup === 'true'} onChange={(v) => updateSetting('launchAtStartup', String(v))} />
+                  <Row title="Open at Login" desc="Automatically start nstart77 minimized in the tray on Windows boot">
+                    <Toggle checked={settings.launchAtStartup !== 'false'} onChange={(v) => updateSetting('launchAtStartup', String(v))} />
+                  </Row>
+                  <Row title="Start Menu &amp; Desktop Shortcuts" desc="Create shortcuts for nstart77 in Windows Start Menu and on your Desktop">
+                    <button
+                      className="ray-btn"
+                      onClick={async () => {
+                        const res = await callBridge<{ ok: boolean; message: string }>('app.createShortcuts', { startMenu: true, desktop: true });
+                        flash(res?.message || 'Shortcuts created');
+                      }}
+                    >
+                      <Plus size={13} /> Create Shortcuts
+                    </button>
                   </Row>
                   <Row title="Show in System Tray" desc="Show quick-access icon in the Windows notification area">
                     <Toggle checked={settings.showInTray !== 'false'} onChange={(v) => updateSetting('showInTray', String(v))} />

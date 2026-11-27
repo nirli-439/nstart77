@@ -542,6 +542,8 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
     case 'packages.uninstall':
     case 'packages.installChoco':
       return { ok: true, message: 'Launched package operation' } as T;
+    case 'app.createShortcuts':
+      return { ok: true, message: 'Created Start Menu & Desktop shortcuts' } as T;
     case 'keyboard.setRemapPaused':
     case 'keyboard.resetRemaps':
     case 'keyboard.switchLanguage':

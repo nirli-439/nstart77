@@ -415,3 +415,13 @@ public sealed class PackageManagerStatusDto
     public bool WingetAvailable { get; set; }
     public bool ChocoAvailable { get; set; }
 }
+
+public sealed class KeyRemapDto
+{
+    public string Id { get; set; } = "";
+    public string Trigger { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string Target { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public string Description { get; set; } = "";
+}

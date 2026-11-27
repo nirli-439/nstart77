@@ -374,6 +374,15 @@ export interface PackageManagerStatus {
   chocoAvailable: boolean;
 }
 
+export interface KeyRemapRule {
+  id: string;
+  trigger: string;
+  action: string;
+  target: string;
+  enabled: boolean;
+  description?: string;
+}
+
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
 const pending = new Map<string, Pending>();
 const listeners = new Map<string, Set<(payload: any) => void>>();
@@ -504,6 +513,10 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
     case 'packages.uninstall':
     case 'packages.installChoco':
       return { ok: true, message: 'Launched package operation' } as T;
+    case 'keyboard.setRemapPaused':
+    case 'keyboard.resetRemaps':
+    case 'keyboard.switchLanguage':
+      return true as T;
     case 'system.processes': return [{ pid: 1000, name: 'chrome', memoryMb: 420.5, windowTitle: 'New Tab' }] as T;
     case 'wm.listWindows': return [] as T;
     case 'appcontrol.snapshot':

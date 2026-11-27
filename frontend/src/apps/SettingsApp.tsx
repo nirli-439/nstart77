@@ -6,8 +6,8 @@ import {
   Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
 } from 'lucide-react';
 import {
-  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, FileIndexStatus, HotkeyStatus, onBridgeEvent,
-  UpdateCheckInfo, UpdateProgressEvent,
+  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, FileIndexStatus, HotkeyStatus, KeyRemapRule,
+  onBridgeEvent, UpdateCheckInfo, UpdateProgressEvent,
 } from '../lib/bridge';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
 import { PERSONAL_COMMANDS, PersonalCommandDef } from '../data/commands';
@@ -146,6 +146,98 @@ function HotkeyInput({
         const keyName = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
         onChange([...mods, keyName].join('+'));
         setRecording(false);
+      }}
+    />
+  );
+}
+
+const SPECIAL_CODE_NAMES: Record<string, string> = {
+  CapsLock: 'CapsLock',
+  ScrollLock: 'ScrollLock',
+  Insert: 'Insert',
+  Delete: 'Delete',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  Space: 'Space',
+  Enter: 'Enter',
+  Tab: 'Tab',
+  Backspace: 'Backspace',
+  Escape: 'Escape',
+};
+
+function RemapKeyInput({
+  value,
+  onChange,
+  placeholder = 'Click & press key...',
+  pauseHook = false,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  placeholder?: string;
+  pauseHook?: boolean;
+}) {
+  const [recording, setRecording] = useState(false);
+
+  return (
+    <input
+      readOnly
+      className="ray-input"
+      style={{
+        width: 132,
+        height: 28,
+        padding: '0 8px',
+        textAlign: 'center',
+        cursor: 'pointer',
+        borderColor: recording ? 'var(--accent)' : 'transparent',
+        background: recording ? 'var(--color-surface-input)' : 'rgba(255,255,255,0.04)',
+        color: value ? 'var(--color-text-primary)' : 'var(--color-text-tertiary)',
+        fontFamily: 'var(--font-mono)',
+        fontSize: 11.5,
+      }}
+      value={recording ? 'Press key/combo...' : value || placeholder}
+      onFocus={() => {
+        setRecording(true);
+        if (pauseHook) callBridge('keyboard.setRemapPaused', { paused: true });
+      }}
+      onBlur={() => {
+        setRecording(false);
+        if (pauseHook) callBridge('keyboard.setRemapPaused', { paused: false });
+      }}
+      onKeyDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (e.code === 'AltRight') {
+          onChange('RightAlt');
+          setRecording(false);
+          (e.currentTarget as HTMLInputElement).blur();
+          return;
+        }
+        if (e.code === 'ControlRight') {
+          onChange('RightCtrl');
+          setRecording(false);
+          (e.currentTarget as HTMLInputElement).blur();
+          return;
+        }
+
+        if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+
+        const mods: string[] = [];
+        if (e.ctrlKey) mods.push('Ctrl');
+        if (e.altKey) mods.push('Alt');
+        if (e.shiftKey) mods.push('Shift');
+
+        const keyName = SPECIAL_CODE_NAMES[e.code]
+          ?? (e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key);
+        onChange(mods.length ? [...mods, keyName].join('+') : keyName);
+        setRecording(false);
+        (e.currentTarget as HTMLInputElement).blur();
       }}
     />
   );
@@ -804,25 +896,135 @@ export const SettingsApp: React.FC = () => {
               </>
             )}
 
-            {nav === 'keyboard' && (
-              <div className="ray-settings-group">
-                <Row title="Replace Start Menu (Win Key)" desc="Intercept solo Windows Key press to toggle nstart77">
-                  <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
-                </Row>
-                <Row title="Replace Alt+Tab (Task Switcher)" desc="Hold Alt+Tab to cycle open windows visually with nstart77 Task Switcher">
-                  <Toggle checked={settings.replaceAltTab !== 'false'} onChange={(v) => updateSetting('replaceAltTab', String(v))} />
-                </Row>
-                <Row title="Launcher Hotkey" desc="Global hotkey to open or close the command bar">
-                  <HotkeyInput value={settings.launcherHotkey ?? 'Alt+Space'} onChange={(v) => updateSetting('launcherHotkey', v || 'Alt+Space')} />
-                </Row>
-                <Row title="Floating Notes Hotkey" desc="Toggle Floating Notes anywhere">
-                  <HotkeyInput value={settings.notesHotkey ?? 'Alt+Shift+N'} onChange={(v) => updateSetting('notesHotkey', v)} />
-                </Row>
-                <Row title="Clipboard History Hotkey" desc="Open Clipboard History directly">
-                  <HotkeyInput value={settings.clipboardHotkey ?? 'Alt+Shift+V'} onChange={(v) => updateSetting('clipboardHotkey', v)} />
-                </Row>
-              </div>
-            )}
+            {nav === 'keyboard' && (() => {
+              let remaps: KeyRemapRule[] = [];
+              try {
+                const parsed = settings.keyRemaps ? JSON.parse(settings.keyRemaps) : [];
+                if (Array.isArray(parsed)) remaps = parsed;
+              } catch { remaps = []; }
+
+              const saveRemaps = (next: KeyRemapRule[]) => {
+                updateSetting('keyRemaps', JSON.stringify(next));
+              };
+
+              return (
+                <>
+                  <div className="ray-settings-group">
+                    <Row title="Replace Start Menu (Win Key)" desc="Intercept solo Windows Key press to toggle nstart77">
+                      <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
+                    </Row>
+                    <Row title="Replace Alt+Tab (Task Switcher)" desc="Hold Alt+Tab to cycle open windows visually with nstart77 Task Switcher">
+                      <Toggle checked={settings.replaceAltTab !== 'false'} onChange={(v) => updateSetting('replaceAltTab', String(v))} />
+                    </Row>
+                    <Row title="Launcher Hotkey" desc="Global hotkey to open or close the command bar">
+                      <HotkeyInput value={settings.launcherHotkey ?? 'Alt+Space'} onChange={(v) => updateSetting('launcherHotkey', v || 'Alt+Space')} />
+                    </Row>
+                    <Row title="Floating Notes Hotkey" desc="Toggle Floating Notes anywhere">
+                      <HotkeyInput value={settings.notesHotkey ?? 'Alt+Shift+N'} onChange={(v) => updateSetting('notesHotkey', v)} />
+                    </Row>
+                    <Row title="Clipboard History Hotkey" desc="Open Clipboard History directly">
+                      <HotkeyInput value={settings.clipboardHotkey ?? 'Alt+Shift+V'} onChange={(v) => updateSetting('clipboardHotkey', v)} />
+                    </Row>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 8 }}>
+                    <div>
+                      <div className="ray-settings-section-title" style={{ margin: 0 }}>Custom Shortcuts &amp; Key Remaps</div>
+                      <div className="ray-settings-row-desc" style={{ marginTop: 2 }}>
+                        Remap single keys (like CapsLock) or shortcuts globally · Press Shift+CapsLock for real CapsLock
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        className="ray-btn"
+                        onClick={async () => {
+                          await callBridge('keyboard.resetRemaps');
+                          flash('Reset remaps to defaults');
+                        }}
+                      >
+                        <RotateCcw size={13} /> Reset Defaults
+                      </button>
+                      <button
+                        className="ray-btn primary"
+                        onClick={() => {
+                          saveRemaps([
+                            ...remaps,
+                            {
+                              id: `remap-${Date.now()}`,
+                              trigger: '',
+                              action: 'send-shortcut',
+                              target: '',
+                              enabled: true,
+                              description: '',
+                            },
+                          ]);
+                        }}
+                      >
+                        <Plus size={13} /> Add Shortcut
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="ray-settings-group">
+                    {remaps.length === 0 ? (
+                      <div className="ray-settings-row">
+                        <div className="ray-settings-row-desc">No custom key remaps configured. Click Add Shortcut or Reset Defaults.</div>
+                      </div>
+                    ) : (
+                      remaps.map((rule) => (
+                        <div key={rule.id} className="ray-settings-row" style={{ padding: '10px 14px', gap: 8, opacity: rule.enabled ? 1 : 0.5 }}>
+                          <RemapKeyInput
+                            value={rule.trigger}
+                            pauseHook
+                            placeholder="Trigger key..."
+                            onChange={(trigger) => saveRemaps(remaps.map((r) => (r.id === rule.id ? { ...r, trigger } : r)))}
+                          />
+                          <span style={{ color: 'var(--color-text-tertiary)', fontSize: 12 }}>→</span>
+                          <select
+                            className="ray-input"
+                            style={{ width: 175, height: 28, fontSize: 12 }}
+                            value={rule.action}
+                            onChange={(e) => saveRemaps(remaps.map((r) => (r.id === rule.id ? { ...r, action: e.target.value } : r)))}
+                          >
+                            <option value="switch-language">Switch Input Language</option>
+                            <option value="send-shortcut">Send Key / Shortcut</option>
+                            <option value="toggle-launcher">Toggle nstart77</option>
+                            <option value="task-switcher">Open Task Switcher</option>
+                            <option value="open-notes">Toggle Floating Notes</option>
+                            <option value="open-clipboard">Open Clipboard History</option>
+                            <option value="media-play-pause">Play / Pause Media</option>
+                            <option value="media-next">Next Track</option>
+                            <option value="media-prev">Previous Track</option>
+                            <option value="volume-mute">Mute Volume</option>
+                            <option value="disable">Disable Key</option>
+                          </select>
+                          {rule.action === 'send-shortcut' && (
+                            <RemapKeyInput
+                              value={rule.target}
+                              placeholder="Target key..."
+                              onChange={(target) => saveRemaps(remaps.map((r) => (r.id === rule.id ? { ...r, target } : r)))}
+                            />
+                          )}
+                          <div style={{ flex: 1 }} />
+                          <Toggle
+                            checked={rule.enabled}
+                            onChange={(enabled) => saveRemaps(remaps.map((r) => (r.id === rule.id ? { ...r, enabled } : r)))}
+                          />
+                          <button
+                            className="ray-btn"
+                            style={{ height: 26, padding: '0 8px' }}
+                            title="Delete shortcut"
+                            onClick={() => saveRemaps(remaps.filter((r) => r.id !== rule.id))}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </>
+              );
+            })()}
 
             {nav === 'advanced' && (
               <div className="ray-settings-group">

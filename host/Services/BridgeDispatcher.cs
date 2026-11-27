@@ -220,6 +220,8 @@ public sealed class BridgeDispatcher
                         _winKey.SetEnabled(val == "true");
                     else if (key == "replaceAltTab")
                         _winKey.SetAltTabEnabled(val == "true");
+                    else if (key == "keyRemaps")
+                        _winKey.ReloadRemaps();
                     else if (key == "showInTray")
                         System.Windows.Application.Current.Dispatcher.Invoke(() => _setTrayVisible(val == "true"));
                     else if (key == "notesAlwaysOnTop")
@@ -875,6 +877,24 @@ public sealed class BridgeDispatcher
                     if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
                     return new { ok, message };
                 }
+
+            // Keyboard Remapper
+            case "keyboard.setRemapPaused":
+                _winKey.SetRemapsPaused(GetBool(p, "paused", false));
+                return true;
+
+            case "keyboard.resetRemaps":
+                {
+                    var def = DatabaseService.DefaultKeyRemapsJson();
+                    _db.SetSetting("keyRemaps", def);
+                    _winKey.ReloadRemaps();
+                    _broadcastEvent("settings:changed", new { key = "keyRemaps", value = def, all = _db.GetAllSettings(), systemAppearance = GetWindowsAppearance() });
+                    return true;
+                }
+
+            case "keyboard.switchLanguage":
+                Win32Native.SwitchInputLanguage();
+                return true;
 
             default:
                 throw new InvalidOperationException($"Unknown bridge method: {method}");

@@ -33,6 +33,32 @@ public sealed class DatabaseService
         InitializeSchema();
         SeedDefaultsIfFirstRun();
         MigrateFileScopesToHomeIfNeeded();
+        MigrateKeyRemapsIfNeeded();
+    }
+
+    public static string DefaultKeyRemapsJson() => JsonSerializer.Serialize(new[]
+    {
+        new KeyRemapDto
+        {
+            Id = "default-capslock-lang",
+            Trigger = "CapsLock",
+            Action = "switch-language",
+            Target = "",
+            Enabled = true,
+            Description = "Switch input language (use Shift+CapsLock for real CapsLock)"
+        }
+    });
+
+    private void MigrateKeyRemapsIfNeeded()
+    {
+        try
+        {
+            if (GetSetting("keyRemapsSeeded") == "1") return;
+            if (string.IsNullOrWhiteSpace(GetSetting("keyRemaps")))
+                SetSetting("keyRemaps", DefaultKeyRemapsJson());
+            SetSetting("keyRemapsSeeded", "1");
+        }
+        catch { }
     }
 
     private void MigrateFileScopesToHomeIfNeeded()
@@ -243,6 +269,7 @@ public sealed class DatabaseService
             ["launcherHotkey"] = "Alt+Space",
             ["replaceStartMenu"] = "true",
             ["replaceAltTab"] = "true",
+            ["keyRemaps"] = DefaultKeyRemapsJson(),
             ["notesHotkey"] = "Alt+Shift+N",
             ["clipboardHotkey"] = "Alt+Shift+V",
             ["themeId"] = "raycast-dark",

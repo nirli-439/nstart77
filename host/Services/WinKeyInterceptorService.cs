@@ -1,5 +1,7 @@
+using RaycastPersonal.Models;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Application = System.Windows.Application;
 
 namespace RaycastPersonal.Services;
@@ -17,6 +19,21 @@ public sealed class WinKeyInterceptorService : IDisposable
     private bool _comboUsed;
     private bool _altTabActive;
 
+    private sealed record CompiledRemap(
+        uint TriggerVk,
+        bool NeedCtrl,
+        bool NeedAlt,
+        bool NeedShift,
+        bool NeedWin,
+        bool ExactModifierVk,
+        string Action,
+        ushort[] TargetMods,
+        ushort TargetVk);
+
+    private volatile List<CompiledRemap> _remaps = new();
+    private volatile bool _remapsPaused;
+    private readonly HashSet<uint> _swallowedVks = new();
+
     public bool IsEnabled => _enabled;
     public bool IsAltTabEnabled => _altTabEnabled;
     public bool IsAltTabActive => _altTabActive;
@@ -27,6 +44,7 @@ public sealed class WinKeyInterceptorService : IDisposable
     public event Action<int>? AltTabSelectIndex;
     public event Action? AltTabCommitted;
     public event Action? AltTabCancelled;
+    public event Action<string>? RemapAppAction;
 
     public WinKeyInterceptorService(DatabaseService db)
     {
@@ -37,6 +55,7 @@ public sealed class WinKeyInterceptorService : IDisposable
     {
         _enabled = (_db.GetSetting("replaceStartMenu") ?? "true") == "true";
         _altTabEnabled = (_db.GetSetting("replaceAltTab") ?? "true") == "true";
+        ReloadRemaps();
         _proc = HookCallback;
         using var curProc = Process.GetCurrentProcess();
         using var curMod = curProc.MainModule;
@@ -65,6 +84,57 @@ public sealed class WinKeyInterceptorService : IDisposable
         _altTabActive = false;
     }
 
+    public void SetRemapsPaused(bool paused)
+    {
+        _remapsPaused = paused;
+        if (paused)
+            _swallowedVks.Clear();
+    }
+
+    public void ReloadRemaps()
+    {
+        var compiled = new List<CompiledRemap>();
+        try
+        {
+            var raw = _db.GetSetting("keyRemaps");
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                var rules = JsonSerializer.Deserialize<List<KeyRemapDto>>(raw, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+                if (rules != null)
+                {
+                    foreach (var r in rules)
+                    {
+                        if (!r.Enabled || string.IsNullOrWhiteSpace(r.Trigger) || string.IsNullOrWhiteSpace(r.Action))
+                            continue;
+                        if (!TryParseShortcut(r.Trigger, out var trigMods, out var trigVk, out bool exactMod))
+                            continue;
+
+                        ushort[] tgtMods = Array.Empty<ushort>();
+                        ushort tgtVk = 0;
+                        if (r.Action == "send-shortcut" && !TryParseShortcut(r.Target, out tgtMods, out tgtVk, out _))
+                            continue;
+
+                        compiled.Add(new CompiledRemap(
+                            TriggerVk: trigVk,
+                            NeedCtrl: trigMods.Contains(Win32Native.VK_LCONTROL),
+                            NeedAlt: trigMods.Contains(Win32Native.VK_LMENU),
+                            NeedShift: trigMods.Contains(Win32Native.VK_LSHIFT),
+                            NeedWin: trigMods.Contains(Win32Native.VK_LWIN),
+                            ExactModifierVk: exactMod,
+                            Action: r.Action.Trim().ToLowerInvariant(),
+                            TargetMods: tgtMods,
+                            TargetVk: tgtVk));
+                    }
+                }
+            }
+        }
+        catch { }
+        _remaps = compiled;
+    }
+
     private nint HookCallback(int nCode, nint wParam, nint lParam)
     {
         try
@@ -73,13 +143,17 @@ public sealed class WinKeyInterceptorService : IDisposable
             {
                 var info = Marshal.PtrToStructure<Win32Native.KBDLLHOOKSTRUCT>(lParam);
 
-                // Ignore injected keystrokes (including our own VK_MASK)
+                // Ignore injected keystrokes (including our own VK_MASK & SendInput remaps)
                 if ((info.flags & Win32Native.LLKHF_INJECTED) != 0)
                     return Win32Native.CallNextHookEx(_hookId, nCode, wParam, lParam);
 
                 int msg = wParam.ToInt32();
                 bool isDown = msg == Win32Native.WM_KEYDOWN || msg == Win32Native.WM_SYSKEYDOWN;
                 bool isUp = msg == Win32Native.WM_KEYUP || msg == Win32Native.WM_SYSKEYUP;
+
+                // Swallow matching key-up for any intercepted remap trigger (so CapsLock LED never toggles)
+                if (isUp && _swallowedVks.Remove(info.vkCode))
+                    return (nint)1;
 
                 // 1. Replace Windows Alt+Tab Switcher
                 if (_altTabEnabled)
@@ -156,7 +230,37 @@ public sealed class WinKeyInterceptorService : IDisposable
                     }
                 }
 
-                // 2. Replace Start Menu (solo Win key press)
+                // 2. Custom Key & Shortcut Remaps (e.g. CapsLock -> Switch Input Language)
+                var remaps = _remaps;
+                if (!_remapsPaused && isDown && remaps.Count > 0 && !_altTabActive)
+                {
+                    bool ctrlDown = (Win32Native.GetAsyncKeyState(Win32Native.VK_CONTROL) & 0x8000) != 0;
+                    bool altDown = (info.flags & Win32Native.LLKHF_ALTDOWN) != 0 ||
+                                   (Win32Native.GetAsyncKeyState(Win32Native.VK_MENU) & 0x8000) != 0;
+                    bool shiftDown = (Win32Native.GetAsyncKeyState(Win32Native.VK_SHIFT) & 0x8000) != 0;
+                    bool winHeld = (Win32Native.GetAsyncKeyState(Win32Native.VK_LWIN) & 0x8000) != 0 ||
+                                   (Win32Native.GetAsyncKeyState(Win32Native.VK_RWIN) & 0x8000) != 0;
+
+                    foreach (var rule in remaps)
+                    {
+                        if (rule.TriggerVk != info.vkCode) continue;
+
+                        bool matched = rule.ExactModifierVk
+                            ? IsStandaloneModifierMatch(info.vkCode, ctrlDown, altDown, shiftDown, winHeld)
+                            : (ctrlDown == rule.NeedCtrl && altDown == rule.NeedAlt && shiftDown == rule.NeedShift && winHeld == rule.NeedWin);
+
+                        if (!matched) continue;
+
+                        if (!_swallowedVks.Add(info.vkCode))
+                            return (nint)1; // Suppress key-repeat while held
+
+                        var releaseList = BuildHeldModList(ctrlDown, altDown, shiftDown, winHeld);
+                        DispatchRemap(rule, releaseList);
+                        return (nint)1;
+                    }
+                }
+
+                // 3. Replace Start Menu (solo Win key press)
                 if (_enabled)
                 {
                     bool isWinKey = info.vkCode == Win32Native.VK_LWIN || info.vkCode == Win32Native.VK_RWIN;
@@ -201,6 +305,188 @@ public sealed class WinKeyInterceptorService : IDisposable
         catch { }
 
         return Win32Native.CallNextHookEx(_hookId, nCode, wParam, lParam);
+    }
+
+    private void DispatchRemap(CompiledRemap rule, ushort[] heldMods)
+    {
+        switch (rule.Action)
+        {
+            case "disable":
+                return;
+            case "toggle-launcher":
+            case "task-switcher":
+            case "open-notes":
+            case "open-clipboard":
+                Application.Current?.Dispatcher.BeginInvoke(() => RemapAppAction?.Invoke(rule.Action));
+                return;
+            case "switch-language":
+                ThreadPool.QueueUserWorkItem(_ => Win32Native.SendKeyCombo(new[] { Win32Native.VK_LWIN }, Win32Native.VK_SPACE, heldMods));
+                return;
+            case "send-shortcut":
+                ThreadPool.QueueUserWorkItem(_ => Win32Native.SendKeyCombo(rule.TargetMods, rule.TargetVk, heldMods));
+                return;
+            case "media-play-pause":
+                ThreadPool.QueueUserWorkItem(_ => Win32Native.SendKeyCombo(Array.Empty<ushort>(), Win32Native.VK_MEDIA_PLAY_PAUSE, heldMods));
+                return;
+            case "media-next":
+                ThreadPool.QueueUserWorkItem(_ => Win32Native.SendKeyCombo(Array.Empty<ushort>(), Win32Native.VK_MEDIA_NEXT_TRACK, heldMods));
+                return;
+            case "media-prev":
+                ThreadPool.QueueUserWorkItem(_ => Win32Native.SendKeyCombo(Array.Empty<ushort>(), Win32Native.VK_MEDIA_PREV_TRACK, heldMods));
+                return;
+            case "volume-mute":
+                ThreadPool.QueueUserWorkItem(_ => Win32Native.SendKeyCombo(Array.Empty<ushort>(), Win32Native.VK_VOLUME_MUTE, heldMods));
+                return;
+        }
+    }
+
+    private static bool IsStandaloneModifierMatch(uint vk, bool ctrlDown, bool altDown, bool shiftDown, bool winHeld)
+    {
+        if (vk is Win32Native.VK_RMENU or Win32Native.VK_LMENU or Win32Native.VK_MENU)
+            return !ctrlDown && !shiftDown && !winHeld;
+        if (vk is Win32Native.VK_RCONTROL or Win32Native.VK_LCONTROL or Win32Native.VK_CONTROL)
+            return !altDown && !shiftDown && !winHeld;
+        if (vk is Win32Native.VK_RSHIFT or Win32Native.VK_LSHIFT or Win32Native.VK_SHIFT)
+            return !ctrlDown && !altDown && !winHeld;
+        return false;
+    }
+
+    private static ushort[] BuildHeldModList(bool ctrlDown, bool altDown, bool shiftDown, bool winHeld)
+    {
+        var list = new List<ushort>(6);
+        if (ctrlDown) { list.Add(Win32Native.VK_LCONTROL); list.Add(Win32Native.VK_RCONTROL); }
+        if (altDown) { list.Add(Win32Native.VK_LMENU); list.Add(Win32Native.VK_RMENU); }
+        if (shiftDown) { list.Add(Win32Native.VK_LSHIFT); list.Add(Win32Native.VK_RSHIFT); }
+        if (winHeld) { list.Add(Win32Native.VK_LWIN); list.Add(Win32Native.VK_RWIN); }
+        return list.ToArray();
+    }
+
+    private static bool TryParseShortcut(string? raw, out ushort[] mods, out ushort vk, out bool exactModifierVk)
+    {
+        mods = Array.Empty<ushort>();
+        vk = 0;
+        exactModifierVk = false;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+
+        var parts = raw.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0) return false;
+
+        var modList = new List<ushort>();
+        for (int i = 0; i < parts.Length - 1; i++)
+        {
+            switch (parts[i].ToLowerInvariant())
+            {
+                case "ctrl":
+                case "control":
+                    modList.Add(Win32Native.VK_LCONTROL);
+                    break;
+                case "alt":
+                    modList.Add(Win32Native.VK_LMENU);
+                    break;
+                case "shift":
+                    modList.Add(Win32Native.VK_LSHIFT);
+                    break;
+                case "win":
+                case "meta":
+                    modList.Add(Win32Native.VK_LWIN);
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        var keyToken = parts[^1];
+        if (!TryParseKeyToken(keyToken, out vk, out exactModifierVk))
+            return false;
+
+        mods = modList.Distinct().ToArray();
+        return true;
+    }
+
+    private static bool TryParseKeyToken(string token, out ushort vk, out bool exactModifierVk)
+    {
+        exactModifierVk = false;
+        vk = 0;
+        if (string.IsNullOrWhiteSpace(token)) return false;
+
+        switch (token.Trim().ToLowerInvariant())
+        {
+            case "capslock":
+            case "caps":
+                vk = Win32Native.VK_CAPITAL; return true;
+            case "escape":
+            case "esc":
+                vk = Win32Native.VK_ESCAPE; return true;
+            case "tab":
+                vk = Win32Native.VK_TAB; return true;
+            case "space":
+                vk = Win32Native.VK_SPACE; return true;
+            case "enter":
+            case "return":
+                vk = Win32Native.VK_RETURN; return true;
+            case "backspace":
+            case "back":
+                vk = Win32Native.VK_BACK; return true;
+            case "insert":
+            case "ins":
+                vk = Win32Native.VK_INSERT; return true;
+            case "delete":
+            case "del":
+                vk = Win32Native.VK_DELETE; return true;
+            case "home":
+                vk = Win32Native.VK_HOME; return true;
+            case "end":
+                vk = Win32Native.VK_END; return true;
+            case "pageup":
+                vk = Win32Native.VK_PRIOR; return true;
+            case "pagedown":
+                vk = Win32Native.VK_NEXT; return true;
+            case "left":
+            case "arrowleft":
+                vk = Win32Native.VK_LEFT; return true;
+            case "up":
+            case "arrowup":
+                vk = Win32Native.VK_UP; return true;
+            case "right":
+            case "arrowright":
+                vk = Win32Native.VK_RIGHT; return true;
+            case "down":
+            case "arrowdown":
+                vk = Win32Native.VK_DOWN; return true;
+            case "scrolllock":
+                vk = Win32Native.VK_SCROLL; return true;
+            case "rightalt":
+                vk = Win32Native.VK_RMENU; exactModifierVk = true; return true;
+            case "leftalt":
+                vk = Win32Native.VK_LMENU; exactModifierVk = true; return true;
+            case "rightctrl":
+                vk = Win32Native.VK_RCONTROL; exactModifierVk = true; return true;
+            case "leftctrl":
+                vk = Win32Native.VK_LCONTROL; exactModifierVk = true; return true;
+            case "rightshift":
+                vk = Win32Native.VK_RSHIFT; exactModifierVk = true; return true;
+            case "leftshift":
+                vk = Win32Native.VK_LSHIFT; exactModifierVk = true; return true;
+        }
+
+        var t = token.Trim();
+        if (t.Length == 1)
+        {
+            char c = char.ToUpperInvariant(t[0]);
+            if (c is >= 'A' and <= 'Z' or >= '0' and <= '9')
+            {
+                vk = c;
+                return true;
+            }
+        }
+
+        if ((t.StartsWith('F') || t.StartsWith('f')) && int.TryParse(t[1..], out int fNum) && fNum is >= 1 and <= 24)
+        {
+            vk = (ushort)(0x70 + fNum - 1);
+            return true;
+        }
+
+        return false;
     }
 
     public void Dispose()

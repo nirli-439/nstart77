@@ -190,6 +190,24 @@ public partial class App : Application
             _mainWindow?.SetSuppressDeactivate(false);
             _mainWindow?.HideLauncher();
         };
+        _winKey.RemapAppAction += action =>
+        {
+            switch (action)
+            {
+                case "toggle-launcher":
+                    ToggleLauncher();
+                    break;
+                case "task-switcher":
+                    ShowLauncherWithRoute("run:cmd:switch-windows");
+                    break;
+                case "open-notes":
+                    _notesWindow?.Toggle();
+                    break;
+                case "open-clipboard":
+                    ShowLauncherWithRoute("clipboard");
+                    break;
+            }
+        };
         _winKey.Start();
 
         _hotkeys.HotkeyPressed += OnHotkeyPressed;

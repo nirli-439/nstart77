@@ -74,6 +74,123 @@ public sealed class FileSearchService
         return Directory.Exists(home) ? new List<string> { home } : new List<string>();
     }
 
+    public List<string> GetExcludedFolders()
+    {
+        var raw = _db.GetSetting("fileSearchExcludedFolders");
+        if (string.IsNullOrWhiteSpace(raw)) return new List<string>();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<List<string>>(raw);
+            if (parsed != null)
+            {
+                return parsed
+                    .Select(NormalizeExclusionEntry)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+        }
+        catch { }
+        return new List<string>();
+    }
+
+    private static string NormalizeExclusionEntry(string? raw)
+    {
+        var s = (raw ?? "").Trim();
+        if (string.IsNullOrEmpty(s)) return "";
+        if (s.Contains('\\') || s.Contains('/') || s.Contains(':'))
+        {
+            s = s.Replace('/', '\\');
+            if (s == "~")
+                s = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            else if (s.StartsWith("~\\", StringComparison.Ordinal))
+                s = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), s[2..]);
+
+            if (s.Length > 3) s = s.TrimEnd('\\');
+            else if (s.Length == 2 && s[1] == ':') s += "\\";
+        }
+        return s;
+    }
+
+    private static (HashSet<string> Names, List<string> Paths) BuildExclusionRules(IEnumerable<string> rawEntries)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = new List<string>();
+        foreach (var entry in rawEntries)
+        {
+            var norm = NormalizeExclusionEntry(entry);
+            if (string.IsNullOrEmpty(norm)) continue;
+            if (norm.Contains('\\') || norm.Contains(':'))
+                paths.Add(norm);
+            else
+                names.Add(norm);
+        }
+        return (names, paths);
+    }
+
+    private static bool IsExcludedPath(string dirName, string fullPath, HashSet<string> userNames, List<string> userPaths)
+    {
+        if (!string.IsNullOrEmpty(dirName) && userNames.Contains(dirName)) return true;
+        foreach (var p in userPaths)
+        {
+            if (fullPath.Equals(p, StringComparison.OrdinalIgnoreCase)) return true;
+            var prefix = p.EndsWith('\\') ? p : p + "\\";
+            if (fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsItemMatchingExclusion(FileSearchResultDto item, HashSet<string> userNames, List<string> userPaths)
+    {
+        foreach (var p in userPaths)
+        {
+            if (item.Path.Equals(p, StringComparison.OrdinalIgnoreCase)) return true;
+            var prefix = p.EndsWith('\\') ? p : p + "\\";
+            if (item.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        if (userNames.Count > 0)
+        {
+            if (item.IsDirectory && userNames.Contains(item.Name)) return true;
+            var segments = item.Path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (i == segments.Length - 1 && !item.IsDirectory) continue;
+                if (userNames.Contains(segments[i])) return true;
+            }
+        }
+        return false;
+    }
+
+    public (bool Ok, string Message, List<string> Excluded) IgnoreFolder(string folderPath)
+    {
+        var norm = NormalizeExclusionEntry(folderPath);
+        if (string.IsNullOrWhiteSpace(norm))
+            return (false, "No folder path provided", GetExcludedFolders());
+
+        var list = GetExcludedFolders();
+        if (!list.Any(x => x.Equals(norm, StringComparison.OrdinalIgnoreCase)))
+        {
+            list.Add(norm);
+            _db.SetSetting("fileSearchExcludedFolders", JsonSerializer.Serialize(list));
+        }
+
+        var (userNames, userPaths) = BuildExclusionRules(list);
+        var pruned = _index.Where(it => !IsItemMatchingExclusion(it, userNames, userPaths)).ToArray();
+        _index = pruned;
+        SaveCacheToDisk(pruned);
+        lock (_indexLock)
+        {
+            _indexedCount = pruned.Length;
+        }
+        EmitStatus();
+        StartIndexing(force: true);
+
+        var trimmed = norm.TrimEnd('\\');
+        var displayName = Path.GetFileName(trimmed);
+        if (string.IsNullOrEmpty(displayName)) displayName = norm;
+        return (true, $"Ignored \"{displayName}\" from file indexing", list);
+    }
+
     public FileIndexStatusDto GetIndexStatus()
     {
         lock (_indexLock)
@@ -135,11 +252,15 @@ public sealed class FileSearchService
 
         try
         {
+            var (userNames, userPaths) = BuildExclusionRules(GetExcludedFolders());
+
             // Build top-level unit list across scopes so progress % advances smoothly
             var workUnits = new List<string>();
             foreach (var scope in scopes)
             {
                 if (ct.IsCancellationRequested || !Directory.Exists(scope)) continue;
+                var scopeName = Path.GetFileName(scope.TrimEnd('\\'));
+                if (IsExcludedPath(scopeName, scope, userNames, userPaths)) continue;
                 bool skipAppData = !IsExplicitAppDataScope(scope);
                 IEnumerable<FileSystemInfo> rootItems;
                 try
@@ -155,6 +276,7 @@ public sealed class FileSearchService
                     {
                         if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                         if (ExcludedDirs.Contains(dirInfo.Name)) continue;
+                        if (IsExcludedPath(dirInfo.Name, dirInfo.FullName, userNames, userPaths)) continue;
                         if (skipAppData && dirInfo.Name.Equals("AppData", StringComparison.OrdinalIgnoreCase)) continue;
                         workUnits.Add(dirInfo.FullName);
                     }
@@ -207,6 +329,7 @@ public sealed class FileSearchService
                         {
                             if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                             if (ExcludedDirs.Contains(entry.Name)) continue;
+                            if (IsExcludedPath(entry.Name, entry.FullName, userNames, userPaths)) continue;
                             if (depth < maxDepth)
                                 stack.Push((entry.FullName, depth + 1));
                         }

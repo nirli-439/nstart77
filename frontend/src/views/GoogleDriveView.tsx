@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Copy, ExternalLink, File, FileSpreadsheet, FileText, Film, Folder, FolderOpen,
+  Copy, ExternalLink, EyeOff, File, FileSpreadsheet, FileText, Film, Folder, FolderOpen,
   HardDrive, Image, Presentation, RefreshCw,
 } from 'lucide-react';
 import {
@@ -104,6 +104,16 @@ export const GoogleDriveView: React.FC<Props> = ({
   }, [selectedIndex]);
 
   const current = results[selectedIndex];
+  const currentRef = useRef<GoogleDriveItem | undefined>(current);
+  currentRef.current = current;
+
+  const ignoreSelectedFolder = useCallback(async (item: GoogleDriveItem) => {
+    const target = item.isDirectory ? item.path : item.directory;
+    if (!target) return;
+    const res = await callBridge<{ ok: boolean; message: string }>('gdrive.ignoreFolder', { path: target });
+    showToast(res?.message || 'Folder ignored from Google Drive indexing');
+    await runSearch(queryRef.current, kindRef.current, driveRef.current);
+  }, [runSearch, showToast]);
 
   useEffect(() => {
     if (!current) {
@@ -121,7 +131,7 @@ export const GoogleDriveView: React.FC<Props> = ({
     return () => { cancelled = true; };
   }, [current?.path]);
 
-  // Ctrl+1..9 quick open
+  // Ctrl+1..9 quick open & Ctrl+I ignore folder
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key >= '1' && e.key <= '9') {
@@ -132,11 +142,18 @@ export const GoogleDriveView: React.FC<Props> = ({
           e.stopPropagation();
           callBridge('files.open', { path: item.path });
         }
+      } else if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === 'i') {
+        const item = currentRef.current;
+        if (item) {
+          e.preventDefault();
+          e.stopPropagation();
+          void ignoreSelectedFolder(item);
+        }
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
+  }, [ignoreSelectedFolder]);
 
   useEffect(() => {
     const reindexAction: ActionItem = {
@@ -150,9 +167,15 @@ export const GoogleDriveView: React.FC<Props> = ({
         showToast('Reindexing Google Drive...');
       },
     };
+    const manageIgnoredAction: ActionItem = {
+      id: 'manage-ignored-gdrive',
+      title: 'Manage Ignored Folders...',
+      icon: <EyeOff size={14} />,
+      onSelect: () => callBridge('window.openSettings', { tab: 'google-drive' }),
+    };
 
     if (!current) {
-      setActions([reindexAction]);
+      setActions([reindexAction, manageIgnoredAction]);
       return;
     }
 
@@ -206,11 +229,20 @@ export const GoogleDriveView: React.FC<Props> = ({
           showToast('Path Copied');
         },
       },
-      reindexAction
+      {
+        id: 'ignore-folder',
+        title: current.isDirectory ? 'Ignore Folder from Indexing' : 'Ignore Parent Folder from Indexing',
+        shortcut: ['Ctrl', 'I'],
+        danger: true,
+        icon: <EyeOff size={14} />,
+        onSelect: () => ignoreSelectedFolder(current),
+      },
+      reindexAction,
+      manageIgnoredAction
     );
 
     setActions(acts);
-  }, [current, setActions, showToast, webLink]);
+  }, [current, ignoreSelectedFolder, setActions, showToast, webLink]);
 
   const drives = status?.detectedDrives ?? [];
 

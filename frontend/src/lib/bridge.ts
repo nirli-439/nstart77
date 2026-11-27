@@ -533,6 +533,8 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
         scopes: [],
       } as T;
     case 'files.resetScopes': return [] as T;
+    case 'files.pickFolder': return null as T;
+    case 'files.ignoreFolder': return { ok: true, message: 'Ignored folder from file indexing', excluded: [] } as T;
     case 'packages.status':
       return { wingetAvailable: true, chocoAvailable: false } as T;
     case 'packages.search':
@@ -562,6 +564,7 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
     case 'gdrive.search': return [] as T;
     case 'gdrive.resolveLink': return null as T;
     case 'gdrive.preview': return { kind: 'none', sizeBytes: 0, modifiedAt: 0 } as T;
+    case 'gdrive.ignoreFolder': return { ok: true, message: 'Ignored folder from Google Drive indexing', excluded: [] } as T;
     case 'system.processes': return [{ pid: 1000, name: 'chrome', memoryMb: 420.5, windowTitle: 'New Tab' }] as T;
     case 'wm.listWindows': return [] as T;
     case 'appcontrol.snapshot':

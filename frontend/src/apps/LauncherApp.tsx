@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Command, Cpu, Crop, ExternalLink,
+  Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Command, Cpu, Crop, ExternalLink, EyeOff,
   FolderSearch, Gamepad2, Globe, HardDrive, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Package, Paintbrush,
   Pipette, Power, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
@@ -93,6 +93,7 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'scissors': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FF6363,#D93B3B)' }}><Scissors size={12} /></span>;
     case 'link': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#38BDF8,#0284C7)' }}><Link2 size={12} /></span>;
     case 'folder-search': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#4FA3F8,#1B74E4)' }}><FolderSearch size={12} /></span>;
+    case 'eye-off': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#64748B,#334155)' }}><EyeOff size={12} /></span>;
     case 'hard-drive': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#34A853,#137333)' }}><HardDrive size={12} /></span>;
     case 'package': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#8B5CF6,#6D28D9)' }}><Package size={12} /></span>;
     case 'book-open': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#27272A)', border: '1px solid rgba(255,255,255,0.16)' }}><BookOpen size={12} /></span>;
@@ -549,12 +550,40 @@ export const LauncherApp: React.FC = () => {
             showToast('Indexing Google Drive...');
           }
           break;
+        case 'ignore-folder':
+          {
+            await callBridge('window.hide');
+            const picked = await callBridge<string | null>('files.pickFolder', {
+              title: 'Select Folder to Ignore from Indexing',
+            });
+            if (picked) {
+              const normPicked = picked.replace(/\//g, '\\').toLowerCase();
+              const isGdrive = (gdriveIndex?.detectedDrives ?? []).some((d) => {
+                const root = d.rootPath.replace(/\//g, '\\').toLowerCase().replace(/\\+$/, '');
+                return normPicked === root || normPicked.startsWith(`${root}\\`);
+              });
+              if (isGdrive) {
+                const res = await callBridge<{ ok: boolean; message: string }>('gdrive.ignoreFolder', { path: picked });
+                showToast(res?.message || 'Ignored from Google Drive indexing');
+                await callBridge('window.openSettings', { tab: 'google-drive' });
+              } else {
+                const res = await callBridge<{ ok: boolean; message: string }>('files.ignoreFolder', { path: picked });
+                showToast(res?.message || 'Ignored from file indexing');
+                await callBridge('window.openSettings', { tab: 'file-search' });
+              }
+            }
+          }
+          break;
+        case 'manage-ignored-folders':
+          await callBridge('window.hide');
+          await callBridge('window.openSettings', { tab: 'file-search' });
+          break;
         case 'quit':
           await callBridge('app.quit');
           break;
       }
     },
-    [recordUse, showToast, settings.compactMode]
+    [gdriveIndex?.detectedDrives, recordUse, showToast, settings.compactMode]
   );
 
   const calcResult = useMemo(

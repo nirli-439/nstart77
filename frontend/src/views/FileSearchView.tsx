@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Copy, File, Folder, FolderOpen, RefreshCw, Terminal } from 'lucide-react';
+import { Copy, EyeOff, File, Folder, FolderOpen, RefreshCw, Terminal } from 'lucide-react';
 import { callBridge, FileIndexStatus, FilePreview, FileSearchResult, onBridgeEvent } from '../lib/bridge';
 import type { ActionItem } from '../components/ActionPanel';
 
@@ -75,6 +75,31 @@ export const FileSearchView: React.FC<Props> = ({
   }, [query, runSearch]);
 
   const current = results[selectedIndex];
+  const currentRef = useRef<FileSearchResult | undefined>(current);
+  currentRef.current = current;
+
+  const ignoreSelectedFolder = useCallback(async (item: FileSearchResult) => {
+    const target = item.isDirectory ? item.path : item.directory;
+    if (!target) return;
+    const res = await callBridge<{ ok: boolean; message: string }>('files.ignoreFolder', { path: target });
+    showToast(res?.message || 'Folder ignored from indexing');
+    await runSearch(queryRef.current);
+  }, [runSearch, showToast]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === 'i') {
+        const item = currentRef.current;
+        if (item) {
+          e.preventDefault();
+          e.stopPropagation();
+          void ignoreSelectedFolder(item);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [ignoreSelectedFolder]);
 
   useEffect(() => {
     if (!current) {
@@ -102,9 +127,15 @@ export const FileSearchView: React.FC<Props> = ({
         showToast('Reindexing Home folder files...');
       },
     };
+    const manageIgnoredAction: ActionItem = {
+      id: 'manage-ignored',
+      title: 'Manage Ignored Folders...',
+      icon: <EyeOff size={14} />,
+      onSelect: () => callBridge('window.openSettings', { tab: 'file-search' }),
+    };
 
     if (!current) {
-      setActions([reindexAction]);
+      setActions([reindexAction, manageIgnoredAction]);
       return;
     }
     setActions([
@@ -139,9 +170,18 @@ export const FileSearchView: React.FC<Props> = ({
           showToast('Path Copied');
         },
       },
+      {
+        id: 'ignore-folder',
+        title: current.isDirectory ? 'Ignore Folder from Indexing' : 'Ignore Parent Folder from Indexing',
+        shortcut: ['Ctrl', 'I'],
+        danger: true,
+        icon: <EyeOff size={14} />,
+        onSelect: () => ignoreSelectedFolder(current),
+      },
       reindexAction,
+      manageIgnoredAction,
     ]);
-  }, [current, setActions, showToast]);
+  }, [current, ignoreSelectedFolder, setActions, showToast]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>

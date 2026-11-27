@@ -252,11 +252,11 @@ public sealed class BridgeDispatcher
                             _broadcastEvent("apps:changed", refreshed);
                         });
                     }
-                    else if (key == "fileSearchScopes")
+                    else if (key is "fileSearchScopes" or "fileSearchExcludedFolders")
                     {
                         _files.StartIndexing(force: true);
                     }
-                    else if (key == "googleDrivePaths")
+                    else if (key is "googleDrivePaths" or "googleDriveExcludedFolders")
                     {
                         _gdrive.StartIndexing(force: true);
                     }
@@ -461,6 +461,30 @@ public sealed class BridgeDispatcher
                     _files.StartIndexing(force: true);
                     _broadcastEvent("settings:changed", new { key = "fileSearchScopes", value = val, all = _db.GetAllSettings(), systemAppearance = GetWindowsAppearance() });
                     return scopes;
+                }
+
+            case "files.pickFolder":
+                return System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    var dlg = new Microsoft.Win32.OpenFolderDialog
+                    {
+                        Title = GetString(p, "title") ?? "Select Folder to Ignore from Indexing",
+                        Multiselect = false
+                    };
+                    return dlg.ShowDialog() == true ? dlg.FolderName : null;
+                });
+
+            case "files.ignoreFolder":
+                {
+                    var (ok, message, excluded) = _files.IgnoreFolder(GetString(p, "path") ?? "");
+                    _broadcastEvent("settings:changed", new
+                    {
+                        key = "fileSearchExcludedFolders",
+                        value = _db.GetSetting("fileSearchExcludedFolders") ?? "[]",
+                        all = _db.GetAllSettings(),
+                        systemAppearance = GetWindowsAppearance()
+                    });
+                    return new { ok, message, excluded };
                 }
 
             case "files.preview":
@@ -932,6 +956,19 @@ public sealed class BridgeDispatcher
 
             case "gdrive.preview":
                 return await Task.Run(() => _gdrive.GetSafePreview(GetString(p, "path") ?? ""));
+
+            case "gdrive.ignoreFolder":
+                {
+                    var (ok, message, excluded) = _gdrive.IgnoreFolder(GetString(p, "path") ?? "");
+                    _broadcastEvent("settings:changed", new
+                    {
+                        key = "googleDriveExcludedFolders",
+                        value = _db.GetSetting("googleDriveExcludedFolders") ?? "[]",
+                        all = _db.GetAllSettings(),
+                        systemAppearance = GetWindowsAppearance()
+                    });
+                    return new { ok, message, excluded };
+                }
 
             default:
                 throw new InvalidOperationException($"Unknown bridge method: {method}");

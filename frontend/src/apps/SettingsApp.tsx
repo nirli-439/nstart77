@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Command, Compass,
-  Cpu, Download, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
+  Cpu, Download, EyeOff, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
   Link2, Paintbrush, Plus, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
   Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
 } from 'lucide-react';
@@ -79,8 +79,8 @@ const NAV_ITEMS: NavDef[] = [
   { id: 'clipboard', label: 'Clipboard History', section: 'ext', iconBg: 'linear-gradient(180deg, #F97316, #C2410C)', keywords: ['copy', 'paste', 'ocr', 'retention', 'excluded apps'], renderIcon: () => <Clipboard size={12} color="#fff" /> },
   { id: 'developer', label: 'Developer', section: 'ext', extensionId: 'color-picker', iconBg: 'linear-gradient(180deg, #10B981, #047857)', keywords: ['color picker', 'kill process'], renderIcon: () => <Code2 size={12} color="#fff" /> },
   { id: 'emoji', label: 'Emoji & Symbols', section: 'ext', iconBg: 'linear-gradient(180deg, #EC4899, #BE185D)', keywords: ['skin tone', 'unicode'], renderIcon: () => <Smile size={12} color="#fff" /> },
-  { id: 'file-search', label: 'File Search', section: 'ext', iconBg: 'linear-gradient(180deg, #60A5FA, #2563EB)', keywords: ['folders', 'scopes', 'index'], renderIcon: () => <FolderSearch size={12} color="#fff" /> },
-  { id: 'google-drive', label: 'Google Drive', section: 'ext', extensionId: 'google-drive', iconBg: 'linear-gradient(180deg, #34A853, #137333)', keywords: ['gdrive', 'google drive', 'sync', 'cloud', 'docs', 'sheets'], renderIcon: () => <HardDrive size={12} color="#fff" /> },
+  { id: 'file-search', label: 'File Search', section: 'ext', iconBg: 'linear-gradient(180deg, #60A5FA, #2563EB)', keywords: ['folders', 'scopes', 'index', 'ignore', 'exclude', 'ignored folders'], renderIcon: () => <FolderSearch size={12} color="#fff" /> },
+  { id: 'google-drive', label: 'Google Drive', section: 'ext', extensionId: 'google-drive', iconBg: 'linear-gradient(180deg, #34A853, #137333)', keywords: ['gdrive', 'google drive', 'sync', 'cloud', 'docs', 'sheets', 'ignore', 'exclude', 'ignored folders'], renderIcon: () => <HardDrive size={12} color="#fff" /> },
   { id: 'games', label: 'Games', section: 'ext', extensionId: 'games', iconBg: 'linear-gradient(180deg, #475569, #1E293B)', keywords: ['steam', 'epic'], renderIcon: () => <Gamepad2 size={12} color="#fff" /> },
   { id: 'navigation', label: 'Navigation', section: 'ext', iconBg: 'linear-gradient(180deg, #2563EB, #1E40AF)', keywords: ['switch windows', 'window switcher'], renderIcon: () => <Compass size={12} color="#fff" /> },
   { id: 'quicklinks', label: 'Quicklinks', section: 'ext', iconBg: 'linear-gradient(180deg, #8B5CF6, #6D28D9)', keywords: ['web search', 'urls', 'google', 'duckduckgo'], renderIcon: () => <Link2 size={12} color="#fff" /> },
@@ -293,7 +293,9 @@ export const SettingsApp: React.FC = () => {
   const [cmdFilter, setCmdFilter] = useState('');
   const [newScopePath, setNewScopePath] = useState('');
   const [newFileScopePath, setNewFileScopePath] = useState('');
+  const [newFileExcludePath, setNewFileExcludePath] = useState('');
   const [newGdrivePath, setNewGdrivePath] = useState('');
+  const [newGdriveExcludePath, setNewGdriveExcludePath] = useState('');
   const [gdriveIndex, setGdriveIndex] = useState<GoogleDriveIndexStatus | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -445,6 +447,7 @@ export const SettingsApp: React.FC = () => {
 
   const appScopes = useMemo(() => parseJsonList(settings.appSearchScopes, DEFAULT_APP_SCOPES), [settings.appSearchScopes]);
   const fileScopes = useMemo(() => parseJsonList(settings.fileSearchScopes, []), [settings.fileSearchScopes]);
+  const fileExcludedFolders = useMemo(() => parseJsonList(settings.fileSearchExcludedFolders, []), [settings.fileSearchExcludedFolders]);
 
   const filteredNav = useMemo(() => {
     const q = sidebarSearch.trim().toLowerCase();
@@ -1473,6 +1476,85 @@ export const SettingsApp: React.FC = () => {
                     </button>
                   </div>
                 </div>
+
+                <div className="ray-settings-section-title">Ignored Folders ({fileExcludedFolders.length})</div>
+                <div className="ray-settings-group">
+                  {fileExcludedFolders.length === 0 ? (
+                    <div className="ray-settings-row" style={{ padding: '9px 14px' }}>
+                      <div className="ray-settings-row-desc">
+                        No ignored folders yet. Add a full path (e.g. C:\Users\user\Videos) or folder name (e.g. Backups) to skip during file indexing.
+                      </div>
+                    </div>
+                  ) : (
+                    fileExcludedFolders.map((dir, i) => (
+                      <div key={`${dir}-${i}`} className="ray-settings-row" style={{ padding: '9px 14px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                          <EyeOff size={14} style={{ color: 'var(--color-text-secondary)', flexShrink: 0 }} />
+                          <span style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dir}</span>
+                        </div>
+                        <button
+                          className="ray-btn"
+                          style={{ height: 24, padding: '0 8px' }}
+                          onClick={() => {
+                            updateSetting('fileSearchExcludedFolders', JSON.stringify(fileExcludedFolders.filter((_, idx) => idx !== i)));
+                            flash('Removed from ignored folders');
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                  <div className="ray-settings-row" style={{ padding: '8px 14px', gap: 8 }}>
+                    <input
+                      className="ray-input"
+                      style={{ flex: 1, height: 28, fontSize: 12 }}
+                      placeholder="Ignore folder path or name (e.g. C:\Users\...\Videos or Backups)..."
+                      value={newFileExcludePath}
+                      onChange={(e) => setNewFileExcludePath(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const v = newFileExcludePath.trim();
+                          if (!v) return;
+                          if (!fileExcludedFolders.some((x) => x.toLowerCase() === v.toLowerCase())) {
+                            updateSetting('fileSearchExcludedFolders', JSON.stringify([...fileExcludedFolders, v]));
+                          }
+                          setNewFileExcludePath('');
+                          flash('Folder ignored from indexing');
+                        }
+                      }}
+                    />
+                    <button
+                      className="ray-btn"
+                      style={{ height: 28 }}
+                      onClick={async () => {
+                        const picked = await callBridge<string | null>('files.pickFolder', { title: 'Select Folder to Ignore from Indexing' });
+                        if (!picked) return;
+                        if (!fileExcludedFolders.some((x) => x.toLowerCase() === picked.toLowerCase())) {
+                          updateSetting('fileSearchExcludedFolders', JSON.stringify([...fileExcludedFolders, picked]));
+                        }
+                        flash('Folder ignored from indexing');
+                      }}
+                    >
+                      <FolderOpen size={13} /> Browse...
+                    </button>
+                    <button
+                      className="ray-btn"
+                      style={{ height: 28 }}
+                      onClick={() => {
+                        const v = newFileExcludePath.trim();
+                        if (!v) return;
+                        if (!fileExcludedFolders.some((x) => x.toLowerCase() === v.toLowerCase())) {
+                          updateSetting('fileSearchExcludedFolders', JSON.stringify([...fileExcludedFolders, v]));
+                        }
+                        setNewFileExcludePath('');
+                        flash('Folder ignored from indexing');
+                      }}
+                    >
+                      <Plus size={13} /> Ignore
+                    </button>
+                  </div>
+                </div>
                 {commandsForPage((c) => c.category === 'File Search')}
               </>
             )}
@@ -1627,6 +1709,7 @@ export const SettingsApp: React.FC = () => {
                 const parsed = settings.googleDrivePaths ? JSON.parse(settings.googleDrivePaths) : [];
                 if (Array.isArray(parsed)) customPaths = parsed;
               } catch { customPaths = []; }
+              const gdriveExcludedFolders = parseJsonList(settings.googleDriveExcludedFolders, []);
               const detected = gdriveIndex?.detectedDrives ?? [];
               return (
                 <>
@@ -1730,6 +1813,85 @@ export const SettingsApp: React.FC = () => {
                         }}
                       >
                         <Plus size={13} /> Add
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="ray-settings-section-title">Ignored Folders ({gdriveExcludedFolders.length})</div>
+                  <div className="ray-settings-group">
+                    {gdriveExcludedFolders.length === 0 ? (
+                      <div className="ray-settings-row" style={{ padding: '9px 14px' }}>
+                        <div className="ray-settings-row-desc">
+                          No ignored Google Drive folders yet. Add a full path (e.g. G:\My Drive\Archive) or folder name to skip during indexing.
+                        </div>
+                      </div>
+                    ) : (
+                      gdriveExcludedFolders.map((dir, i) => (
+                        <div key={`${dir}-${i}`} className="ray-settings-row" style={{ padding: '9px 14px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                            <EyeOff size={14} style={{ color: 'var(--color-text-secondary)', flexShrink: 0 }} />
+                            <span style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dir}</span>
+                          </div>
+                          <button
+                            className="ray-btn"
+                            style={{ height: 24, padding: '0 8px' }}
+                            onClick={() => {
+                              updateSetting('googleDriveExcludedFolders', JSON.stringify(gdriveExcludedFolders.filter((_, idx) => idx !== i)));
+                              flash('Removed from ignored Google Drive folders');
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                    <div className="ray-settings-row" style={{ padding: '8px 14px', gap: 8 }}>
+                      <input
+                        className="ray-input"
+                        style={{ flex: 1, height: 28, fontSize: 12 }}
+                        placeholder="Ignore Drive folder path or name (e.g. G:\My Drive\Archive)..."
+                        value={newGdriveExcludePath}
+                        onChange={(e) => setNewGdriveExcludePath(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            const v = newGdriveExcludePath.trim();
+                            if (!v) return;
+                            if (!gdriveExcludedFolders.some((x) => x.toLowerCase() === v.toLowerCase())) {
+                              updateSetting('googleDriveExcludedFolders', JSON.stringify([...gdriveExcludedFolders, v]));
+                            }
+                            setNewGdriveExcludePath('');
+                            flash('Google Drive folder ignored');
+                          }
+                        }}
+                      />
+                      <button
+                        className="ray-btn"
+                        style={{ height: 28 }}
+                        onClick={async () => {
+                          const picked = await callBridge<string | null>('files.pickFolder', { title: 'Select Google Drive Folder to Ignore' });
+                          if (!picked) return;
+                          if (!gdriveExcludedFolders.some((x) => x.toLowerCase() === picked.toLowerCase())) {
+                            updateSetting('googleDriveExcludedFolders', JSON.stringify([...gdriveExcludedFolders, picked]));
+                          }
+                          flash('Google Drive folder ignored');
+                        }}
+                      >
+                        <FolderOpen size={13} /> Browse...
+                      </button>
+                      <button
+                        className="ray-btn"
+                        style={{ height: 28 }}
+                        onClick={() => {
+                          const v = newGdriveExcludePath.trim();
+                          if (!v) return;
+                          if (!gdriveExcludedFolders.some((x) => x.toLowerCase() === v.toLowerCase())) {
+                            updateSetting('googleDriveExcludedFolders', JSON.stringify([...gdriveExcludedFolders, v]));
+                          }
+                          setNewGdriveExcludePath('');
+                          flash('Google Drive folder ignored');
+                        }}
+                      >
+                        <Plus size={13} /> Ignore
                       </button>
                     </div>
                   </div>

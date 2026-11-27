@@ -61,6 +61,8 @@ export interface PersonalCommandDef {
     | 'check-updates'
     | 'reindex-files'
     | 'reindex-gdrive'
+    | 'ignore-folder'
+    | 'manage-ignored-folders'
     | 'quit';
   hasInlineArg?: boolean;
   inlinePlaceholder?: string;
@@ -128,6 +130,8 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:quicklinks', title: 'Quicklinks', subtitle: 'Open frequently used websites, searches and folders', category: 'Quicklinks', icon: 'link', extensionId: 'quicklinks', keywords: ['bookmark', 'url', 'web'], route: 'quicklinks' },
   { id: 'cmd:files', title: 'Search Files', subtitle: 'Find files and folders across your Home folder & scopes', category: 'File Search', icon: 'folder-search', extensionId: 'file-search', keywords: ['finder', 'explorer', 'documents', 'home'], route: 'files' },
   { id: 'cmd:reindex-files', title: 'Reindex Home Folder Files', subtitle: 'Rebuild the local file search index across your Home folder', category: 'File Search', icon: 'refresh-cw', extensionId: 'file-search', keywords: ['index', 'reindex', 'files', 'home', 'search', 'refresh'], specialAction: 'reindex-files' },
+  { id: 'cmd:ignore-folder', title: 'Ignore Folder from Indexing', subtitle: 'Pick a folder to exclude from local file or Google Drive indexing', category: 'File Search', icon: 'eye-off', extensionId: 'file-search', keywords: ['ignore', 'exclude', 'skip', 'folder', 'index', 'indexing', 'hide'], specialAction: 'ignore-folder' },
+  { id: 'cmd:manage-ignored-folders', title: 'Manage Ignored Indexing Folders', subtitle: 'View, add or remove folders excluded from file search indexing', category: 'File Search', icon: 'folder-search', extensionId: 'file-search', keywords: ['ignore', 'exclude', 'folders', 'index', 'settings'], specialAction: 'manage-ignored-folders' },
   { id: 'cmd:google-drive', title: 'Search Google Drive', subtitle: 'Search synced Google Drive folders, Docs, Sheets, Slides and files', category: 'Google Drive', icon: 'hard-drive', extensionId: 'google-drive', keywords: ['gdrive', 'google drive', 'docs', 'sheets', 'slides', 'my drive', 'shared', 'cloud'], route: 'google-drive' },
   { id: 'cmd:google-drive-reindex', title: 'Reindex Google Drive', subtitle: 'Rescan all synced Google Drive accounts and folders', category: 'Google Drive', icon: 'refresh-cw', extensionId: 'google-drive', keywords: ['gdrive', 'google drive', 'reindex', 'sync', 'refresh'], specialAction: 'reindex-gdrive' },
   { id: 'cmd:install-packages', title: 'Install Software (Winget & Chocolatey)', subtitle: 'Search and install apps from Winget, Microsoft Store, and Chocolatey', category: 'Package Manager', icon: 'package', extensionId: 'package-manager', keywords: ['winget', 'chocolatey', 'choco', 'install', 'software', 'package', 'download', 'app'], route: 'packages', packageSource: 'all' },

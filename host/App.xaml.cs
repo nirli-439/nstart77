@@ -378,6 +378,7 @@ public partial class App : Application
         menu.Items.Add("Clipboard History", null, (_, _) => ShowLauncherWithRoute("clipboard"));
         menu.Items.Add("Floating Notes", null, (_, _) => _notesWindow?.Toggle());
         menu.Items.Add("Settings & Themes...", null, (_, _) => _settingsWindow?.OpenTab("general"));
+        menu.Items.Add("Indexing & Ignored Folders...", null, (_, _) => _settingsWindow?.OpenTab("file-search"));
         menu.Items.Add("Check for Updates...", null, (_, _) => _settingsWindow?.OpenTab("about"));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => QuitApp());

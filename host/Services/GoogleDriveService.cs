@@ -138,6 +138,123 @@ public sealed class GoogleDriveService
         return roots;
     }
 
+    public List<string> GetExcludedFolders()
+    {
+        var raw = _db.GetSetting("googleDriveExcludedFolders");
+        if (string.IsNullOrWhiteSpace(raw)) return new List<string>();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<List<string>>(raw);
+            if (parsed != null)
+            {
+                return parsed
+                    .Select(NormalizeExclusionEntry)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+        }
+        catch { }
+        return new List<string>();
+    }
+
+    private static string NormalizeExclusionEntry(string? raw)
+    {
+        var s = (raw ?? "").Trim();
+        if (string.IsNullOrEmpty(s)) return "";
+        if (s.Contains('\\') || s.Contains('/') || s.Contains(':'))
+        {
+            s = s.Replace('/', '\\');
+            if (s == "~")
+                s = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            else if (s.StartsWith("~\\", StringComparison.Ordinal))
+                s = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), s[2..]);
+
+            if (s.Length > 3) s = s.TrimEnd('\\');
+            else if (s.Length == 2 && s[1] == ':') s += "\\";
+        }
+        return s;
+    }
+
+    private static (HashSet<string> Names, List<string> Paths) BuildExclusionRules(IEnumerable<string> rawEntries)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = new List<string>();
+        foreach (var entry in rawEntries)
+        {
+            var norm = NormalizeExclusionEntry(entry);
+            if (string.IsNullOrEmpty(norm)) continue;
+            if (norm.Contains('\\') || norm.Contains(':'))
+                paths.Add(norm);
+            else
+                names.Add(norm);
+        }
+        return (names, paths);
+    }
+
+    private static bool IsExcludedPath(string dirName, string fullPath, HashSet<string> userNames, List<string> userPaths)
+    {
+        if (!string.IsNullOrEmpty(dirName) && userNames.Contains(dirName)) return true;
+        foreach (var p in userPaths)
+        {
+            if (fullPath.Equals(p, StringComparison.OrdinalIgnoreCase)) return true;
+            var prefix = p.EndsWith('\\') ? p : p + "\\";
+            if (fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsItemMatchingExclusion(GoogleDriveItemDto item, HashSet<string> userNames, List<string> userPaths)
+    {
+        foreach (var p in userPaths)
+        {
+            if (item.Path.Equals(p, StringComparison.OrdinalIgnoreCase)) return true;
+            var prefix = p.EndsWith('\\') ? p : p + "\\";
+            if (item.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        if (userNames.Count > 0)
+        {
+            if (item.IsDirectory && userNames.Contains(item.Name)) return true;
+            var segments = item.Path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (i == segments.Length - 1 && !item.IsDirectory) continue;
+                if (userNames.Contains(segments[i])) return true;
+            }
+        }
+        return false;
+    }
+
+    public (bool Ok, string Message, List<string> Excluded) IgnoreFolder(string folderPath)
+    {
+        var norm = NormalizeExclusionEntry(folderPath);
+        if (string.IsNullOrWhiteSpace(norm))
+            return (false, "No folder path provided", GetExcludedFolders());
+
+        var list = GetExcludedFolders();
+        if (!list.Any(x => x.Equals(norm, StringComparison.OrdinalIgnoreCase)))
+        {
+            list.Add(norm);
+            _db.SetSetting("googleDriveExcludedFolders", JsonSerializer.Serialize(list));
+        }
+
+        var (userNames, userPaths) = BuildExclusionRules(list);
+        var pruned = _index.Where(it => !IsItemMatchingExclusion(it, userNames, userPaths)).ToArray();
+        _index = pruned;
+        SaveCacheToDisk(pruned);
+        lock (_lock)
+        {
+            _indexedCount = pruned.Length;
+        }
+        EmitStatus();
+        StartIndexing(force: true);
+
+        var trimmed = norm.TrimEnd('\\');
+        var displayName = Path.GetFileName(trimmed);
+        if (string.IsNullOrEmpty(displayName)) displayName = norm;
+        return (true, $"Ignored \"{displayName}\" from Google Drive indexing", list);
+    }
+
     public GoogleDriveIndexStatusDto GetIndexStatus()
     {
         lock (_lock)
@@ -214,6 +331,8 @@ public sealed class GoogleDriveService
 
         try
         {
+            var (userNames, userPaths) = BuildExclusionRules(GetExcludedFolders());
+
             // Expand roots (My Drive / Shared drives for DriveFS drives) into top-level work units for % progress
             var workUnits = new List<(string Dir, string DriveLabel, string Section)>();
             foreach (var drv in drives)
@@ -229,6 +348,9 @@ public sealed class GoogleDriveService
 
                 foreach (var (subDir, section) in subRoots)
                 {
+                    var subRootName = Path.GetFileName(subDir.TrimEnd('\\'));
+                    if (IsExcludedPath(subRootName, subDir, userNames, userPaths)) continue;
+
                     IEnumerable<FileSystemInfo> rootEntries;
                     try { rootEntries = new DirectoryInfo(subDir).EnumerateFileSystemInfos("*", opts); }
                     catch { continue; }
@@ -240,6 +362,7 @@ public sealed class GoogleDriveService
                         {
                             if ((dInfo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                             if (ExcludedDirs.Contains(dInfo.Name)) continue;
+                            if (IsExcludedPath(dInfo.Name, dInfo.FullName, userNames, userPaths)) continue;
                             workUnits.Add((dInfo.FullName, drv.AccountLabel, section));
                         }
                         collected.Add(ToDto(entry, subDir, drv.AccountLabel, section));
@@ -299,6 +422,7 @@ public sealed class GoogleDriveService
                                 {
                                     if ((sub.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                                     if (ExcludedDirs.Contains(sub.Name)) continue;
+                                    if (IsExcludedPath(sub.Name, sub.FullName, userNames, userPaths)) continue;
                                     if (depth < maxDepth) queue.Enqueue((sub.FullName, depth + 1));
                                 }
                                 batch.Add(ToDto(entry, dir, driveLabel, section));

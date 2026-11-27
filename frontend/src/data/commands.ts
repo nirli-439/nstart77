@@ -4,6 +4,7 @@ export type BuiltinRoute =
   | 'snippets'
   | 'quicklinks'
   | 'files'
+  | 'packages'
   | 'dictionary'
   | 'translate'
   | 'google-search'
@@ -31,6 +32,7 @@ export interface PersonalCommandDef {
   route?: BuiltinRoute;
   chromeFilter?: 'all' | 'page' | 'tab' | 'history' | 'download' | 'bookmark' | 'topsite' | 'extension';
   appControlTab?: 'activity' | 'events' | 'rules' | 'startup';
+  packageSource?: 'all' | 'winget' | 'choco';
   wmLayout?: string;
   topmostAction?: boolean;
   systemAction?: string;
@@ -124,6 +126,9 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:quicklinks', title: 'Quicklinks', subtitle: 'Open frequently used websites, searches and folders', category: 'Quicklinks', icon: 'link', extensionId: 'quicklinks', keywords: ['bookmark', 'url', 'web'], route: 'quicklinks' },
   { id: 'cmd:files', title: 'Search Files', subtitle: 'Find files and folders across your Home folder & scopes', category: 'File Search', icon: 'folder-search', extensionId: 'file-search', keywords: ['finder', 'explorer', 'documents', 'home'], route: 'files' },
   { id: 'cmd:reindex-files', title: 'Reindex Home Folder Files', subtitle: 'Rebuild the local file search index across your Home folder', category: 'File Search', icon: 'refresh-cw', extensionId: 'file-search', keywords: ['index', 'reindex', 'files', 'home', 'search', 'refresh'], specialAction: 'reindex-files' },
+  { id: 'cmd:install-packages', title: 'Install Software (Winget & Chocolatey)', subtitle: 'Search and install apps from Winget, Microsoft Store, and Chocolatey', category: 'Package Manager', icon: 'package', extensionId: 'package-manager', keywords: ['winget', 'chocolatey', 'choco', 'install', 'software', 'package', 'download', 'app'], route: 'packages', packageSource: 'all' },
+  { id: 'cmd:winget', title: 'Search Winget Packages', subtitle: 'Search and install Windows software via Winget', category: 'Package Manager', icon: 'package', extensionId: 'package-manager', keywords: ['winget', 'install', 'msstore', 'microsoft'], route: 'packages', packageSource: 'winget' },
+  { id: 'cmd:chocolatey', title: 'Search Chocolatey Packages', subtitle: 'Search and install Windows packages from Chocolatey Community', category: 'Package Manager', icon: 'package', extensionId: 'package-manager', keywords: ['chocolatey', 'choco', 'install', 'nuget'], route: 'packages', packageSource: 'choco' },
   { id: 'cmd:dictionary', title: 'Define Word', subtitle: 'Look up English word definitions, phonetics and synonyms', category: 'Dictionary', icon: 'book-open', extensionId: 'dictionary', keywords: ['dictionary', 'meaning', 'synonyms', 'word'], route: 'dictionary' },
   { id: 'cmd:notes', title: 'Floating Notes', subtitle: 'Toggle always-on-top scratchpad notes window', category: 'Notes', icon: 'sticky-note', keywords: ['scratchpad', 'markdown', 'memo'], specialAction: 'open-notes' },
   { id: 'cmd:wm', title: 'Window Management', subtitle: 'Browse and trigger all 27 window snap layouts', category: 'Window Management', icon: 'layout-grid', extensionId: 'window-management', keywords: ['tile', 'snap', 'resize', 'move'], route: 'window-management' },

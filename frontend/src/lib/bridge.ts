@@ -357,6 +357,23 @@ export interface FileIndexStatus {
   scopes: string[];
 }
 
+export interface PackageItem {
+  id: string;
+  name: string;
+  version: string;
+  source: 'winget' | 'msstore' | 'chocolatey' | string;
+  manager: 'winget' | 'choco' | string;
+  summary: string;
+  author: string;
+  packageUrl: string;
+  installCommand: string;
+}
+
+export interface PackageManagerStatus {
+  wingetAvailable: boolean;
+  chocoAvailable: boolean;
+}
+
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
 const pending = new Map<string, Pending>();
 const listeners = new Map<string, Set<(payload: any) => void>>();
@@ -478,6 +495,15 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
         scopes: [],
       } as T;
     case 'files.resetScopes': return [] as T;
+    case 'packages.status':
+      return { wingetAvailable: true, chocoAvailable: false } as T;
+    case 'packages.search':
+      return [] as T;
+    case 'packages.install':
+    case 'packages.upgrade':
+    case 'packages.uninstall':
+    case 'packages.installChoco':
+      return { ok: true, message: 'Launched package operation' } as T;
     case 'system.processes': return [{ pid: 1000, name: 'chrome', memoryMb: 420.5, windowTitle: 'New Tab' }] as T;
     case 'wm.listWindows': return [] as T;
     case 'appcontrol.snapshot':

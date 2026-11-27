@@ -22,6 +22,7 @@ public sealed class BridgeDispatcher
     private readonly ExtensionService _extensions;
     private readonly ScreenCaptureService _capture;
     private readonly AppControlService _appControl;
+    private readonly PackageManagerService _packages;
     private readonly UpdateService _update;
 
     private readonly Func<nint> _getMainHandle;
@@ -61,6 +62,7 @@ public sealed class BridgeDispatcher
         ExtensionService extensions,
         ScreenCaptureService capture,
         AppControlService appControl,
+        PackageManagerService packages,
         UpdateService update,
         Func<nint> getMainHandle,
         Action showLauncher,
@@ -91,6 +93,7 @@ public sealed class BridgeDispatcher
         _extensions = extensions;
         _capture = capture;
         _appControl = appControl;
+        _packages = packages;
         _update = update;
         _getMainHandle = getMainHandle;
         _showLauncher = showLauncher;
@@ -817,6 +820,60 @@ public sealed class BridgeDispatcher
                 catch
                 {
                     return false;
+                }
+
+            // Package Manager (Winget & Chocolatey)
+            case "packages.status":
+                return _packages.GetStatus();
+
+            case "packages.search":
+                return await _packages.SearchAsync(
+                    GetString(p, "query") ?? "",
+                    GetString(p, "source") ?? "all",
+                    GetInt(p, "limit", 24));
+
+            case "packages.install":
+                {
+                    var mgr = GetString(p, "manager") ?? "winget";
+                    var id = GetString(p, "id") ?? "";
+                    var name = GetString(p, "name");
+                    var asAdmin = GetBool(p, "asAdmin", false);
+                    var (ok, message) = _packages.InstallPackage(mgr, id, name, asAdmin);
+                    if (ok)
+                    {
+                        System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                        _ = Task.Run(async () =>
+                        {
+                            await Task.Delay(5000);
+                            _broadcastEvent("apps:changed", _apps.GetApps(true));
+                        });
+                    }
+                    return new { ok, message };
+                }
+
+            case "packages.upgrade":
+                {
+                    var mgr = GetString(p, "manager") ?? "winget";
+                    var id = GetString(p, "id") ?? "";
+                    var (ok, message) = _packages.UpgradePackage(mgr, id);
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return new { ok, message };
+                }
+
+            case "packages.uninstall":
+                {
+                    var mgr = GetString(p, "manager") ?? "winget";
+                    var id = GetString(p, "id") ?? "";
+                    var (ok, message) = _packages.UninstallPackage(mgr, id);
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return new { ok, message };
+                }
+
+            case "packages.installChoco":
+                {
+                    var (ok, message) = _packages.InstallChocolatey();
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return new { ok, message };
                 }
 
             default:

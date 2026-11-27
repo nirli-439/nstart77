@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Command, Cpu, Crop, ExternalLink,
-  FolderSearch, Gamepad2, Globe, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Paintbrush,
+  FolderSearch, Gamepad2, Globe, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Package, Paintbrush,
   Pipette, Power, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
 } from 'lucide-react';
@@ -36,6 +36,7 @@ import { TranslateView } from '../views/TranslateView';
 import { GoogleSearchView } from '../views/GoogleSearchView';
 import { ChromeView } from '../views/ChromeView';
 import { ScreenCaptureView } from '../views/ScreenCaptureView';
+import { PackageManagerView } from '../views/PackageManagerView';
 
 interface RootRow {
   id: string;
@@ -91,6 +92,7 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'scissors': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FF6363,#D93B3B)' }}><Scissors size={12} /></span>;
     case 'link': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#38BDF8,#0284C7)' }}><Link2 size={12} /></span>;
     case 'folder-search': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#4FA3F8,#1B74E4)' }}><FolderSearch size={12} /></span>;
+    case 'package': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#8B5CF6,#6D28D9)' }}><Package size={12} /></span>;
     case 'book-open': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#27272A)', border: '1px solid rgba(255,255,255,0.16)' }}><BookOpen size={12} /></span>;
     case 'sticky-note': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FACC15,#CA8A04)' }}><StickyNote size={12} /></span>;
     case 'layout-grid': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#40A4FF,#1B74E4)' }}><LayoutGrid size={12} /></span>;
@@ -137,6 +139,7 @@ export const LauncherApp: React.FC = () => {
   // Filter dropdown states for subviews
   const [clipFilter, setClipFilter] = useState('all');
   const [chromeFilter, setChromeFilter] = useState('all');
+  const [packageSource, setPackageSource] = useState<'all' | 'winget' | 'choco'>('all');
   const [appControlTab, setAppControlTab] = useState<AppControlTab>('activity');
   const [switcherTrigger, setSwitcherTrigger] = useState<{ seq: number; mode: 'default' | 'next' | 'prev' }>({ seq: 0, mode: 'default' });
   const [emojiCategory, setEmojiCategory] = useState('all');
@@ -235,6 +238,7 @@ export const LauncherApp: React.FC = () => {
         const cmd = PERSONAL_COMMANDS.find((c) => c.id === cmdId);
         if (cmd?.chromeFilter) setChromeFilter(cmd.chromeFilter);
         if (cmd?.appControlTab) setAppControlTab(cmd.appControlTab);
+        if (cmd?.packageSource) setPackageSource(cmd.packageSource);
         if (cmd?.route) setRoute(cmd.route);
         if (cmd?.route === 'switch-windows') {
           setSwitcherTrigger((s) => ({ seq: s.seq + 1, mode: 'default' }));
@@ -334,6 +338,7 @@ export const LauncherApp: React.FC = () => {
       if (cmd.route) {
         if (cmd.chromeFilter) setChromeFilter(cmd.chromeFilter);
         if (cmd.appControlTab) setAppControlTab(cmd.appControlTab);
+        if (cmd.packageSource) setPackageSource(cmd.packageSource);
         setRoute(cmd.route);
         setQuery('');
         setSelectedIndex(0);
@@ -905,7 +910,27 @@ export const LauncherApp: React.FC = () => {
 
     // Raycast-style "Use <query> with..." fallback actions when typing
     if (q) {
+      const noLocalMatch = trimmed.length === 0;
       const useSection = `Use "${q}" with...`;
+      if (extensionStates['package-manager'] !== false) {
+        const pkgFallback: RootRow = {
+          id: 'fallback:packages',
+          title: `Install "${q}" via Winget / Chocolatey`,
+          subtitle: noLocalMatch ? 'Not installed locally — search & install with Winget or Chocolatey' : 'Package Manager',
+          section: noLocalMatch ? 'Suggestions' : useSection,
+          tag: 'Install Software',
+          score: noLocalMatch ? 1500 : -9,
+          icon: renderCommandIcon('package'),
+          primaryLabel: 'Search Packages',
+          onExecute: () => {
+            setPackageSource('all');
+            setRoute('packages');
+            setSelectedIndex(0);
+          },
+        };
+        if (noLocalMatch) trimmed.unshift(pkgFallback);
+        else trimmed.push(pkgFallback);
+      }
       trimmed.push(
         {
           id: 'fallback:files',
@@ -1191,6 +1216,7 @@ export const LauncherApp: React.FC = () => {
     snippets: 'Snippets',
     quicklinks: 'Quicklinks',
     files: 'File Search',
+    packages: 'Package Manager (Winget & Chocolatey)',
     dictionary: 'Dictionary',
     translate: 'Google Translate',
     'google-search': 'Google Search',
@@ -1295,6 +1321,14 @@ export const LauncherApp: React.FC = () => {
             <option value="bookmark">Bookmarks</option>
             <option value="topsite">Top Sites</option>
             <option value="extension">Extensions</option>
+          </select>
+        )}
+
+        {route === 'packages' && (
+          <select className="ray-header-filter" value={packageSource} onChange={(e) => setPackageSource(e.target.value as 'all' | 'winget' | 'choco')}>
+            <option value="all">Winget + Chocolatey</option>
+            <option value="winget">Winget Only</option>
+            <option value="choco">Chocolatey Only</option>
           </select>
         )}
 
@@ -1509,6 +1543,21 @@ export const LauncherApp: React.FC = () => {
           )}
           {route === 'files' && (
             <FileSearchView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'packages' && (
+            <PackageManagerView
+              query={query}
+              sourceFilter={packageSource}
+              selectedIndex={selectedIndex}
+              setSelectedIndex={setSelectedIndex}
+              setActions={setSubviewActions}
+              showToast={showToast}
+              onSetQuery={(newQ) => {
+                setQuery(newQ);
+                setSelectedIndex(0);
+                searchRef.current?.focus();
+              }}
+            />
           )}
           {route === 'dictionary' && (
             <DictionaryView query={query} setActions={setSubviewActions} showToast={showToast} />

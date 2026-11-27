@@ -396,3 +396,22 @@ public sealed class FileIndexStatusDto
     public long LastIndexedAt { get; set; }
     public List<string> Scopes { get; set; } = new();
 }
+
+public sealed class PackageItemDto
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Version { get; set; } = "";
+    public string Source { get; set; } = "winget"; // winget | msstore | chocolatey
+    public string Manager { get; set; } = "winget"; // winget | choco
+    public string Summary { get; set; } = "";
+    public string Author { get; set; } = "";
+    public string PackageUrl { get; set; } = "";
+    public string InstallCommand { get; set; } = "";
+}
+
+public sealed class PackageManagerStatusDto
+{
+    public bool WingetAvailable { get; set; }
+    public bool ChocoAvailable { get; set; }
+}

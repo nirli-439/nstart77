@@ -1,0 +1,11 @@
+.tools/
+node_modules/
+frontend/dist/
+host/bin/
+host/obj/
+host/wwwroot/
+*.db
+*.db-wal
+*.db-shm
+*.log
+study/

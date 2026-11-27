@@ -1,0 +1,211 @@
+export type BuiltinRoute =
+  | 'store'
+  | 'clipboard'
+  | 'snippets'
+  | 'quicklinks'
+  | 'files'
+  | 'dictionary'
+  | 'translate'
+  | 'google-search'
+  | 'chrome'
+  | 'screen-capture'
+  | 'window-management'
+  | 'switch-windows'
+  | 'emoji'
+  | 'processes'
+  | 'appcontrol'
+  | 'scripts'
+  | 'color-picker'
+  | 'calc-history'
+  | 'focus-timer'
+  | 'typing-practice';
+
+export interface PersonalCommandDef {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  icon: string;
+  extensionId?: string;
+  keywords?: string[];
+  route?: BuiltinRoute;
+  chromeFilter?: 'all' | 'page' | 'tab' | 'history' | 'download' | 'bookmark' | 'topsite' | 'extension';
+  appControlTab?: 'activity' | 'events' | 'rules' | 'startup';
+  wmLayout?: string;
+  topmostAction?: boolean;
+  systemAction?: string;
+  msSettingsUri?: string;
+  captureAction?: 'area' | 'full' | 'window';
+  specialAction?:
+    | 'open-notes'
+    | 'open-settings'
+    | 'open-themes'
+    | 'confetti'
+    | 'paste-sequential'
+    | 'reset-paste-sequence'
+    | 'pick-color'
+    | 'chrome-new-tab'
+    | 'uuid'
+    | 'password'
+    | 'json-format'
+    | 'b64-encode'
+    | 'b64-decode'
+    | 'url-encode'
+    | 'url-decode'
+    | 'word-count'
+    | 'reload-apps'
+    | 'toggle-compact'
+    | 'quit';
+  hasInlineArg?: boolean;
+  inlinePlaceholder?: string;
+}
+
+export const WINDOW_LAYOUTS: {
+  id: string;
+  title: string;
+  subtitle: string;
+  preview: { x: number; y: number; w: number; h: number };
+}[] = [
+  { id: 'left-half', title: 'Left Half', subtitle: 'Resize focused window to the left half', preview: { x: 0, y: 0, w: 0.5, h: 1 } },
+  { id: 'right-half', title: 'Right Half', subtitle: 'Resize focused window to the right half', preview: { x: 0.5, y: 0, w: 0.5, h: 1 } },
+  { id: 'top-half', title: 'Top Half', subtitle: 'Resize focused window to the top half', preview: { x: 0, y: 0, w: 1, h: 0.5 } },
+  { id: 'bottom-half', title: 'Bottom Half', subtitle: 'Resize focused window to the bottom half', preview: { x: 0, y: 0.5, w: 1, h: 0.5 } },
+  { id: 'maximize', title: 'Maximize', subtitle: 'Maximize focused window to fit the screen', preview: { x: 0, y: 0, w: 1, h: 1 } },
+  { id: 'almost-maximize', title: 'Almost Maximize', subtitle: 'Maximize focused window with outer breathing margin', preview: { x: 0.08, y: 0.08, w: 0.84, h: 0.84 } },
+  { id: 'toggle-fullscreen', title: 'Toggle Full Screen', subtitle: 'Toggle full screen / maximized state for active window', preview: { x: 0, y: 0, w: 1, h: 1 } },
+  { id: 'layout-development', title: 'Development', subtitle: 'Arrange primary window 2/3 left and secondary window 1/3 right', preview: { x: 0, y: 0, w: 0.66, h: 1 } },
+  { id: 'center', title: 'Center', subtitle: 'Center focused window on screen', preview: { x: 0.18, y: 0.16, w: 0.64, h: 0.68 } },
+  { id: 'center-half', title: 'Center Half', subtitle: 'Half width centered vertically', preview: { x: 0.25, y: 0, w: 0.5, h: 1 } },
+  { id: 'center-two-thirds', title: 'Center Two-Thirds', subtitle: 'Two-thirds width centered on screen', preview: { x: 0.17, y: 0, w: 0.66, h: 1 } },
+  { id: 'first-third', title: 'First Third', subtitle: 'Left third of the screen', preview: { x: 0, y: 0, w: 0.33, h: 1 } },
+  { id: 'center-third', title: 'Center Third', subtitle: 'Middle third of the screen', preview: { x: 0.33, y: 0, w: 0.34, h: 1 } },
+  { id: 'last-third', title: 'Last Third', subtitle: 'Right third of the screen', preview: { x: 0.67, y: 0, w: 0.33, h: 1 } },
+  { id: 'first-two-thirds', title: 'First Two-Thirds', subtitle: 'Left two-thirds of the screen', preview: { x: 0, y: 0, w: 0.66, h: 1 } },
+  { id: 'last-two-thirds', title: 'Last Two-Thirds', subtitle: 'Right two-thirds of the screen', preview: { x: 0.34, y: 0, w: 0.66, h: 1 } },
+  { id: 'top-left-quarter', title: 'Top Left Quarter', subtitle: 'Snap window to top-left quarter', preview: { x: 0, y: 0, w: 0.5, h: 0.5 } },
+  { id: 'top-right-quarter', title: 'Top Right Quarter', subtitle: 'Snap window to top-right quarter', preview: { x: 0.5, y: 0, w: 0.5, h: 0.5 } },
+  { id: 'bottom-left-quarter', title: 'Bottom Left Quarter', subtitle: 'Snap window to bottom-left quarter', preview: { x: 0, y: 0.5, w: 0.5, h: 0.5 } },
+  { id: 'bottom-right-quarter', title: 'Bottom Right Quarter', subtitle: 'Snap window to bottom-right quarter', preview: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 } },
+  { id: 'maximize-height', title: 'Maximize Height', subtitle: 'Expand window vertically to fill work area', preview: { x: 0.25, y: 0, w: 0.5, h: 1 } },
+  { id: 'maximize-width', title: 'Maximize Width', subtitle: 'Expand window horizontally to fill work area', preview: { x: 0, y: 0.2, w: 1, h: 0.6 } },
+  { id: 'make-larger', title: 'Make Larger', subtitle: 'Grow focused window symmetrically', preview: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 } },
+  { id: 'make-smaller', title: 'Make Smaller', subtitle: 'Shrink focused window symmetrically', preview: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 } },
+  { id: 'next-display', title: 'Next Display', subtitle: 'Move focused window to next monitor', preview: { x: 0.55, y: 0.15, w: 0.4, h: 0.7 } },
+  { id: 'previous-display', title: 'Previous Display', subtitle: 'Move focused window to previous monitor', preview: { x: 0.05, y: 0.15, w: 0.4, h: 0.7 } },
+  { id: 'restore', title: 'Restore Window', subtitle: 'Restore window to its previous size and position', preview: { x: 0.2, y: 0.2, w: 0.6, h: 0.6 } },
+];
+
+export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
+  // Extension Store & Flagship Extensions
+  { id: 'cmd:store', title: 'Store', subtitle: 'Browse, install and create local extensions', category: 'Extensions', icon: 'store', keywords: ['extensions', 'plugins', 'store', 'install', 'marketplace'], route: 'store' },
+  { id: 'cmd:translate', title: 'Google Translate', subtitle: 'Translate text across languages instantaneously', category: 'Google Translate', icon: 'languages', extensionId: 'google-translate', keywords: ['translate', 'language', 'hebrew', 'spanish'], route: 'translate' },
+  { id: 'cmd:google-search', title: 'Google Search', subtitle: 'Live Google search autocomplete suggestions', category: 'Google Search', icon: 'google', extensionId: 'google-search', keywords: ['google', 'suggest', 'autocomplete', 'web'], route: 'google-search' },
+  { id: 'cmd:chrome', title: 'Google Chrome', subtitle: 'Search open tabs, history, downloads, bookmarks & extensions in Chrome', category: 'Google Chrome', icon: 'chrome', extensionId: 'google-chrome', keywords: ['chrome', 'bookmarks', 'history', 'tabs', 'browser', 'downloads'], route: 'chrome', chromeFilter: 'all' },
+  { id: 'cmd:chrome-read-page', title: 'Read Current Chrome Page', subtitle: 'Inspect live text, headings and links inside the active Chrome tab', category: 'Google Chrome', icon: 'chrome', extensionId: 'google-chrome', keywords: ['chrome', 'read page', 'inside', 'page content', 'extract', 'links', 'dom', 'browser'], route: 'chrome', chromeFilter: 'page' },
+  { id: 'cmd:chrome-tabs', title: 'Search Chrome Open Tabs', subtitle: 'Switch to or close open tabs across Chrome windows', category: 'Google Chrome', icon: 'chrome', extensionId: 'google-chrome', keywords: ['chrome', 'tabs', 'open tabs', 'browser', 'switch tab'], route: 'chrome', chromeFilter: 'tab' },
+  { id: 'cmd:chrome-history', title: 'Search Chrome History', subtitle: 'Browse and search visited pages in Google Chrome', category: 'Google Chrome', icon: 'chrome', extensionId: 'google-chrome', keywords: ['chrome', 'history', 'visited', 'browser'], route: 'chrome', chromeFilter: 'history' },
+  { id: 'cmd:chrome-downloads', title: 'Search Chrome Downloads', subtitle: 'Find and open files downloaded in Google Chrome', category: 'Google Chrome', icon: 'chrome', extensionId: 'google-chrome', keywords: ['chrome', 'downloads', 'files', 'pdf', 'browser'], route: 'chrome', chromeFilter: 'download' },
+  { id: 'cmd:chrome-bookmarks', title: 'Search Chrome Bookmarks', subtitle: 'Search saved bookmarks across Chrome profiles', category: 'Google Chrome', icon: 'chrome', extensionId: 'google-chrome', keywords: ['chrome', 'bookmarks', 'favorites', 'browser'], route: 'chrome', chromeFilter: 'bookmark' },
+  { id: 'cmd:chrome-extensions', title: 'Chrome Extensions', subtitle: 'Browse installed Google Chrome extensions', category: 'Google Chrome', icon: 'chrome', extensionId: 'google-chrome', keywords: ['chrome', 'extensions', 'addons', 'browser'], route: 'chrome', chromeFilter: 'extension' },
+  { id: 'cmd:chrome-new-tab', title: 'New Chrome Tab', subtitle: 'Open a fresh tab in Google Chrome', category: 'Google Chrome', icon: 'chrome', extensionId: 'google-chrome', keywords: ['chrome', 'new tab', 'browser'], specialAction: 'chrome-new-tab' },
+  { id: 'cmd:screen-capture', title: 'Screen Capture', subtitle: 'Capture area, full screen or window with floating preview', category: 'Screen Capture', icon: 'capture', extensionId: 'screen-capture', keywords: ['screenshot', 'cleanshot', 'snip', 'capture'], route: 'screen-capture' },
+  { id: 'cmd:capture-area', title: 'Capture Area', subtitle: 'Drag to capture any screen region with Copy/Save/Pin HUD', category: 'Screen Capture', icon: 'crop', extensionId: 'screen-capture', keywords: ['screenshot', 'snip', 'area', 'region'], captureAction: 'area' },
+  { id: 'cmd:capture-full', title: 'Capture Full Screen', subtitle: 'Capture entire primary display with floating preview', category: 'Screen Capture', icon: 'capture', extensionId: 'screen-capture', keywords: ['screenshot', 'full screen'], captureAction: 'full' },
+  { id: 'cmd:capture-window', title: 'Capture Active Window', subtitle: 'Capture foreground window with floating preview', category: 'Screen Capture', icon: 'capture', extensionId: 'screen-capture', keywords: ['screenshot', 'window'], captureAction: 'window' },
+
+  // Core Views
+  { id: 'cmd:clipboard', title: 'Clipboard History', subtitle: 'Search copied text, links, images (with OCR), colors and files', category: 'Clipboard History', icon: 'clipboard', extensionId: 'clipboard-ocr', keywords: ['paste', 'copy', 'history', 'clip', 'ocr'], route: 'clipboard' },
+  { id: 'cmd:paste-seq', title: 'Paste Sequentially', subtitle: 'Paste clipboard items one after another', category: 'Clipboard History', icon: 'layers', extensionId: 'clipboard-ocr', keywords: ['clipboard', 'sequence'], specialAction: 'paste-sequential' },
+  { id: 'cmd:reset-seq', title: 'Reset Paste Sequence', subtitle: 'Reset sequential paste back to the newest item', category: 'Clipboard History', icon: 'rotate-ccw', extensionId: 'clipboard-ocr', specialAction: 'reset-paste-sequence' },
+
+  { id: 'cmd:snippets', title: 'Search Snippets', subtitle: 'Create, search and auto-expand text snippets', category: 'Snippets', icon: 'scissors', extensionId: 'snippets', keywords: ['expand', 'template', 'text'], route: 'snippets' },
+  { id: 'cmd:quicklinks', title: 'Quicklinks', subtitle: 'Open frequently used websites, searches and folders', category: 'Quicklinks', icon: 'link', extensionId: 'quicklinks', keywords: ['bookmark', 'url', 'web'], route: 'quicklinks' },
+  { id: 'cmd:files', title: 'Search Files', subtitle: 'Find files and folders across your PC', category: 'File Search', icon: 'folder-search', extensionId: 'file-search', keywords: ['finder', 'explorer', 'documents'], route: 'files' },
+  { id: 'cmd:dictionary', title: 'Define Word', subtitle: 'Look up English word definitions, phonetics and synonyms', category: 'Dictionary', icon: 'book-open', extensionId: 'dictionary', keywords: ['dictionary', 'meaning', 'synonyms', 'word'], route: 'dictionary' },
+  { id: 'cmd:notes', title: 'Floating Notes', subtitle: 'Toggle always-on-top scratchpad notes window', category: 'Notes', icon: 'sticky-note', keywords: ['scratchpad', 'markdown', 'memo'], specialAction: 'open-notes' },
+  { id: 'cmd:wm', title: 'Window Management', subtitle: 'Browse and trigger all 27 window snap layouts', category: 'Window Management', icon: 'layout-grid', extensionId: 'window-management', keywords: ['tile', 'snap', 'resize', 'move'], route: 'window-management' },
+  { id: 'cmd:switch-windows', title: 'Task Switcher (Alt+Tab)', subtitle: 'Switch, close, minimize or pin any open desktop window', category: 'Task Switcher', icon: 'app-window', extensionId: 'task-switcher', keywords: ['alt tab', 'alt+tab', 'focus', 'window', 'task switcher', 'switch windows'], route: 'switch-windows' },
+  { id: 'cmd:toggle-topmost', title: 'Toggle Active Window Always on Top', subtitle: 'Pin or unpin the active window above all other windows', category: 'Task Switcher', icon: 'layers', extensionId: 'task-switcher', keywords: ['pin window', 'always on top', 'topmost'], topmostAction: true },
+  { id: 'cmd:appcontrol', title: 'AppControl', subtitle: 'Live CPU/RAM telemetry, connections, Freeze, Eco Mode & Firewall block', category: 'AppControl', icon: 'activity', extensionId: 'appcontrol', keywords: ['appcontrol', 'activity monitor', 'freeze', 'suspend', 'eco mode', 'firewall', 'network', 'process'], route: 'appcontrol', appControlTab: 'activity' },
+  { id: 'cmd:appcontrol-events', title: 'AppControl Events', subtitle: 'Live process start/exit log and AppControl history', category: 'AppControl', icon: 'activity', extensionId: 'appcontrol', keywords: ['appcontrol', 'events', 'process log', 'history'], route: 'appcontrol', appControlTab: 'events' },
+  { id: 'cmd:appcontrol-rules', title: 'AppControl Firewall & Rules', subtitle: 'Manage blocked network apps and AppControl rules', category: 'AppControl', icon: 'lock', extensionId: 'appcontrol', keywords: ['appcontrol', 'firewall', 'block', 'rules'], route: 'appcontrol', appControlTab: 'rules' },
+  { id: 'cmd:appcontrol-startup', title: 'AppControl Startup Apps', subtitle: 'Inspect and remove Windows login startup programs', category: 'AppControl', icon: 'cpu', extensionId: 'appcontrol', keywords: ['appcontrol', 'startup', 'autorun', 'boot'], route: 'appcontrol', appControlTab: 'startup' },
+  { id: 'cmd:emoji', title: 'Search Emoji & Symbols', subtitle: 'Find and copy emojis, arrows and special symbols', category: 'Emoji & Symbols', icon: 'smile', extensionId: 'emoji-picker', keywords: ['emoticon', 'unicode', 'glyph'], route: 'emoji' },
+  { id: 'cmd:color-picker', title: 'Color Picker', subtitle: 'Pick any pixel color on screen or browse history', category: 'Color Picker', icon: 'pipette', extensionId: 'color-picker', keywords: ['eyedropper', 'hex', 'rgb', 'palette'], specialAction: 'pick-color' },
+  { id: 'cmd:color-history', title: 'Color History', subtitle: 'Browse previously picked colors', category: 'Color Picker', icon: 'palette', extensionId: 'color-picker', keywords: ['hex', 'swatch'], route: 'color-picker' },
+  { id: 'cmd:calc-history', title: 'Calculator History', subtitle: 'View recent equations and unit conversions', category: 'Calculator', icon: 'calculator', keywords: ['math', 'convert'], route: 'calc-history' },
+  { id: 'cmd:scripts', title: 'Script Commands', subtitle: 'Run local PowerShell, Python, Node and Batch scripts', category: 'Script Commands', icon: 'terminal', extensionId: 'script-commands', keywords: ['bash', 'ps1', 'automation'], route: 'scripts' },
+  { id: 'cmd:processes', title: 'Kill Process', subtitle: 'Find and kill running processes sorted by memory usage', category: 'Kill Process', icon: 'activity', extensionId: 'kill-process', keywords: ['process manager', 'task manager', 'kill', 'memory', 'cpu'], route: 'processes' },
+
+  // Personal Touches
+  { id: 'cmd:focus-timer', title: 'Pomodoro Timer', subtitle: 'Focus and break timers with live tray status', category: 'Pomodoro', icon: 'timer', extensionId: 'pomodoro', keywords: ['focus timer', 'pomodoro', 'countdown', 'break'], route: 'focus-timer' },
+  { id: 'cmd:typing-practice', title: 'Typing Practice', subtitle: 'Minimalist WPM & accuracy typing test', category: 'Typing Practice', icon: 'keyboard', extensionId: 'typing-practice', keywords: ['wpm', 'speed', 'test'], route: 'typing-practice' },
+  { id: 'cmd:confetti', title: 'Confetti', subtitle: 'Celebrate with a burst of confetti', category: 'Fun', icon: 'sparkles', keywords: ['party', 'celebrate'], specialAction: 'confetti' },
+
+  // Settings, Personal Toggles & Utilities
+  { id: 'cmd:settings', title: 'Settings', subtitle: 'Configure hotkeys, extensions, shortcuts and backups', category: 'nstart77', icon: 'settings', keywords: ['preferences', 'options', 'config'], specialAction: 'open-settings' },
+  { id: 'cmd:themes', title: 'Theme Studio', subtitle: 'Customize colors, opacity, corner radius and themes', category: 'nstart77', icon: 'paintbrush', keywords: ['appearance', 'dark', 'light', 'colors'], specialAction: 'open-themes' },
+  { id: 'cmd:toggle-compact', title: 'Toggle Compact Mode', subtitle: 'Switch launcher between Compact bar and Expanded list', category: 'nstart77', icon: 'layout-grid', keywords: ['compact', 'expanded', 'window mode'], specialAction: 'toggle-compact' },
+  { id: 'util:reload-apps', title: 'Reload Applications & Games', subtitle: 'Rescan installed Windows apps and Steam/Epic games', category: 'nstart77', icon: 'refresh-cw', keywords: ['refresh', 'rescan', 'apps', 'games'], specialAction: 'reload-apps' },
+  { id: 'cmd:quit', title: 'Quit nstart77', subtitle: 'Exit the background launcher and tray process', category: 'nstart77', icon: 'power', specialAction: 'quit' },
+
+  // Developer & Personal Clipboard Utilities (100% Local)
+  { id: 'util:uuid', title: 'Generate UUID', subtitle: 'Generate a random v4 UUID and copy to clipboard', category: 'Developer Utilities', icon: 'sparkles', keywords: ['guid', 'uuid', 'random', 'id'], specialAction: 'uuid' },
+  { id: 'util:password', title: 'Generate Strong Password', subtitle: 'Generate a 20-character cryptographic password & copy', category: 'Developer Utilities', icon: 'lock', keywords: ['password', 'random', 'secret'], specialAction: 'password' },
+  { id: 'util:my-ip', title: 'My IP Address', subtitle: 'Copy your local & public IP address to clipboard', category: 'Developer Utilities', icon: 'globe', keywords: ['ip', 'ipv4', 'network'], systemAction: 'my-ip' },
+  { id: 'util:json-format', title: 'Format JSON in Clipboard', subtitle: 'Pretty-print JSON from clipboard and copy result', category: 'Developer Utilities', icon: 'terminal-square', keywords: ['json', 'pretty', 'format', 'lint'], specialAction: 'json-format' },
+  { id: 'util:b64-encode', title: 'Base64 Encode', subtitle: 'Encode text to Base64 and copy to clipboard', category: 'Developer Utilities', icon: 'terminal-square', keywords: ['base64', 'encode'], specialAction: 'b64-encode', hasInlineArg: true, inlinePlaceholder: 'Text to Base64 encode...' },
+  { id: 'util:b64-decode', title: 'Base64 Decode', subtitle: 'Decode Base64 string and copy to clipboard', category: 'Developer Utilities', icon: 'terminal-square', keywords: ['base64', 'decode'], specialAction: 'b64-decode', hasInlineArg: true, inlinePlaceholder: 'Base64 string to decode...' },
+  { id: 'util:url-encode', title: 'URL Encode', subtitle: 'Percent-encode a URL or string and copy to clipboard', category: 'Developer Utilities', icon: 'link', keywords: ['url', 'encode', 'uri'], specialAction: 'url-encode', hasInlineArg: true, inlinePlaceholder: 'Text to URL encode...' },
+  { id: 'util:url-decode', title: 'URL Decode', subtitle: 'Decode percent-encoded URL text and copy to clipboard', category: 'Developer Utilities', icon: 'link', keywords: ['url', 'decode', 'uri'], specialAction: 'url-decode', hasInlineArg: true, inlinePlaceholder: 'Encoded URL text...' },
+  { id: 'util:word-count', title: 'Count Words & Characters in Clipboard', subtitle: 'Count words, lines and characters in clipboard text', category: 'Developer Utilities', icon: 'book-open', keywords: ['word count', 'characters', 'lines', 'clipboard'], specialAction: 'word-count' },
+
+  // Run Command
+  { id: 'cmd:win-run', title: 'Run Command', subtitle: 'Execute a Windows shell command, path or URI', category: 'System', icon: 'terminal-square', keywords: ['win+r', 'exec', 'shell'], systemAction: 'run-command', hasInlineArg: true, inlinePlaceholder: 'Command or URI (e.g. wt, cmd, regedit)...' },
+
+  // Direct System Actions
+  { id: 'sys:lock', title: 'Lock Screen', subtitle: 'Lock your Windows workstation immediately', category: 'System Actions', icon: 'lock', systemAction: 'lock-screen' },
+  { id: 'sys:sleep', title: 'Sleep', subtitle: 'Put your computer to sleep', category: 'System Actions', icon: 'moon', systemAction: 'sleep' },
+  { id: 'sys:empty-trash', title: 'Empty Recycle Bin', subtitle: 'Permanently empty the Windows Recycle Bin', category: 'System Actions', icon: 'trash-2', keywords: ['trash', 'bin'], systemAction: 'empty-trash' },
+  { id: 'sys:theme-toggle', title: 'Toggle System Dark / Light Mode', subtitle: 'Switch Windows theme between Dark and Light', category: 'System Actions', icon: 'sun-moon', keywords: ['appearance', 'dark mode', 'light mode'], systemAction: 'toggle-system-theme' },
+  { id: 'sys:vol-up', title: 'Turn Volume Up', subtitle: 'Increase system audio volume', category: 'System Actions', icon: 'volume-2', systemAction: 'volume-up' },
+  { id: 'sys:vol-down', title: 'Turn Volume Down', subtitle: 'Decrease system audio volume', category: 'System Actions', icon: 'volume-1', systemAction: 'volume-down' },
+  { id: 'sys:vol-mute', title: 'Toggle Mute', subtitle: 'Mute or unmute system audio', category: 'System Actions', icon: 'volume-x', systemAction: 'volume-mute' },
+  { id: 'sys:screenshot', title: 'Take Screenshot', subtitle: 'Open Windows Snipping Tool capture', category: 'System Actions', icon: 'camera', keywords: ['snip', 'capture'], systemAction: 'screenshot' },
+  { id: 'sys:show-desktop', title: 'Show Desktop', subtitle: 'Minimize all open windows', category: 'System Actions', icon: 'monitor', systemAction: 'show-desktop' },
+  { id: 'sys:taskmgr', title: 'Open Task Manager', subtitle: 'Launch Windows Task Manager', category: 'System Actions', icon: 'cpu', systemAction: 'task-manager' },
+  { id: 'sys:win-settings', title: 'Open Windows Settings', subtitle: 'Launch Windows Settings app', category: 'System Actions', icon: 'sliders', systemAction: 'windows-settings' },
+  { id: 'sys:restart-explorer', title: 'Restart Explorer', subtitle: 'Restart Windows Explorer shell process', category: 'System Actions', icon: 'refresh-cw', systemAction: 'restart-explorer' },
+  { id: 'sys:sign-out', title: 'Sign Out', subtitle: 'Sign out of current Windows user session', category: 'System Actions', icon: 'log-out', systemAction: 'sign-out' },
+  { id: 'sys:restart', title: 'Restart Computer', subtitle: 'Restart Windows', category: 'System Actions', icon: 'rotate-cw', systemAction: 'restart' },
+  { id: 'sys:shutdown', title: 'Shut Down Computer', subtitle: 'Power off Windows', category: 'System Actions', icon: 'power', systemAction: 'shutdown' },
+
+  // Windows Settings Deep Links
+  { id: 'winset:wifi', title: 'Wi-Fi Settings', subtitle: 'Open Windows Wi-Fi & wireless settings', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:network-wifi', keywords: ['wifi', 'wireless', 'network'] },
+  { id: 'winset:bluetooth', title: 'Bluetooth & Devices Settings', subtitle: 'Manage Bluetooth devices and peripherals', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:bluetooth', keywords: ['bluetooth', 'devices', 'mouse', 'keyboard'] },
+  { id: 'winset:display', title: 'Display Settings', subtitle: 'Monitors, resolution, scaling and HDR', category: 'Windows Settings', icon: 'monitor', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:display', keywords: ['screen', 'resolution', 'monitor', 'refresh rate'] },
+  { id: 'winset:sound', title: 'Sound Settings', subtitle: 'Output, input devices and system volume', category: 'Windows Settings', icon: 'volume-2', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:sound', keywords: ['audio', 'mic', 'speakers', 'headphones'] },
+  { id: 'winset:power', title: 'Power & Battery Settings', subtitle: 'Power mode, screen timeout and sleep settings', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:powersleep', keywords: ['battery', 'sleep', 'power plan'] },
+  { id: 'winset:storage', title: 'Storage Settings', subtitle: 'Disk usage, Storage Sense and cleanup', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:storagesense', keywords: ['disk', 'space', 'drive'] },
+  { id: 'winset:apps', title: 'Installed Apps Settings', subtitle: 'View, modify or uninstall Windows apps', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:appsfeatures', keywords: ['uninstall', 'programs', 'apps'] },
+  { id: 'winset:startup', title: 'Startup Apps Settings', subtitle: 'Configure apps that launch at login', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:startupapps', keywords: ['startup', 'boot', 'autostart'] },
+  { id: 'winset:personalization', title: 'Personalization Settings', subtitle: 'Wallpaper, colors and lock screen', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:personalization', keywords: ['wallpaper', 'colors', 'themes'] },
+  { id: 'winset:taskbar', title: 'Taskbar Settings', subtitle: 'Taskbar alignment, behaviors and tray icons', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:taskbar', keywords: ['taskbar', 'tray'] },
+  { id: 'winset:datetime', title: 'Date & Time Settings', subtitle: 'Timezone, clock and automatic time sync', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:dateandtime', keywords: ['clock', 'timezone'] },
+  { id: 'winset:privacy', title: 'Privacy & Security Settings', subtitle: 'Windows Security, permissions and camera/mic access', category: 'Windows Settings', icon: 'lock', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:privacy', keywords: ['security', 'defender', 'permissions'] },
+  { id: 'winset:update', title: 'Windows Update Settings', subtitle: 'Check for Windows updates and restart options', category: 'Windows Settings', icon: 'refresh-cw', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:windowsupdate', keywords: ['update', 'patch'] },
+  { id: 'winset:network', title: 'Network & Internet Settings', subtitle: 'Ethernet, VPN, proxy and hotspot', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:network', keywords: ['vpn', 'ethernet', 'proxy'] },
+  { id: 'winset:about', title: 'About This PC Settings', subtitle: 'Windows version, hardware specs and PC name', category: 'Windows Settings', icon: 'sliders', extensionId: 'windows-settings', systemAction: 'open-url', msSettingsUri: 'ms-settings:about', keywords: ['specs', 'ram', 'cpu', 'windows version'] },
+
+  // Individual Window Management root commands (so they're searchable directly from Root like Raycast!)
+  ...WINDOW_LAYOUTS.map((w) => ({
+    id: `wm:${w.id}`,
+    title: w.title,
+    subtitle: w.subtitle,
+    category: 'Window Management',
+    icon: 'layout',
+    extensionId: 'window-management',
+    keywords: ['window', 'snap', 'tile', w.id.replace(/-/g, ' ')],
+    wmLayout: w.id,
+  })),
+];

@@ -1,0 +1,91 @@
+/* Design tokens derived from Craft Anything study of Raycast 2.14.0 (clean-room) */
+:root {
+  --spx: 1px;
+  --font-sans: 'InterVariable', 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
+
+  --main-window-width: 750px;
+  --main-window-expanded-height: 475px;
+  --main-window-header-height: 60px;
+  --main-window-footer-height: 42px;
+
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+
+  --radius-4: 4px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-full: 9999px;
+
+  /* Default Raycast Dark palette */
+  --appearance: dark;
+  --window-bg: rgba(26, 26, 30, 0.96);
+  --window-bg-secondary: rgba(20, 20, 23, 0.98);
+  --panel-bg: #232328;
+  --fg: #ffffff;
+  --fg-80: rgba(255, 255, 255, 0.8);
+  --fg-60: rgba(255, 255, 255, 0.6);
+  --fg-40: rgba(255, 255, 255, 0.4);
+  --fg-20: rgba(255, 255, 255, 0.2);
+  --fg-10: rgba(255, 255, 255, 0.1);
+  --fg-5: rgba(255, 255, 255, 0.05);
+
+  --accent: #ff6363;
+  --accent-10: rgba(255, 99, 99, 0.14);
+  --accent-20: rgba(255, 99, 99, 0.22);
+
+  --red: #ff6363;
+  --orange: #ff9217;
+  --yellow: #ffc531;
+  --green: #59d499;
+  --blue: #56c2ff;
+  --purple: #a485ff;
+  --magenta: #cf2f98;
+
+  --color-text-primary: var(--fg);
+  --color-text-secondary: var(--fg-60);
+  --color-text-tertiary: var(--fg-40);
+  --color-text-quaternary: var(--fg-20);
+  --color-border-separator: var(--fg-10);
+  --color-border-token: var(--fg-20);
+  --color-surface-hover: var(--fg-5);
+  --color-surface-selection: var(--fg-10);
+  --color-surface-input: rgba(255, 255, 255, 0.06);
+  --color-surface-card: rgba(255, 255, 255, 0.04);
+
+  --window-radius: 12px;
+  --font-scale: 1;
+}
+
+[data-appearance='light'] {
+  --appearance: light;
+  --window-bg: rgba(248, 248, 250, 0.97);
+  --window-bg-secondary: rgba(240, 240, 244, 0.99);
+  --panel-bg: #ffffff;
+  --fg: #111113;
+  --fg-80: rgba(17, 17, 19, 0.8);
+  --fg-60: rgba(17, 17, 19, 0.6);
+  --fg-40: rgba(17, 17, 19, 0.42);
+  --fg-20: rgba(17, 17, 19, 0.16);
+  --fg-10: rgba(17, 17, 19, 0.08);
+  --fg-5: rgba(17, 17, 19, 0.04);
+
+  --red: #b12424;
+  --orange: #c75d07;
+  --yellow: #d98200;
+  --green: #006b4f;
+  --blue: #138af2;
+  --purple: #6a3dec;
+  --magenta: #9a1b6e;
+
+  --color-surface-input: rgba(0, 0, 0, 0.05);
+  --color-surface-card: rgba(0, 0, 0, 0.03);
+}

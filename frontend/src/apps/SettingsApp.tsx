@@ -1,0 +1,1261 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Command, Compass,
+  Cpu, Download, FolderOpen, FolderSearch, Gamepad2, Info, Keyboard, Languages, LayoutGrid,
+  Link2, Paintbrush, Plus, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
+  Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
+} from 'lucide-react';
+import {
+  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, HotkeyStatus, onBridgeEvent,
+} from '../lib/bridge';
+import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
+import { PERSONAL_COMMANDS, PersonalCommandDef } from '../data/commands';
+
+type NavId =
+  | 'general'
+  | 'launcher'
+  | 'shortcuts'
+  | 'keyboard'
+  | 'advanced'
+  | 'about'
+  | 'applications'
+  | 'appcontrol'
+  | 'browser'
+  | 'calculator'
+  | 'clipboard'
+  | 'developer'
+  | 'emoji'
+  | 'file-search'
+  | 'games'
+  | 'navigation'
+  | 'quicklinks'
+  | 'raycast'
+  | 'focus'
+  | 'notes'
+  | 'run'
+  | 'screenshots'
+  | 'scripts'
+  | 'snippets'
+  | 'system-actions'
+  | 'translator'
+  | 'typing-practice'
+  | 'window-management'
+  | 'windows-settings';
+
+interface NavDef {
+  id: NavId;
+  label: string;
+  section: 'core' | 'ext';
+  iconBg?: string;
+  extensionId?: string;
+  keywords?: string[];
+  renderIcon: () => React.ReactNode;
+}
+
+const DEFAULT_APP_SCOPES = [
+  '~\\AppData\\Roaming\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar',
+  '~\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu',
+  '~\\Desktop',
+  'C:\\ProgramData\\Microsoft\\Windows\\Start Menu',
+  'C:\\Users\\Public\\Desktop',
+];
+
+const NAV_ITEMS: NavDef[] = [
+  // Core Settings
+  { id: 'general', label: 'General', section: 'core', keywords: ['startup', 'tray', 'hotkey', 'appearance', 'theme', 'window mode', 'compact'], renderIcon: () => <Settings size={14} /> },
+  { id: 'launcher', label: 'Launcher', section: 'core', keywords: ['monitor', 'frecency', 'behavior'], renderIcon: () => <LayoutGrid size={14} /> },
+  { id: 'shortcuts', label: 'Shortcuts', section: 'core', keywords: ['alias', 'hotkey', 'commands'], renderIcon: () => <Command size={14} /> },
+  { id: 'keyboard', label: 'Keyboard', section: 'core', keywords: ['start menu', 'win key', 'notes', 'clipboard'], renderIcon: () => <Keyboard size={14} /> },
+  { id: 'advanced', label: 'Advanced', section: 'core', keywords: ['backup', 'export', 'import', 'data folder'], renderIcon: () => <Wrench size={14} /> },
+  { id: 'about', label: 'About', section: 'core', keywords: ['version', 'craft anything'], renderIcon: () => <Info size={14} /> },
+
+  // Extensions (alphabetical, personal-only — zero AI / Teams / Cloud / Pro)
+  { id: 'appcontrol', label: 'AppControl', section: 'ext', extensionId: 'appcontrol', iconBg: 'linear-gradient(180deg, #10B981, #047857)', keywords: ['appcontrol', 'freeze', 'eco mode', 'firewall', 'startup', 'process'], renderIcon: () => <Cpu size={12} color="#fff" /> },
+  { id: 'applications', label: 'Applications', section: 'ext', iconBg: 'linear-gradient(180deg, #3B82F6, #1D4ED8)', keywords: ['apps', 'scopes', 'deep search', 'exe', 'launch'], renderIcon: () => <AppWindow size={12} color="#fff" /> },
+  { id: 'browser', label: 'Browser', section: 'ext', extensionId: 'google-chrome', iconBg: 'linear-gradient(180deg, #0EA5E9, #0369A1)', keywords: ['chrome', 'bookmarks', 'history'], renderIcon: () => <Compass size={12} color="#fff" /> },
+  { id: 'calculator', label: 'Calculator', section: 'ext', iconBg: 'linear-gradient(180deg, #F59E0B, #B45309)', keywords: ['math', 'units', 'currency', 'timezone'], renderIcon: () => <Sliders size={12} color="#fff" /> },
+  { id: 'clipboard', label: 'Clipboard History', section: 'ext', iconBg: 'linear-gradient(180deg, #F97316, #C2410C)', keywords: ['copy', 'paste', 'ocr', 'retention', 'excluded apps'], renderIcon: () => <Clipboard size={12} color="#fff" /> },
+  { id: 'developer', label: 'Developer', section: 'ext', extensionId: 'color-picker', iconBg: 'linear-gradient(180deg, #10B981, #047857)', keywords: ['color picker', 'kill process'], renderIcon: () => <Code2 size={12} color="#fff" /> },
+  { id: 'emoji', label: 'Emoji & Symbols', section: 'ext', iconBg: 'linear-gradient(180deg, #EC4899, #BE185D)', keywords: ['skin tone', 'unicode'], renderIcon: () => <Smile size={12} color="#fff" /> },
+  { id: 'file-search', label: 'File Search', section: 'ext', iconBg: 'linear-gradient(180deg, #60A5FA, #2563EB)', keywords: ['folders', 'scopes', 'index'], renderIcon: () => <FolderSearch size={12} color="#fff" /> },
+  { id: 'games', label: 'Games', section: 'ext', extensionId: 'games', iconBg: 'linear-gradient(180deg, #475569, #1E293B)', keywords: ['steam', 'epic'], renderIcon: () => <Gamepad2 size={12} color="#fff" /> },
+  { id: 'navigation', label: 'Navigation', section: 'ext', iconBg: 'linear-gradient(180deg, #2563EB, #1E40AF)', keywords: ['switch windows', 'window switcher'], renderIcon: () => <Compass size={12} color="#fff" /> },
+  { id: 'quicklinks', label: 'Quicklinks', section: 'ext', iconBg: 'linear-gradient(180deg, #8B5CF6, #6D28D9)', keywords: ['web search', 'urls', 'google', 'duckduckgo'], renderIcon: () => <Link2 size={12} color="#fff" /> },
+  { id: 'raycast', label: 'nstart77', section: 'ext', iconBg: 'linear-gradient(180deg, #FF6363, #DC2626)', keywords: ['store', 'theme studio', 'confetti', 'quit', 'nstart77'], renderIcon: () => <Sparkles size={12} color="#fff" /> },
+  { id: 'focus', label: 'Pomodoro Focus', section: 'ext', extensionId: 'pomodoro', iconBg: 'linear-gradient(180deg, #22C55E, #15803D)', keywords: ['timer', 'break', 'focus'], renderIcon: () => <Timer size={12} color="#fff" /> },
+  { id: 'notes', label: 'Floating Notes', section: 'ext', extensionId: 'notes', iconBg: 'linear-gradient(180deg, #EF4444, #B91C1C)', keywords: ['markdown', 'opacity', 'topmost'], renderIcon: () => <StickyNote size={12} color="#fff" /> },
+  { id: 'run', label: 'Run', section: 'ext', iconBg: 'linear-gradient(180deg, #3B82F6, #1E3A8A)', keywords: ['win+r', 'shell', 'command'], renderIcon: () => <Terminal size={12} color="#fff" /> },
+  { id: 'screenshots', label: 'Screenshots', section: 'ext', extensionId: 'screen-capture', iconBg: 'linear-gradient(180deg, #06B6D4, #0E7490)', keywords: ['capture', 'snip', 'hud', 'cleanshot'], renderIcon: () => <Camera size={12} color="#fff" /> },
+  { id: 'scripts', label: 'Script Commands', section: 'ext', iconBg: 'linear-gradient(180deg, #64748B, #334155)', keywords: ['powershell', 'python', 'bash', 'folder'], renderIcon: () => <Terminal size={12} color="#fff" /> },
+  { id: 'snippets', label: 'Snippets', section: 'ext', iconBg: 'linear-gradient(180deg, #38BDF8, #0284C7)', keywords: ['auto expand', 'text expander', 'keywords'], renderIcon: () => <Scissors size={12} color="#fff" /> },
+  { id: 'system-actions', label: 'System Actions', section: 'ext', iconBg: 'linear-gradient(180deg, #71717A, #3F3F46)', keywords: ['lock', 'sleep', 'volume', 'recycle bin', 'restart'], renderIcon: () => <Cpu size={12} color="#fff" /> },
+  { id: 'translator', label: 'Translator', section: 'ext', extensionId: 'google-translate', iconBg: 'linear-gradient(180deg, #2563EB, #1D4ED8)', keywords: ['google translate', 'languages'], renderIcon: () => <Languages size={12} color="#fff" /> },
+  { id: 'typing-practice', label: 'Typing Practice', section: 'ext', extensionId: 'typing-practice', iconBg: 'linear-gradient(180deg, #F43F5E, #BE123C)', keywords: ['wpm', 'speed'], renderIcon: () => <BookOpen size={12} color="#fff" /> },
+  { id: 'window-management', label: 'Window Management', section: 'ext', extensionId: 'window-management', iconBg: 'linear-gradient(180deg, #0EA5E9, #0284C7)', keywords: ['snap', 'tile', 'gap', 'almost maximize', 'left half'], renderIcon: () => <LayoutGrid size={12} color="#fff" /> },
+  { id: 'windows-settings', label: 'Windows Settings', section: 'ext', extensionId: 'windows-settings', iconBg: 'linear-gradient(180deg, #52525B, #27272A)', keywords: ['wifi', 'bluetooth', 'display', 'sound', 'ms-settings'], renderIcon: () => <Sliders size={12} color="#fff" /> },
+];
+
+function HotkeyInput({
+  value,
+  onChange,
+  placeholder = 'Add Hotkey',
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  placeholder?: string;
+}) {
+  const [recording, setRecording] = useState(false);
+
+  return (
+    <input
+      readOnly
+      className="ray-input"
+      style={{
+        width: 124,
+        height: 28,
+        padding: '0 8px',
+        textAlign: 'center',
+        cursor: 'pointer',
+        borderColor: recording ? 'var(--accent)' : 'transparent',
+        background: recording ? 'var(--color-surface-input)' : 'rgba(255,255,255,0.04)',
+        color: value ? 'var(--color-text-primary)' : 'var(--color-text-tertiary)',
+        fontFamily: 'var(--font-mono)',
+        fontSize: 11.5,
+      }}
+      value={recording ? 'Press keys...' : value || placeholder}
+      onFocus={() => setRecording(true)}
+      onBlur={() => setRecording(false)}
+      onKeyDown={(e) => {
+        e.preventDefault();
+        if (e.key === 'Escape') {
+          setRecording(false);
+          return;
+        }
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          onChange('');
+          setRecording(false);
+          return;
+        }
+        if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+        const mods: string[] = [];
+        if (e.ctrlKey) mods.push('Ctrl');
+        if (e.altKey) mods.push('Alt');
+        if (e.shiftKey) mods.push('Shift');
+        if (mods.length === 0) return;
+        const keyName = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+        onChange([...mods, keyName].join('+'));
+        setRecording(false);
+      }}
+    />
+  );
+}
+
+const Toggle: React.FC<{ checked: boolean; onChange: (next: boolean) => void }> = ({ checked, onChange }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    className={`ray-toggle ${checked ? 'is-on' : ''}`}
+    onClick={() => onChange(!checked)}
+  />
+);
+
+const Row: React.FC<{ title: string; desc?: string; children: React.ReactNode }> = ({ title, desc, children }) => (
+  <div className="ray-settings-row">
+    <div className="ray-settings-row-info">
+      <div className="ray-settings-row-title">{title}</div>
+      {desc && <div className="ray-settings-row-desc">{desc}</div>}
+    </div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>{children}</div>
+  </div>
+);
+
+function mapInitialNav(raw: string | null): NavId {
+  if (!raw) return 'general';
+  if (raw === 'appearance') return 'general';
+  if (NAV_ITEMS.some((n) => n.id === raw)) return raw as NavId;
+  return 'general';
+}
+
+export const SettingsApp: React.FC = () => {
+  const initialParam = new URLSearchParams(window.location.hash.split('?')[1] || '').get('tab');
+  const [nav, setNav] = useState<NavId>(() => mapInitialNav(initialParam));
+  const [history, setHistory] = useState<NavId[]>(() => [mapInitialNav(initialParam)]);
+  const [historyIdx, setHistoryIdx] = useState(0);
+  const [sidebarSearch, setSidebarSearch] = useState('');
+  const [showThemeStudio, setShowThemeStudio] = useState(initialParam === 'appearance');
+
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [systemAppearance, setSystemAppearance] = useState<'dark' | 'light'>('dark');
+  const [hotkeyStatus, setHotkeyStatus] = useState<HotkeyStatus | null>(null);
+  const [overrides, setOverrides] = useState<CommandOverride[]>([]);
+  const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
+  const [extensionStates, setExtensionStates] = useState<Record<string, boolean>>({});
+  const [apps, setApps] = useState<AppInfo[]>([]);
+  const [games, setGames] = useState<AppInfo[]>([]);
+  const [dataDir, setDataDir] = useState('');
+  const [toast, setToast] = useState<string | null>(null);
+  const [cmdFilter, setCmdFilter] = useState('');
+  const [newScopePath, setNewScopePath] = useState('');
+  const [newFileScopePath, setNewFileScopePath] = useState('');
+
+  const [studio, setStudio] = useState<CustomTheme>({
+    id: 'custom-personal',
+    name: 'Personal Studio',
+    appearance: 'dark',
+    accent: '#FF6363',
+    background: '#16161B',
+    backgroundSecondary: '#202028',
+    foreground: '#FFFFFF',
+    opacity: 0.94,
+    radius: 12,
+    fontScale: 1,
+  });
+
+  const flash = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2200);
+  };
+
+  const navigate = (next: NavId) => {
+    setNav(next);
+    const sliced = history.slice(0, historyIdx + 1);
+    if (sliced[sliced.length - 1] !== next) {
+      const updated = [...sliced, next];
+      setHistory(updated);
+      setHistoryIdx(updated.length - 1);
+    }
+  };
+
+  useEffect(() => {
+    callBridge<BootstrapData>('bootstrap.get').then((b) => {
+      setSettings(b.settings);
+      const sysApp = b.systemAppearance ?? 'dark';
+      setSystemAppearance(sysApp);
+      setHotkeyStatus(b.hotkeyStatus);
+      setOverrides(b.overrides);
+      setCustomThemes(b.customThemes);
+      setExtensionStates(b.extensionStates ?? {});
+      setDataDir(b.dataDir);
+      applyThemeToDocument(
+        resolveEffectiveThemeId(b.settings, sysApp),
+        b.customThemes,
+        b.settings.interfaceSize ?? 'medium'
+      );
+    });
+    callBridge<AppInfo[]>('apps.list').then(setApps);
+    callBridge<AppInfo[]>('games.list').then(setGames);
+
+    const u1 = onBridgeEvent<{ tab: string }>('settings:tab', (p) => {
+      if (p?.tab) {
+        if (p.tab === 'appearance') setShowThemeStudio(true);
+        navigate(mapInitialNav(p.tab));
+      }
+    });
+    const u2 = onBridgeEvent<{ all: Record<string, string>; systemAppearance?: 'dark' | 'light' }>('settings:changed', (p) => {
+      if (p?.all) {
+        setSettings(p.all);
+        if (p.systemAppearance) setSystemAppearance(p.systemAppearance);
+      }
+    });
+    const u3 = onBridgeEvent<CommandOverride[]>('overrides:changed', setOverrides);
+    const u4 = onBridgeEvent<{ states?: Record<string, boolean> }>('extensions:changed', (p) => {
+      if (p?.states) setExtensionStates(p.states);
+    });
+    const u5 = onBridgeEvent<AppInfo[]>('apps:changed', (list) => {
+      if (Array.isArray(list)) setApps(list);
+    });
+    return () => {
+      u1();
+      u2();
+      u3();
+      u4();
+      u5();
+    };
+  }, []);
+
+  useEffect(() => {
+    applyThemeToDocument(
+      resolveEffectiveThemeId(settings, systemAppearance),
+      customThemes,
+      settings.interfaceSize ?? 'medium'
+    );
+  }, [settings, systemAppearance, customThemes]);
+
+  const updateSetting = async (key: string, value: string) => {
+    setSettings((prev) => ({ ...prev, [key]: value }));
+    const res = await callBridge<HotkeyStatus>('settings.set', { key, value });
+    if (res && res.requestedLauncherHotkey) setHotkeyStatus(res);
+  };
+
+  const upsertOverride = async (id: string, patch: Partial<CommandOverride>) => {
+    const existing = overrides.find((o) => o.commandId === id) ?? {
+      commandId: id,
+      alias: '',
+      hotkey: '',
+      enabled: true,
+      pinned: false,
+    };
+    const next = { ...existing, ...patch };
+    const updated = await callBridge<CommandOverride[]>('overrides.upsert', next);
+    setOverrides(updated);
+    flash('Saved');
+  };
+
+  const toggleExtension = async (extensionId: string, enabled: boolean) => {
+    setExtensionStates((prev) => ({ ...prev, [extensionId]: enabled }));
+    await callBridge('extensions.setInstalled', { id: extensionId, installed: enabled });
+    flash(enabled ? 'Extension enabled' : 'Extension disabled');
+  };
+
+  const allThemes = useMemo(() => [...BUNDLED_THEMES, ...customThemes], [customThemes]);
+  const darkThemes = useMemo(() => allThemes.filter((t) => t.appearance === 'dark'), [allThemes]);
+  const lightThemes = useMemo(() => allThemes.filter((t) => t.appearance === 'light'), [allThemes]);
+
+  const parseJsonList = (raw: string | undefined, fallback: string[]): string[] => {
+    if (!raw) return fallback;
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
+  const appScopes = useMemo(() => parseJsonList(settings.appSearchScopes, DEFAULT_APP_SCOPES), [settings.appSearchScopes]);
+  const fileScopes = useMemo(() => parseJsonList(settings.fileSearchScopes, []), [settings.fileSearchScopes]);
+
+  const filteredNav = useMemo(() => {
+    const q = sidebarSearch.trim().toLowerCase();
+    if (!q) return NAV_ITEMS;
+    return NAV_ITEMS.filter(
+      (item) => item.label.toLowerCase().includes(q) || item.keywords?.some((k) => k.toLowerCase().includes(q))
+    );
+  }, [sidebarSearch]);
+
+  const activeNavDef = NAV_ITEMS.find((n) => n.id === nav) ?? NAV_ITEMS[0];
+
+  const commandsForPage = (predicate: (c: PersonalCommandDef) => boolean) => {
+    const list = PERSONAL_COMMANDS.filter(predicate);
+    if (list.length === 0) return null;
+    return (
+      <>
+        <div className="ray-settings-section-title">Commands</div>
+        <div className="ray-settings-group">
+          {list.map((c) => {
+            const ov = overrides.find((o) => o.commandId === c.id) ?? {
+              commandId: c.id,
+              alias: '',
+              hotkey: '',
+              enabled: true,
+              pinned: false,
+            };
+            return (
+              <div key={c.id} className="ray-settings-row" style={{ padding: '9px 14px', opacity: ov.enabled ? 1 : 0.45 }}>
+                <div className="ray-settings-row-info">
+                  <div className="ray-settings-row-title">{c.title}</div>
+                  <div className="ray-settings-row-desc">{c.subtitle}</div>
+                </div>
+                <input
+                  className="ray-input"
+                  style={{ width: 96, height: 28, padding: '0 8px', fontSize: 11.5, background: 'rgba(255,255,255,0.04)', borderColor: 'transparent' }}
+                  placeholder="Alias"
+                  defaultValue={ov.alias ?? ''}
+                  onBlur={(e) => {
+                    if ((ov.alias ?? '') !== e.target.value) upsertOverride(c.id, { alias: e.target.value });
+                  }}
+                />
+                <HotkeyInput value={ov.hotkey ?? ''} onChange={(val) => upsertOverride(c.id, { hotkey: val })} />
+                <input
+                  type="checkbox"
+                  checked={ov.enabled}
+                  onChange={(e) => upsertOverride(c.id, { enabled: e.target.checked })}
+                  style={{ width: 15, height: 15, accentColor: 'var(--accent)', cursor: 'pointer' }}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <div className="ray-settings-layout">
+      {/* Left Navigation Sidebar */}
+      <aside className="ray-settings-sidebar">
+        <div className="ray-settings-search-wrap">
+          <Search size={13} className="ray-settings-search-icon" />
+          <input
+            className="ray-settings-search"
+            placeholder="Search settings..."
+            value={sidebarSearch}
+            onChange={(e) => setSidebarSearch(e.target.value)}
+          />
+        </div>
+
+        <div className="ray-settings-nav-scroll">
+          {filteredNav
+            .filter((n) => n.section === 'core')
+            .map((item) => (
+              <button
+                key={item.id}
+                className={`ray-settings-nav-item ${nav === item.id ? 'is-active' : ''}`}
+                onClick={() => navigate(item.id)}
+              >
+                <span style={{ width: 20, height: 20, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', opacity: 0.85 }}>
+                  {item.renderIcon()}
+                </span>
+                <span style={{ flex: 1 }}>{item.label}</span>
+              </button>
+            ))}
+
+          {filteredNav.some((n) => n.section === 'core') && filteredNav.some((n) => n.section === 'ext') && (
+            <div className="ray-settings-nav-sep" />
+          )}
+
+          {filteredNav
+            .filter((n) => n.section === 'ext')
+            .map((item) => {
+              const disabled = item.extensionId ? extensionStates[item.extensionId] === false : false;
+              return (
+                <button
+                  key={item.id}
+                  className={`ray-settings-nav-item ${nav === item.id ? 'is-active' : ''}`}
+                  style={{ opacity: disabled ? 0.5 : 1 }}
+                  onClick={() => navigate(item.id)}
+                >
+                  <span className="ray-settings-nav-badge" style={{ background: item.iconBg }}>
+                    {item.renderIcon()}
+                  </span>
+                  <span style={{ flex: 1 }}>{item.label}</span>
+                </button>
+              );
+            })}
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="ray-settings-main">
+        {/* Top Bar with Back/Forward + Title + Extension Toggle */}
+        <div className="ray-settings-topbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <button
+                className="ray-btn"
+                style={{ width: 26, height: 26, padding: 0, opacity: historyIdx > 0 ? 1 : 0.35 }}
+                disabled={historyIdx <= 0}
+                onClick={() => {
+                  const idx = historyIdx - 1;
+                  setHistoryIdx(idx);
+                  setNav(history[idx]);
+                }}
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <button
+                className="ray-btn"
+                style={{ width: 26, height: 26, padding: 0, opacity: historyIdx < history.length - 1 ? 1 : 0.35 }}
+                disabled={historyIdx >= history.length - 1}
+                onClick={() => {
+                  const idx = historyIdx + 1;
+                  setHistoryIdx(idx);
+                  setNav(history[idx]);
+                }}
+              >
+                <ChevronRight size={14} />
+              </button>
+            </div>
+            <span style={{ fontSize: 13.5, fontWeight: 600 }}>{activeNavDef.label}</span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {activeNavDef.extensionId && (
+              <Toggle
+                checked={extensionStates[activeNavDef.extensionId] !== false}
+                onChange={(v) => toggleExtension(activeNavDef.extensionId!, v)}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="ray-settings-content">
+          <div className="ray-settings-container">
+            {nav === 'general' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Open at Login" desc="Automatically start nstart77 when signing into Windows">
+                    <Toggle checked={settings.launchAtStartup === 'true'} onChange={(v) => updateSetting('launchAtStartup', String(v))} />
+                  </Row>
+                  <Row title="Show in System Tray" desc="Show quick-access icon in the Windows notification area">
+                    <Toggle checked={settings.showInTray !== 'false'} onChange={(v) => updateSetting('showInTray', String(v))} />
+                  </Row>
+                  <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">
+                    <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
+                  </Row>
+                  <Row
+                    title="nstart77 Hotkey"
+                    desc={hotkeyStatus?.fallbackUsed ? `Fallback active: ${hotkeyStatus.activeLauncherHotkey}` : 'Global shortcut to toggle the launcher'}
+                  >
+                    <HotkeyInput value={settings.launcherHotkey ?? 'Alt+Space'} onChange={(v) => updateSetting('launcherHotkey', v || 'Alt+Space')} />
+                    <button
+                      className="ray-btn"
+                      title="Reset to Alt+Space"
+                      style={{ width: 28, height: 28, padding: 0 }}
+                      onClick={() => updateSetting('launcherHotkey', 'Alt+Space')}
+                    >
+                      <RotateCcw size={13} />
+                    </button>
+                  </Row>
+                </div>
+
+                <div className="ray-settings-section-title">Appearance</div>
+                <div className="ray-settings-group">
+                  <Row title="Follow System Appearance" desc={`Switch theme automatically when Windows changes (${systemAppearance})`}>
+                    <Toggle
+                      checked={settings.followSystemAppearance === 'true'}
+                      onChange={(v) => updateSetting('followSystemAppearance', String(v))}
+                    />
+                  </Row>
+
+                  {settings.followSystemAppearance === 'true' ? (
+                    <>
+                      <Row title="Dark Theme">
+                        <select
+                          className="ray-input"
+                          style={{ width: 170 }}
+                          value={settings.darkThemeId ?? 'raycast-dark'}
+                          onChange={(e) => updateSetting('darkThemeId', e.target.value)}
+                        >
+                          {(darkThemes.length ? darkThemes : BUNDLED_THEMES).map((t) => (
+                            <option key={t.id} value={t.id}>{t.name}</option>
+                          ))}
+                        </select>
+                      </Row>
+                      <Row title="Light Theme">
+                        <select
+                          className="ray-input"
+                          style={{ width: 170 }}
+                          value={settings.lightThemeId ?? 'raycast-light'}
+                          onChange={(e) => updateSetting('lightThemeId', e.target.value)}
+                        >
+                          {(lightThemes.length ? lightThemes : BUNDLED_THEMES).map((t) => (
+                            <option key={t.id} value={t.id}>{t.name}</option>
+                          ))}
+                        </select>
+                      </Row>
+                    </>
+                  ) : (
+                    <Row title="Theme" desc="Select a bundled or custom theme">
+                      <select
+                        className="ray-input"
+                        style={{ width: 185 }}
+                        value={settings.themeId ?? 'raycast-dark'}
+                        onChange={(e) => updateSetting('themeId', e.target.value)}
+                      >
+                        {allThemes.map((t) => (
+                          <option key={t.id} value={t.id}>{t.name}</option>
+                        ))}
+                      </select>
+                    </Row>
+                  )}
+
+                  <Row title="Theme Studio" desc="Edit or create themes for nstart77">
+                    <button className="ray-btn" onClick={() => setShowThemeStudio((s) => !s)}>
+                      <Paintbrush size={13} /> {showThemeStudio ? 'Hide Studio' : 'Customize Theme'}
+                    </button>
+                  </Row>
+
+                  <Row title="Interface Size" desc="Adjust the size of the launcher interface">
+                    <div className="ray-size-group">
+                      {([
+                        { id: 'small', size: 11 },
+                        { id: 'medium', size: 13 },
+                        { id: 'large', size: 15.5 },
+                      ] as const).map((opt) => (
+                        <button
+                          key={opt.id}
+                          className={`ray-size-btn ${(settings.interfaceSize ?? 'medium') === opt.id ? 'is-active' : ''}`}
+                          style={{ fontSize: opt.size }}
+                          title={opt.id}
+                          onClick={() => updateSetting('interfaceSize', opt.id)}
+                        >
+                          Aa
+                        </button>
+                      ))}
+                    </div>
+                  </Row>
+
+                  <div className="ray-settings-row" style={{ alignItems: 'flex-start' }}>
+                    <div className="ray-settings-row-info">
+                      <div className="ray-settings-row-title">Window Mode</div>
+                      <div className="ray-settings-row-desc">Choose your preferred mode when opening nstart77</div>
+                    </div>
+                    <div className="ray-window-mode-grid">
+                      <button
+                        className={`ray-window-mode-card ${settings.compactMode === 'true' ? 'is-active' : ''}`}
+                        onClick={() => updateSetting('compactMode', 'true')}
+                      >
+                        <div className="ray-window-mode-preview" style={{ background: 'linear-gradient(135deg, #27272A, #18181B)' }}>
+                          <div style={{ width: '78%', height: 12, borderRadius: 4, background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.2)' }} />
+                        </div>
+                        <span className="ray-window-mode-label">Compact</span>
+                      </button>
+                      <button
+                        className={`ray-window-mode-card ${settings.compactMode !== 'true' ? 'is-active' : ''}`}
+                        onClick={() => updateSetting('compactMode', 'false')}
+                      >
+                        <div className="ray-window-mode-preview" style={{ background: 'linear-gradient(135deg, #1E3A8A, #0F172A)' }}>
+                          <div style={{ width: '74%', height: 42, borderRadius: 6, background: 'rgba(15,23,42,0.8)', border: '1px solid rgba(255,255,255,0.2)' }} />
+                        </div>
+                        <span className="ray-window-mode-label">Expanded</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <Row title="Show Favorites in Compact Mode" desc="Show your favorites as icons in the compact window">
+                    <Toggle
+                      checked={settings.showFavoritesInCompact !== 'false'}
+                      onChange={(v) => updateSetting('showFavoritesInCompact', String(v))}
+                    />
+                  </Row>
+                </div>
+
+                {showThemeStudio && (
+                  <>
+                    <div className="ray-settings-section-title">Personal Theme Studio</div>
+                    <div className="ray-settings-group" style={{ padding: 16 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 14 }}>
+                        {allThemes.map((t) => {
+                          const active = resolveEffectiveThemeId(settings, systemAppearance) === t.id;
+                          return (
+                            <button
+                              key={t.id}
+                              onClick={() => updateSetting('themeId', t.id)}
+                              style={{
+                                textAlign: 'left',
+                                padding: 10,
+                                borderRadius: 8,
+                                border: active ? `2px solid ${t.accent}` : '1px solid var(--fg-20)',
+                                background: t.background,
+                                color: t.foreground,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <strong style={{ fontSize: 12 }}>{t.name}</strong>
+                                <span style={{ width: 10, height: 10, borderRadius: 99, background: t.accent }} />
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+                        <div className="ray-field">
+                          <label>Custom Theme Name</label>
+                          <input className="ray-input" value={studio.name} onChange={(e) => setStudio({ ...studio, name: e.target.value })} />
+                        </div>
+                        <div className="ray-field">
+                          <label>Appearance</label>
+                          <select className="ray-input" value={studio.appearance} onChange={(e) => setStudio({ ...studio, appearance: e.target.value as 'dark' | 'light' })}>
+                            <option value="dark">Dark</option>
+                            <option value="light">Light</option>
+                          </select>
+                        </div>
+                        <div className="ray-field">
+                          <label>Accent Color</label>
+                          <input type="color" value={studio.accent} onChange={(e) => setStudio({ ...studio, accent: e.target.value })} style={{ width: '100%', height: 32, border: 'none', background: 'transparent' }} />
+                        </div>
+                        <div className="ray-field">
+                          <label>Background Color</label>
+                          <input type="color" value={studio.background} onChange={(e) => setStudio({ ...studio, background: e.target.value, backgroundSecondary: e.target.value })} style={{ width: '100%', height: 32, border: 'none', background: 'transparent' }} />
+                        </div>
+                        <div className="ray-field">
+                          <label>Corner Radius ({studio.radius}px)</label>
+                          <input type="range" min={0} max={20} value={studio.radius} onChange={(e) => setStudio({ ...studio, radius: Number(e.target.value) })} />
+                        </div>
+                        <div className="ray-field">
+                          <label>Base Font Scale ({studio.fontScale.toFixed(2)}x)</label>
+                          <input type="range" min={0.85} max={1.25} step={0.05} value={studio.fontScale} onChange={(e) => setStudio({ ...studio, fontScale: Number(e.target.value) })} />
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+                        <button
+                          className="ray-btn primary"
+                          onClick={async () => {
+                            const updated = await callBridge<CustomTheme[]>('themes.upsert', studio);
+                            setCustomThemes(updated);
+                            await updateSetting('followSystemAppearance', 'false');
+                            await updateSetting('themeId', studio.id);
+                            flash('Custom theme saved & applied');
+                          }}
+                        >
+                          Save & Apply Custom Theme
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div className="ray-settings-section-title">Region</div>
+                <div className="ray-settings-group">
+                  <Row title="Time Format" desc="Used in Calculator timezone conversions and timestamps">
+                    <select className="ray-input" value={settings.timeFormat ?? '24h'} onChange={(e) => updateSetting('timeFormat', e.target.value)}>
+                      <option value="24h">24-hour</option>
+                      <option value="12h">12-hour</option>
+                    </select>
+                  </Row>
+                </div>
+              </>
+            )}
+
+            {nav === 'launcher' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Show on Active Monitor" desc="Open launcher centered on the monitor containing your mouse cursor">
+                    <Toggle checked={settings.showOnActiveMonitor !== 'false'} onChange={(v) => updateSetting('showOnActiveMonitor', String(v))} />
+                  </Row>
+                  <Row title="Default Window Mode" desc="Start launcher in Compact bar or Expanded command list">
+                    <select
+                      className="ray-input"
+                      value={settings.compactMode === 'true' ? 'compact' : 'expanded'}
+                      onChange={(e) => updateSetting('compactMode', String(e.target.value === 'compact'))}
+                    >
+                      <option value="expanded">Expanded</option>
+                      <option value="compact">Compact</option>
+                    </select>
+                  </Row>
+                  <Row title="Confirm Destructive Commands" desc="Show a status confirmation for system shutdown/restart actions">
+                    <Toggle checked={settings.confirmDestructive !== 'false'} onChange={(v) => updateSetting('confirmDestructive', String(v))} />
+                  </Row>
+                </div>
+              </>
+            )}
+
+            {nav === 'shortcuts' && (
+              <>
+                <input
+                  className="ray-input"
+                  value={cmdFilter}
+                  onChange={(e) => setCmdFilter(e.target.value)}
+                  placeholder="Filter commands to assign aliases or global hotkeys..."
+                />
+                <div className="ray-settings-group">
+                  {PERSONAL_COMMANDS.filter(
+                    (c) => !cmdFilter.trim() || c.title.toLowerCase().includes(cmdFilter.toLowerCase()) || c.category.toLowerCase().includes(cmdFilter.toLowerCase())
+                  ).map((c) => {
+                    const ov = overrides.find((o) => o.commandId === c.id) ?? {
+                      commandId: c.id,
+                      alias: '',
+                      hotkey: '',
+                      enabled: true,
+                      pinned: false,
+                    };
+                    return (
+                      <div key={c.id} className="ray-settings-row" style={{ padding: '9px 14px', opacity: ov.enabled ? 1 : 0.45 }}>
+                        <div className="ray-settings-row-info">
+                          <div className="ray-settings-row-title">{c.title}</div>
+                          <div className="ray-settings-row-desc">{c.category}</div>
+                        </div>
+                        <input
+                          className="ray-input"
+                          style={{ width: 96, height: 28, padding: '0 8px', fontSize: 11.5, background: 'rgba(255,255,255,0.04)', borderColor: 'transparent' }}
+                          placeholder="Alias"
+                          defaultValue={ov.alias ?? ''}
+                          onBlur={(e) => {
+                            if ((ov.alias ?? '') !== e.target.value) upsertOverride(c.id, { alias: e.target.value });
+                          }}
+                        />
+                        <HotkeyInput value={ov.hotkey ?? ''} onChange={(val) => upsertOverride(c.id, { hotkey: val })} />
+                        <input
+                          type="checkbox"
+                          checked={ov.enabled}
+                          onChange={(e) => upsertOverride(c.id, { enabled: e.target.checked })}
+                          style={{ width: 15, height: 15, accentColor: 'var(--accent)', cursor: 'pointer' }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {nav === 'keyboard' && (
+              <div className="ray-settings-group">
+                <Row title="Replace Start Menu (Win Key)" desc="Intercept solo Windows Key press to toggle nstart77">
+                  <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
+                </Row>
+                <Row title="Replace Alt+Tab (Task Switcher)" desc="Hold Alt+Tab to cycle open windows visually with nstart77 Task Switcher">
+                  <Toggle checked={settings.replaceAltTab !== 'false'} onChange={(v) => updateSetting('replaceAltTab', String(v))} />
+                </Row>
+                <Row title="Launcher Hotkey" desc="Global hotkey to open or close the command bar">
+                  <HotkeyInput value={settings.launcherHotkey ?? 'Alt+Space'} onChange={(v) => updateSetting('launcherHotkey', v || 'Alt+Space')} />
+                </Row>
+                <Row title="Floating Notes Hotkey" desc="Toggle Floating Notes anywhere">
+                  <HotkeyInput value={settings.notesHotkey ?? 'Alt+Shift+N'} onChange={(v) => updateSetting('notesHotkey', v)} />
+                </Row>
+                <Row title="Clipboard History Hotkey" desc="Open Clipboard History directly">
+                  <HotkeyInput value={settings.clipboardHotkey ?? 'Alt+Shift+V'} onChange={(v) => updateSetting('clipboardHotkey', v)} />
+                </Row>
+              </div>
+            )}
+
+            {nav === 'advanced' && (
+              <div className="ray-settings-group">
+                <Row title="Local Data Directory" desc={dataDir || 'SQLite database, icons, clipboard images & scripts'}>
+                  <button className="ray-btn" onClick={() => callBridge('data.openFolder')}>
+                    <FolderOpen size={13} /> Open Folder
+                  </button>
+                </Row>
+                <Row title="Export Personal Backup (JSON)" desc="Export Quicklinks, Snippets, Themes, Overrides & Settings">
+                  <button
+                    className="ray-btn"
+                    onClick={async () => {
+                      const json = await callBridge<string>('data.exportBackup');
+                      const blob = new Blob([json], { type: 'application/json' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `nstart77-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      flash('Backup exported');
+                    }}
+                  >
+                    <Download size={13} /> Export JSON
+                  </button>
+                </Row>
+                <Row title="Import Personal Backup (JSON)" desc="Restore from a previously exported JSON backup file">
+                  <label className="ray-btn" style={{ cursor: 'pointer' }}>
+                    <Upload size={13} /> Import JSON
+                    <input
+                      type="file"
+                      accept=".json"
+                      style={{ display: 'none' }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const text = await file.text();
+                        await callBridge('data.importBackup', { json: text });
+                        flash('Backup restored');
+                      }}
+                    />
+                  </label>
+                </Row>
+              </div>
+            )}
+
+            {nav === 'about' && (
+              <div className="ray-settings-group" style={{ padding: 24 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
+                  <span className="ray-brand-dot" style={{ width: 44, height: 44, borderRadius: 12 }}>
+                    <Sparkles size={20} />
+                  </span>
+                  <div>
+                    <div style={{ fontSize: 17, fontWeight: 700 }}>nstart77 for Windows</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
+                      Clean-room personal build — 100% local SQLite, zero AI, zero Teams, zero Telemetry
+                    </div>
+                  </div>
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
+                  Includes Root Launcher, Calculator & Natural Timezone Conversions, Clipboard History with WinRT OCR, Snippets, Quicklinks, Window Management (27 layouts), Window Switcher, Applications & Steam/Epic Games, Chrome Bookmarks/History, Google Translate, Screenshots HUD, Color Picker, Kill Process, Script Commands, Pomodoro Focus, Typing Practice, Floating Notes, and Local Extensions.
+                </div>
+              </div>
+            )}
+
+            {nav === 'applications' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Hotkey Action" desc="Behavior when triggering an application hotkey">
+                    <select
+                      className="ray-input"
+                      value={settings.appHotkeyAction ?? 'launch'}
+                      onChange={(e) => updateSetting('appHotkeyAction', e.target.value)}
+                    >
+                      <option value="launch">Launch Application</option>
+                      <option value="toggle">Toggle Visibility</option>
+                    </select>
+                  </Row>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                  <div>
+                    <div className="ray-settings-row-title">Search Scopes</div>
+                    <div className="ray-settings-row-desc">Directories included when scanning for Applications</div>
+                  </div>
+                  <button
+                    className="ray-btn"
+                    onClick={() => callBridge<AppInfo[]>('apps.list', { refresh: true }).then((list) => { setApps(list); flash('Applications rescanned'); })}
+                  >
+                    <RotateCcw size={13} /> Rescan
+                  </button>
+                </div>
+
+                <div className="ray-settings-group">
+                  {appScopes.map((scope, idx) => (
+                    <div key={`${scope}-${idx}`} className="ray-settings-row" style={{ padding: '9px 14px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                        <FolderOpen size={14} style={{ color: 'var(--color-text-secondary)', flexShrink: 0 }} />
+                        <span style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{scope}</span>
+                      </div>
+                      <button
+                        className="ray-btn"
+                        style={{ height: 24, padding: '0 8px' }}
+                        title="Remove scope"
+                        onClick={() => {
+                          const next = appScopes.filter((_, i) => i !== idx);
+                          updateSetting('appSearchScopes', JSON.stringify(next));
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                  <div className="ray-settings-row" style={{ padding: '8px 14px', gap: 8 }}>
+                    <input
+                      className="ray-input"
+                      style={{ flex: 1, height: 28, fontSize: 12 }}
+                      placeholder="Add directory path (e.g. C:\PortableApps)..."
+                      value={newScopePath}
+                      onChange={(e) => setNewScopePath(e.target.value)}
+                    />
+                    <button
+                      className="ray-btn"
+                      style={{ height: 28 }}
+                      onClick={() => {
+                        const val = newScopePath.trim();
+                        if (!val) return;
+                        const next = [...appScopes, val];
+                        updateSetting('appSearchScopes', JSON.stringify(next));
+                        setNewScopePath('');
+                        flash('Search scope added');
+                      }}
+                    >
+                      <Plus size={13} /> Add
+                    </button>
+                  </div>
+                </div>
+
+                <div className="ray-settings-group">
+                  <Row title="Deep Search" desc="Search beyond 3 levels deep inside added directories">
+                    <Toggle checked={settings.appDeepSearch === 'true'} onChange={(v) => updateSetting('appDeepSearch', String(v))} />
+                  </Row>
+                </div>
+
+                <div className="ray-settings-section-title">Applications ({apps.length})</div>
+                <div className="ray-settings-group">
+                  {apps.map((app) => {
+                    const ov = overrides.find((o) => o.commandId === app.id) ?? {
+                      commandId: app.id,
+                      alias: '',
+                      hotkey: '',
+                      enabled: true,
+                      pinned: false,
+                    };
+                    return (
+                      <div key={app.id} className="ray-settings-row" style={{ padding: '8px 14px', opacity: ov.enabled ? 1 : 0.45 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                          {app.iconUrl ? (
+                            <img src={app.iconUrl} alt="" style={{ width: 18, height: 18, borderRadius: 4, objectFit: 'contain', flexShrink: 0 }} />
+                          ) : (
+                            <AppWindow size={16} style={{ opacity: 0.7, flexShrink: 0 }} />
+                          )}
+                          <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{app.name}</span>
+                        </div>
+                        <input
+                          className="ray-input"
+                          style={{ width: 90, height: 26, padding: '0 8px', fontSize: 11.5, background: 'rgba(255,255,255,0.04)', borderColor: 'transparent' }}
+                          placeholder="Alias"
+                          defaultValue={ov.alias ?? ''}
+                          onBlur={(e) => {
+                            if ((ov.alias ?? '') !== e.target.value) upsertOverride(app.id, { alias: e.target.value });
+                          }}
+                        />
+                        <HotkeyInput value={ov.hotkey ?? ''} onChange={(val) => upsertOverride(app.id, { hotkey: val })} />
+                        <input
+                          type="checkbox"
+                          checked={ov.enabled}
+                          onChange={(e) => upsertOverride(app.id, { enabled: e.target.checked })}
+                          style={{ width: 15, height: 15, accentColor: 'var(--accent)', cursor: 'pointer' }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {nav === 'clipboard' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Clipboard History Hotkey" desc="Open Clipboard History from anywhere">
+                    <HotkeyInput value={settings.clipboardHotkey ?? 'Alt+Shift+V'} onChange={(v) => updateSetting('clipboardHotkey', v)} />
+                  </Row>
+                  <Row title="History Retention" desc="Keep clipboard entries for up to">
+                    <select className="ray-input" value={settings.clipboardRetentionDays ?? '30'} onChange={(e) => updateSetting('clipboardRetentionDays', e.target.value)}>
+                      <option value="7">7 Days</option>
+                      <option value="30">1 Month</option>
+                      <option value="90">3 Months</option>
+                      <option value="3650">Forever</option>
+                    </select>
+                  </Row>
+                  <Row title="Maximum Items" desc="Maximum saved history entries">
+                    <select className="ray-input" value={settings.clipboardMaxItems ?? '500'} onChange={(e) => updateSetting('clipboardMaxItems', e.target.value)}>
+                      <option value="200">200</option>
+                      <option value="500">500</option>
+                      <option value="1500">1,500</option>
+                    </select>
+                  </Row>
+                  <Row title="Excluded Applications" desc="Comma-separated process names ignored by Clipboard History">
+                    <input className="ray-input" style={{ width: 220 }} value={settings.clipboardExcludedApps ?? ''} onChange={(e) => updateSetting('clipboardExcludedApps', e.target.value)} />
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Clipboard History')}
+              </>
+            )}
+
+            {nav === 'snippets' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Auto-Expand Snippet Keywords" desc="Expand snippet keywords globally while typing in any app">
+                    <Toggle checked={settings.snippetAutoExpand !== 'false'} onChange={(v) => updateSetting('snippetAutoExpand', String(v))} />
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Snippets')}
+              </>
+            )}
+
+            {nav === 'file-search' && (
+              <>
+                <div className="ray-settings-group">
+                  {fileScopes.map((dir, i) => (
+                    <div key={`${dir}-${i}`} className="ray-settings-row" style={{ padding: '9px 14px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                        <FolderSearch size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                        <span style={{ fontSize: 12.5 }}>{dir}</span>
+                      </div>
+                      <button
+                        className="ray-btn"
+                        style={{ height: 24, padding: '0 8px' }}
+                        onClick={() => updateSetting('fileSearchScopes', JSON.stringify(fileScopes.filter((_, idx) => idx !== i)))}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                  <div className="ray-settings-row" style={{ padding: '8px 14px', gap: 8 }}>
+                    <input
+                      className="ray-input"
+                      style={{ flex: 1, height: 28, fontSize: 12 }}
+                      placeholder="Add search folder (e.g. D:\Projects)..."
+                      value={newFileScopePath}
+                      onChange={(e) => setNewFileScopePath(e.target.value)}
+                    />
+                    <button
+                      className="ray-btn"
+                      style={{ height: 28 }}
+                      onClick={() => {
+                        const v = newFileScopePath.trim();
+                        if (!v) return;
+                        updateSetting('fileSearchScopes', JSON.stringify([...fileScopes, v]));
+                        setNewFileScopePath('');
+                        flash('File Search scope added');
+                      }}
+                    >
+                      <Plus size={13} /> Add
+                    </button>
+                  </div>
+                </div>
+                {commandsForPage((c) => c.category === 'File Search')}
+              </>
+            )}
+
+            {nav === 'games' && (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <div className="ray-settings-row-title">Discovered Steam & Epic Games ({games.length})</div>
+                    <div className="ray-settings-row-desc">Automatically discovered from Steam library manifests and Epic Games Store</div>
+                  </div>
+                  <button className="ray-btn" onClick={() => callBridge<AppInfo[]>('games.list').then((g) => { setGames(g); flash('Games refreshed'); })}>
+                    <RotateCcw size={13} /> Refresh
+                  </button>
+                </div>
+                <div className="ray-settings-group">
+                  {games.length === 0 ? (
+                    <div className="ray-settings-row">
+                      <div className="ray-settings-row-desc">No Steam or Epic Games manifests detected on this machine.</div>
+                    </div>
+                  ) : (
+                    games.map((g) => {
+                      const ov = overrides.find((o) => o.commandId === g.id) ?? { commandId: g.id, alias: '', hotkey: '', enabled: true, pinned: false };
+                      return (
+                        <div key={g.id} className="ray-settings-row" style={{ padding: '8px 14px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                            {g.iconUrl ? <img src={g.iconUrl} alt="" style={{ width: 18, height: 18, borderRadius: 4 }} /> : <Gamepad2 size={15} />}
+                            <span style={{ fontSize: 13 }}>{g.name}</span>
+                          </div>
+                          <HotkeyInput value={ov.hotkey ?? ''} onChange={(val) => upsertOverride(g.id, { hotkey: val })} />
+                          <input type="checkbox" checked={ov.enabled} onChange={(e) => upsertOverride(g.id, { enabled: e.target.checked })} style={{ width: 15, height: 15, accentColor: 'var(--accent)' }} />
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
+
+            {nav === 'window-management' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Window Snap Gap (px)" desc="Padding space between snapped windows and screen edges">
+                    <input
+                      type="number"
+                      className="ray-input"
+                      style={{ width: 86 }}
+                      value={settings.windowGap ?? '8'}
+                      onChange={(e) => updateSetting('windowGap', e.target.value)}
+                    />
+                  </Row>
+                  <Row title="Almost Maximize Ratio" desc="Fraction of screen used by Almost Maximize layout">
+                    <select className="ray-input" value={settings.almostMaximizeRatio ?? '0.9'} onChange={(e) => updateSetting('almostMaximizeRatio', e.target.value)}>
+                      <option value="0.85">85%</option>
+                      <option value="0.9">90%</option>
+                      <option value="0.95">95%</option>
+                    </select>
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Window Management')}
+              </>
+            )}
+
+            {nav === 'notes' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Floating Notes Hotkey">
+                    <HotkeyInput value={settings.notesHotkey ?? 'Alt+Shift+N'} onChange={(v) => updateSetting('notesHotkey', v)} />
+                  </Row>
+                  <Row title="Always On Top" desc="Keep Floating Notes above other windows">
+                    <Toggle checked={settings.notesAlwaysOnTop !== 'false'} onChange={(v) => updateSetting('notesAlwaysOnTop', String(v))} />
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Raycast Notes')}
+              </>
+            )}
+
+            {nav === 'screenshots' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Show Floating Preview HUD" desc="Display CleanShot-style preview window after capturing">
+                    <Toggle checked={settings.captureShowHud !== 'false'} onChange={(v) => updateSetting('captureShowHud', String(v))} />
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Screen Capture')}
+              </>
+            )}
+
+            {nav === 'scripts' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Script Commands Folder" desc="Open your @raycast.* scripts directory">
+                    <button className="ray-btn" onClick={() => callBridge('scripts.openFolder')}>
+                      <FolderOpen size={13} /> Open Scripts Folder
+                    </button>
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Script Commands')}
+              </>
+            )}
+
+            {nav === 'translator' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Default Source Language">
+                    <select className="ray-input" value={settings.defaultTranslateSource ?? 'auto'} onChange={(e) => updateSetting('defaultTranslateSource', e.target.value)}>
+                      <option value="auto">Auto Detect</option>
+                      <option value="en">English</option>
+                      <option value="he">Hebrew</option>
+                      <option value="es">Spanish</option>
+                      <option value="fr">French</option>
+                      <option value="de">German</option>
+                    </select>
+                  </Row>
+                  <Row title="Default Target Language">
+                    <select className="ray-input" value={settings.defaultTranslateTarget ?? 'he'} onChange={(e) => updateSetting('defaultTranslateTarget', e.target.value)}>
+                      <option value="en">English</option>
+                      <option value="he">Hebrew</option>
+                      <option value="es">Spanish</option>
+                      <option value="fr">French</option>
+                      <option value="de">German</option>
+                    </select>
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Google Translate')}
+              </>
+            )}
+
+            {nav === 'emoji' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Default Skin Tone" desc="Default skin tone modifier for Emoji Picker">
+                    <select className="ray-input" value={settings.defaultSkinTone ?? '0'} onChange={(e) => updateSetting('defaultSkinTone', e.target.value)}>
+                      <option value="0">Default (Yellow)</option>
+                      <option value="1">Light</option>
+                      <option value="2">Medium-Light</option>
+                      <option value="3">Medium</option>
+                      <option value="4">Medium-Dark</option>
+                      <option value="5">Dark</option>
+                    </select>
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Emoji & Symbols')}
+              </>
+            )}
+
+            {nav === 'appcontrol' && commandsForPage((c) => c.category === 'AppControl')}
+            {nav === 'browser' && commandsForPage((c) => c.category === 'Google Chrome')}
+            {nav === 'calculator' && commandsForPage((c) => c.category === 'Calculator')}
+            {nav === 'developer' && commandsForPage((c) => c.category === 'Color Picker' || c.category === 'System Utilities' || c.category === 'Developer Utilities')}
+            {nav === 'navigation' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Replace Alt+Tab Window Switcher" desc="Use nstart77 Task Switcher when pressing Alt+Tab or Alt+Shift+Tab">
+                    <Toggle checked={settings.replaceAltTab !== 'false'} onChange={(v) => updateSetting('replaceAltTab', String(v))} />
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'Navigation' || c.category === 'Task Switcher')}
+              </>
+            )}
+            {nav === 'quicklinks' && commandsForPage((c) => c.category === 'Quicklinks' || c.category === 'Google Search')}
+            {nav === 'raycast' && (
+              <>
+                <div className="ray-settings-group">
+                  <Row title="Open Theme Studio" desc="Create or customize your own color theme">
+                    <button className="ray-btn" onClick={() => { setShowThemeStudio(true); navigate('general'); }}>
+                      <Paintbrush size={13} /> Open Theme Studio
+                    </button>
+                  </Row>
+                </div>
+                {commandsForPage((c) => c.category === 'nstart77' || c.category === 'Extension Store' || c.category === 'Fun')}
+              </>
+            )}
+            {nav === 'focus' && commandsForPage((c) => c.category === 'Pomodoro')}
+            {nav === 'run' && commandsForPage((c) => c.id === 'cmd:win-run')}
+            {nav === 'system-actions' && commandsForPage((c) => c.category === 'System Actions')}
+            {nav === 'typing-practice' && commandsForPage((c) => c.category === 'Typing Practice')}
+            {nav === 'windows-settings' && commandsForPage((c) => c.category === 'Windows Settings')}
+          </div>
+        </div>
+      </main>
+
+      {toast && (
+        <div className="ray-toast">
+          <span style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--green)' }} />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+};

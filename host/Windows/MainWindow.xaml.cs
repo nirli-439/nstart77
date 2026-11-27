@@ -1,0 +1,142 @@
+using Microsoft.Web.WebView2.Core;
+using RaycastPersonal.Models;
+using RaycastPersonal.Services;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Forms;
+using System.Windows.Interop;
+
+namespace RaycastPersonal.Windows;
+
+public partial class MainWindow : Window
+{
+    private readonly BridgeDispatcher _dispatcher;
+    private readonly DatabaseService _db;
+    private readonly CoreWebView2Environment _env;
+    private bool _isInitialized;
+    private bool _suppressDeactivateHide;
+    private DateTime _lastShownUtc = DateTime.MinValue;
+
+    private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    public MainWindow(BridgeDispatcher dispatcher, DatabaseService db, CoreWebView2Environment env)
+    {
+        InitializeComponent();
+        _dispatcher = dispatcher;
+        _db = db;
+        _env = env;
+
+        Loaded += OnLoaded;
+        Deactivated += (_, _) =>
+        {
+            if (_suppressDeactivateHide || !IsVisible) return;
+            if ((DateTime.UtcNow - _lastShownUtc).TotalMilliseconds < 200) return;
+            HideLauncher();
+        };
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_isInitialized) return;
+        _isInitialized = true;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
+
+        await WebView.EnsureCoreWebView2Async(_env);
+        ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
+        WebView.CoreWebView2.Navigate("https://app.local/index.html#/");
+    }
+
+    public static void ConfigureWebView(CoreWebView2 core, DatabaseService db, BridgeDispatcher dispatcher)
+    {
+        var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        Directory.CreateDirectory(wwwroot);
+
+        core.SetVirtualHostNameToFolderMapping("app.local", wwwroot, CoreWebView2HostResourceAccessKind.Allow);
+        core.SetVirtualHostNameToFolderMapping("icons.local", db.IconsDirectory, CoreWebView2HostResourceAccessKind.Allow);
+        core.SetVirtualHostNameToFolderMapping("clipboard.local", db.ClipboardDirectory, CoreWebView2HostResourceAccessKind.Allow);
+        var capturesDir = Path.Combine(db.DataDirectory, "captures");
+        Directory.CreateDirectory(capturesDir);
+        core.SetVirtualHostNameToFolderMapping("captures.local", capturesDir, CoreWebView2HostResourceAccessKind.Allow);
+
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;
+
+        core.WebMessageReceived += async (_, args) =>
+        {
+            try
+            {
+                var resp = await dispatcher.HandleMessageAsync(args.WebMessageAsJson);
+                core.PostWebMessageAsJson(resp);
+            }
+            catch { }
+        };
+    }
+
+    public void ShowLauncher(string? route = null)
+    {
+        _lastShownUtc = DateTime.UtcNow;
+        PositionOnMonitor();
+        Show();
+        Activate();
+        var hwnd = new WindowInteropHelper(this).Handle;
+        Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
+        Win32Native.ForceForeground(hwnd);
+        WebView.Focus();
+        SendEvent("window:shown", new { route });
+    }
+
+    public void HideLauncher()
+    {
+        if (!IsVisible) return;
+        Hide();
+        SendEvent("window:hidden", null);
+    }
+
+    public void SetLauncherHeight(double height)
+    {
+        var clamped = Math.Clamp(height, 64, 620);
+        if (Math.Abs(Height - clamped) > 1)
+            Height = clamped;
+    }
+
+    public void SetSuppressDeactivate(bool suppress) => _suppressDeactivateHide = suppress;
+
+    public void SendEvent(string eventName, object? payload)
+    {
+        try
+        {
+            if (WebView.CoreWebView2 == null) return;
+            var json = JsonSerializer.Serialize(new BridgeEvent { Event = eventName, Payload = payload }, JsonOpts);
+            WebView.CoreWebView2.PostWebMessageAsJson(json);
+        }
+        catch { }
+    }
+
+    private void PositionOnMonitor()
+    {
+        var useActiveMonitor = (_db.GetSetting("showOnActiveMonitor") ?? "true") == "true";
+        Screen screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
+        if (useActiveMonitor && Win32Native.GetCursorPos(out var pt))
+        {
+            screen = Screen.FromPoint(new System.Drawing.Point(pt.X, pt.Y));
+        }
+
+        // Convert physical pixels to WPF DIPs
+        var source = PresentationSource.FromVisual(this);
+        double scaleX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
+        double scaleY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
+
+        double waLeft = screen.WorkingArea.Left * scaleX;
+        double waTop = screen.WorkingArea.Top * scaleY;
+        double waWidth = screen.WorkingArea.Width * scaleX;
+        double waHeight = screen.WorkingArea.Height * scaleY;
+
+        Left = waLeft + (waWidth - Width) / 2.0;
+        Top = waTop + Math.Max(48, waHeight * 0.17);
+    }
+}

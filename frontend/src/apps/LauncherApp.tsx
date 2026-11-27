@@ -1,0 +1,1592 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Command, Cpu, Crop, ExternalLink,
+  FolderSearch, Gamepad2, Globe, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Paintbrush,
+  Pipette, Power, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
+  Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
+} from 'lucide-react';
+import {
+  AppInfo, BootstrapData, callBridge, CommandOverride, CustomExtension, CustomTheme, FrecencyEntry,
+  NoteItem, onBridgeEvent, QuicklinkItem, ScriptCommand, ScriptRunResult, SnippetItem,
+} from '../lib/bridge';
+import { evaluateCalculator } from '../lib/calculator';
+import { frecencyBoost, fuzzyMatch } from '../lib/fuzzy';
+import { applyThemeToDocument, resolveEffectiveThemeId } from '../lib/themes';
+import { BuiltinRoute, PERSONAL_COMMANDS, PersonalCommandDef, WINDOW_LAYOUTS } from '../data/commands';
+import { ActionItem, ActionPanel } from '../components/ActionPanel';
+import { ConfettiCanvas } from '../components/ConfettiCanvas';
+import { HighlightText, Shortcut, WindowLayoutThumb } from '../components/Keycap';
+import { ClipboardHistoryView } from '../views/ClipboardHistoryView';
+import { SnippetsView } from '../views/SnippetsView';
+import { QuicklinksView } from '../views/QuicklinksView';
+import { FileSearchView } from '../views/FileSearchView';
+import { WindowManagementView } from '../views/WindowManagementView';
+import { WindowSwitcherView } from '../views/WindowSwitcherView';
+import { EmojiPickerView } from '../views/EmojiPickerView';
+import { ProcessManagerView } from '../views/ProcessManagerView';
+import { AppControlTab, AppControlView } from '../views/AppControlView';
+import { ScriptCommandsView } from '../views/ScriptCommandsView';
+import { ColorPickerView } from '../views/ColorPickerView';
+import { CalculatorHistoryView } from '../views/CalculatorHistoryView';
+import { FocusTimerView } from '../views/FocusTimerView';
+import { TypingPracticeView } from '../views/TypingPracticeView';
+import { DictionaryView } from '../views/DictionaryView';
+import { ExtensionStoreView } from '../views/ExtensionStoreView';
+import { TranslateView } from '../views/TranslateView';
+import { GoogleSearchView } from '../views/GoogleSearchView';
+import { ChromeView } from '../views/ChromeView';
+import { ScreenCaptureView } from '../views/ScreenCaptureView';
+
+interface RootRow {
+  id: string;
+  title: string;
+  subtitle?: string;
+  section: string;
+  tag?: string;
+  hotkey?: string;
+  alias?: string;
+  indices?: number[];
+  score: number;
+  icon: React.ReactNode;
+  primaryLabel: string;
+  onExecute: (inlineArg?: string) => void;
+  extraActions?: ActionItem[];
+  hasInlineArg?: boolean;
+  inlinePlaceholder?: string;
+}
+
+function matchesActionShortcut(e: KeyboardEvent, shortcut?: string[]): boolean {
+  if (!shortcut || shortcut.length === 0) return false;
+  const needCtrl = shortcut.some((k) => k === 'Ctrl');
+  const needShift = shortcut.some((k) => k === 'Shift');
+  const needAlt = shortcut.some((k) => k === 'Alt');
+  if (e.ctrlKey !== needCtrl || e.shiftKey !== needShift || e.altKey !== needAlt || e.metaKey) return false;
+
+  const keyToken = shortcut[shortcut.length - 1];
+  const target = keyToken === '↵' || keyToken === 'Enter' ? 'enter' : keyToken.toLowerCase();
+  return e.key.toLowerCase() === target;
+}
+
+function AppIcon({ src }: { src?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return <AppWindow size={15} />;
+  return <img src={src} alt="" onError={() => setFailed(true)} />;
+}
+
+function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
+  if (wmLayout) {
+    const found = WINDOW_LAYOUTS.find((w) => w.id === wmLayout);
+    if (found) return <WindowLayoutThumb {...found.preview} id={found.id} />;
+  }
+  switch (icon) {
+    case 'store': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FF6363,#D93B3B)' }}><Store size={12} /></span>;
+    case 'languages': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#4285F4,#1E40AF)' }}><Languages size={12} /></span>;
+    case 'google': return <span className="ray-cmd-badge" style={{ background: '#ffffff', color: '#4285F4' }}><Search size={12} /></span>;
+    case 'chrome': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3B82F6,#1D4ED8)' }}><Globe size={12} /></span>;
+    case 'capture': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#38BDF8,#0369A1)' }}><Camera size={12} /></span>;
+    case 'crop': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#38BDF8,#0369A1)' }}><Crop size={12} /></span>;
+    case 'clipboard': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FF9217,#E06800)' }}><Clipboard size={12} /></span>;
+    case 'layers': return <Layers size={15} />;
+    case 'rotate-ccw': return <RotateCcw size={15} />;
+    case 'scissors': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FF6363,#D93B3B)' }}><Scissors size={12} /></span>;
+    case 'link': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#38BDF8,#0284C7)' }}><Link2 size={12} /></span>;
+    case 'folder-search': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#4FA3F8,#1B74E4)' }}><FolderSearch size={12} /></span>;
+    case 'book-open': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#27272A)', border: '1px solid rgba(255,255,255,0.16)' }}><BookOpen size={12} /></span>;
+    case 'sticky-note': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FACC15,#CA8A04)' }}><StickyNote size={12} /></span>;
+    case 'layout-grid': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#40A4FF,#1B74E4)' }}><LayoutGrid size={12} /></span>;
+    case 'app-window': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#4FA3F8,#1B74E4)' }}><AppWindow size={12} /></span>;
+    case 'smile': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FBBF24,#D97706)' }}><Smile size={12} /></span>;
+    case 'pipette':
+    case 'palette': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#F472B6,#BE185D)' }}><Pipette size={12} /></span>;
+    case 'calculator': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#34D399,#059669)' }}><Calculator size={12} /></span>;
+    case 'terminal':
+    case 'terminal-square': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#52525B,#27272A)' }}><Terminal size={12} /></span>;
+    case 'activity': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#34D399,#059669)' }}><Activity size={12} /></span>;
+    case 'timer': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FF6363,#D93B3B)' }}><Timer size={12} /></span>;
+    case 'keyboard': return <Keyboard size={15} />;
+    case 'sparkles': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#A855F7,#7E22CE)' }}><Sparkles size={12} /></span>;
+    case 'settings': return <Settings size={15} />;
+    case 'paintbrush': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#C084FC,#7C3AED)' }}><Paintbrush size={12} /></span>;
+    case 'power': return <Power size={15} style={{ color: 'var(--red)' }} />;
+    case 'lock': return <Lock size={15} />;
+    case 'moon': return <Moon size={15} />;
+    case 'trash-2': return <Trash2 size={15} />;
+    case 'sun-moon': return <SunMoon size={15} />;
+    case 'volume-2': return <Volume2 size={15} />;
+    case 'volume-1': return <Volume1 size={15} />;
+    case 'volume-x': return <VolumeX size={15} />;
+    case 'camera': return <Camera size={15} />;
+    case 'monitor': return <Monitor size={15} />;
+    case 'cpu': return <Cpu size={15} />;
+    case 'sliders': return <Sliders size={15} />;
+    case 'refresh-cw':
+    case 'rotate-cw': return <RefreshCw size={15} />;
+    default: return <Command size={15} />;
+  }
+}
+
+export const LauncherApp: React.FC = () => {
+  const [query, setQuery] = useState('');
+  const [route, setRoute] = useState<BuiltinRoute | 'root'>('root');
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [actionPanelOpen, setActionPanelOpen] = useState(false);
+  const [subviewActions, setSubviewActions] = useState<ActionItem[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+  const [confettiKey, setConfettiKey] = useState(0);
+
+  // Filter dropdown states for subviews
+  const [clipFilter, setClipFilter] = useState('all');
+  const [chromeFilter, setChromeFilter] = useState('all');
+  const [appControlTab, setAppControlTab] = useState<AppControlTab>('activity');
+  const [switcherTrigger, setSwitcherTrigger] = useState<{ seq: number; mode: 'default' | 'next' | 'prev' }>({ seq: 0, mode: 'default' });
+  const [emojiCategory, setEmojiCategory] = useState('all');
+  const [emojiStatus, setEmojiStatus] = useState('Emoji & Symbols');
+
+  // Inline argument prompt (Tab or Enter on parameterized command/quicklink)
+  const [inlinePrompt, setInlinePrompt] = useState<{ title: string; placeholder: string; onSubmit: (val: string) => void } | null>(null);
+  const [inlineArgVal, setInlineArgVal] = useState('');
+
+  // Data
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [systemAppearance, setSystemAppearance] = useState<'dark' | 'light'>('dark');
+  const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
+  const [frecency, setFrecency] = useState<FrecencyEntry[]>([]);
+  const [overrides, setOverrides] = useState<CommandOverride[]>([]);
+  const [extensionStates, setExtensionStates] = useState<Record<string, boolean>>({});
+  const [localExtensions, setLocalExtensions] = useState<CustomExtension[]>([]);
+  const [apps, setApps] = useState<AppInfo[]>([]);
+  const [games, setGames] = useState<AppInfo[]>([]);
+  const [quicklinks, setQuicklinks] = useState<QuicklinkItem[]>([]);
+  const [snippets, setSnippets] = useState<SnippetItem[]>([]);
+  const [scripts, setScripts] = useState<ScriptCommand[]>([]);
+  const [notes, setNotes] = useState<NoteItem[]>([]);
+  const [conflictBanner, setConflictBanner] = useState<string | null>(null);
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  const inlineArgRef = useRef<HTMLInputElement>(null);
+  const toastTimer = useRef<number>();
+  const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2200);
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    const boot = await callBridge<BootstrapData>('bootstrap.get');
+    setSettings(boot.settings);
+    const sysApp = boot.systemAppearance ?? 'dark';
+    setSystemAppearance(sysApp);
+    setCustomThemes(boot.customThemes);
+    setFrecency(boot.frecency);
+    setOverrides(boot.overrides);
+    setExtensionStates(boot.extensionStates ?? {});
+    setLocalExtensions(boot.localExtensions ?? []);
+    applyThemeToDocument(
+      resolveEffectiveThemeId(boot.settings, sysApp),
+      boot.customThemes,
+      boot.settings.interfaceSize ?? 'medium'
+    );
+    if (boot.hotkeyStatus.fallbackUsed && boot.hotkeyStatus.conflictMessage) {
+      setConflictBanner(boot.hotkeyStatus.conflictMessage);
+    } else {
+      setConflictBanner(null);
+    }
+
+    const [a, g, q, s, sc, nts] = await Promise.all([
+      callBridge<AppInfo[]>('apps.list'),
+      callBridge<AppInfo[]>('games.list'),
+      callBridge<QuicklinkItem[]>('quicklinks.list'),
+      callBridge<SnippetItem[]>('snippets.list'),
+      callBridge<ScriptCommand[]>('scripts.list'),
+      callBridge<NoteItem[]>('notes.list'),
+    ]);
+    setApps(a);
+    setGames(g);
+    setQuicklinks(q);
+    setSnippets(s);
+    setScripts(sc);
+    setNotes(nts);
+  }, []);
+
+  useEffect(() => {
+    refreshData();
+    const unsub1 = onBridgeEvent<{ route?: string }>('window:shown', (p) => {
+      setActionPanelOpen(false);
+      setInlinePrompt(null);
+      setInlineArgVal('');
+      setQuery('');
+      setSelectedIndex(0);
+      if (p?.route === 'clipboard') {
+        setRoute('clipboard');
+      } else if (p?.route === 'alttab:next') {
+        setRoute('switch-windows');
+        setSwitcherTrigger((s) => ({ seq: s.seq + 1, mode: 'next' }));
+      } else if (p?.route === 'alttab:prev') {
+        setRoute('switch-windows');
+        setSwitcherTrigger((s) => ({ seq: s.seq + 1, mode: 'prev' }));
+      } else if (p?.route?.startsWith('run:')) {
+        const cmdId = p.route.slice(4);
+        const cmd = PERSONAL_COMMANDS.find((c) => c.id === cmdId);
+        if (cmd?.chromeFilter) setChromeFilter(cmd.chromeFilter);
+        if (cmd?.appControlTab) setAppControlTab(cmd.appControlTab);
+        if (cmd?.route) setRoute(cmd.route);
+        if (cmd?.route === 'switch-windows') {
+          setSwitcherTrigger((s) => ({ seq: s.seq + 1, mode: 'default' }));
+        }
+      } else {
+        setRoute('root');
+        setChromeFilter('all');
+      }
+      setTimeout(() => {
+        window.focus();
+        searchRef.current?.focus();
+      }, 20);
+    });
+    const unsub7 = onBridgeEvent('window:hidden', () => {
+      setActionPanelOpen(false);
+      setInlinePrompt(null);
+      setInlineArgVal('');
+      setQuery('');
+      setSelectedIndex(0);
+    });
+    const unsub2 = onBridgeEvent<{ all: Record<string, string>; systemAppearance?: 'dark' | 'light' }>('settings:changed', (p) => {
+      if (p?.all) {
+        const sysApp = p.systemAppearance ?? systemAppearance;
+        if (p.systemAppearance) setSystemAppearance(p.systemAppearance);
+        setSettings(p.all);
+        applyThemeToDocument(
+          resolveEffectiveThemeId(p.all, sysApp),
+          customThemes,
+          p.all.interfaceSize ?? 'medium'
+        );
+      }
+    });
+    const unsub3 = onBridgeEvent<CustomTheme[]>('themes:changed', (list) => {
+      setCustomThemes(list);
+    });
+    const unsub4 = onBridgeEvent<CommandOverride[]>('overrides:changed', (list) => {
+      setOverrides(list);
+    });
+    const unsub5 = onBridgeEvent<{ states?: Record<string, boolean>; local?: CustomExtension[] }>('extensions:changed', (p) => {
+      if (p?.states) setExtensionStates(p.states);
+      if (p?.local) setLocalExtensions(p.local);
+    });
+    const unsub6 = onBridgeEvent<AppInfo[]>('apps:changed', (list) => {
+      if (Array.isArray(list)) setApps(list);
+    });
+    const unsub8 = onBridgeEvent<NoteItem[]>('notes:changed', (list) => {
+      if (Array.isArray(list)) setNotes(list);
+    });
+    return () => {
+      unsub1();
+      unsub2();
+      unsub3();
+      unsub4();
+      unsub5();
+      unsub6();
+      unsub7();
+      unsub8();
+    };
+  }, [refreshData]);
+
+  // Apply theme whenever customThemes or themeId or interfaceSize updates
+  useEffect(() => {
+    applyThemeToDocument(
+      resolveEffectiveThemeId(settings, systemAppearance),
+      customThemes,
+      settings.interfaceSize ?? 'medium'
+    );
+  }, [settings, systemAppearance, customThemes]);
+
+  // Compact mode height management
+  const isCompact = route === 'root' && settings.compactMode === 'true' && query.trim() === '' && !inlinePrompt;
+  const showCompactFavs = isCompact && settings.showFavoritesInCompact !== 'false';
+  useEffect(() => {
+    callBridge('window.setHeight', { height: isCompact ? (showCompactFavs ? 114 : 62) : 475 });
+  }, [isCompact, showCompactFavs]);
+
+  const recordUse = useCallback((id: string) => {
+    callBridge('frecency.record', { itemId: id });
+    setFrecency((prev) => {
+      const existing = prev.find((f) => f.itemId === id);
+      if (existing) return prev.map((f) => (f.itemId === id ? { ...f, count: f.count + 1, lastUsedAt: Date.now() } : f));
+      return [{ itemId: id, count: 1, lastUsedAt: Date.now() }, ...prev];
+    });
+  }, []);
+
+  const executeBuiltin = useCallback(
+    async (cmd: PersonalCommandDef, inlineArg?: string) => {
+      recordUse(cmd.id);
+      if (cmd.route) {
+        if (cmd.chromeFilter) setChromeFilter(cmd.chromeFilter);
+        if (cmd.appControlTab) setAppControlTab(cmd.appControlTab);
+        setRoute(cmd.route);
+        setQuery('');
+        setSelectedIndex(0);
+        setInlinePrompt(null);
+        return;
+      }
+      if (cmd.topmostAction) {
+        const next = await callBridge<boolean>('wm.toggleTopmost');
+        await callBridge('window.hide');
+        showToast(next ? 'Pinned Always on Top' : 'Unpinned');
+        return;
+      }
+      if (cmd.wmLayout) {
+        await callBridge('wm.execute', { layout: cmd.wmLayout });
+        return;
+      }
+      if (cmd.captureAction) {
+        if (cmd.captureAction === 'area') await callBridge('capture.area');
+        else if (cmd.captureAction === 'full') await callBridge('capture.fullScreen');
+        else await callBridge('capture.activeWindow');
+        return;
+      }
+      if (cmd.systemAction) {
+        if (cmd.hasInlineArg && !inlineArg) {
+          setInlinePrompt({
+            title: cmd.title,
+            placeholder: cmd.inlinePlaceholder || 'Enter argument...',
+            onSubmit: async (val) => {
+              const res = await callBridge<{ ok: boolean; message: string }>('system.execute', { action: cmd.systemAction, argument: val });
+              showToast(res.message);
+              setInlinePrompt(null);
+              setQuery('');
+            },
+          });
+          setTimeout(() => inlineArgRef.current?.focus(), 20);
+          return;
+        }
+        const res = await callBridge<{ ok: boolean; message: string }>('system.execute', { action: cmd.systemAction, argument: inlineArg ?? cmd.msSettingsUri });
+        showToast(res.message);
+        return;
+      }
+      switch (cmd.specialAction) {
+        case 'open-notes':
+          await callBridge('window.hide');
+          await callBridge('window.openNotes');
+          break;
+        case 'open-settings':
+          await callBridge('window.hide');
+          await callBridge('window.openSettings', { tab: 'general' });
+          break;
+        case 'open-themes':
+          await callBridge('window.hide');
+          await callBridge('window.openSettings', { tab: 'appearance' });
+          break;
+        case 'confetti':
+          setConfettiKey((k) => k + 1);
+          showToast('Hooray!');
+          break;
+        case 'paste-sequential':
+          await callBridge('clipboard.pasteSequential');
+          break;
+        case 'reset-paste-sequence':
+          await callBridge('clipboard.resetSequence');
+          showToast('Paste sequence reset');
+          break;
+        case 'pick-color':
+          {
+            const picked = await callBridge<{ hex: string } | null>('color.pick');
+            if (picked) showToast(`Copied ${picked.hex}`);
+          }
+          break;
+        case 'chrome-new-tab':
+          await callBridge('chrome.newTab');
+          break;
+        case 'uuid':
+          {
+            const id = crypto.randomUUID();
+            await callBridge('clipboard.copyText', { text: id });
+            showToast(`Copied UUID: ${id}`);
+          }
+          break;
+        case 'password':
+          {
+            const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_+=';
+            const bytes = new Uint32Array(20);
+            crypto.getRandomValues(bytes);
+            const pw = Array.from(bytes, (b) => charset[b % charset.length]).join('');
+            await callBridge('clipboard.copyText', { text: pw });
+            showToast('Strong password copied');
+          }
+          break;
+        case 'json-format':
+          {
+            const rawClip = await callBridge<string>('clipboard.readText');
+            if (!rawClip?.trim()) { showToast('Clipboard is empty'); break; }
+            try {
+              const pretty = JSON.stringify(JSON.parse(rawClip), null, 2);
+              await callBridge('clipboard.copyText', { text: pretty });
+              showToast('Formatted JSON copied');
+            } catch {
+              showToast('Clipboard does not contain valid JSON');
+            }
+          }
+          break;
+        case 'word-count':
+          {
+            const rawClip = await callBridge<string>('clipboard.readText');
+            const txt = rawClip ?? '';
+            const words = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+            const lines = txt ? txt.split(/\r?\n/).length : 0;
+            showToast(`${words} words · ${txt.length} chars · ${lines} lines`);
+          }
+          break;
+        case 'b64-encode':
+        case 'b64-decode':
+        case 'url-encode':
+        case 'url-decode':
+          {
+            const runTransform = async (val: string) => {
+              try {
+                let out = '';
+                if (cmd.specialAction === 'b64-encode') out = btoa(unescape(encodeURIComponent(val)));
+                else if (cmd.specialAction === 'b64-decode') out = decodeURIComponent(escape(atob(val.trim())));
+                else if (cmd.specialAction === 'url-encode') out = encodeURIComponent(val);
+                else out = decodeURIComponent(val);
+                await callBridge('clipboard.copyText', { text: out });
+                showToast(`Copied: ${out.slice(0, 48)}`);
+              } catch {
+                showToast('Invalid input for conversion');
+              }
+            };
+            if (!inlineArg) {
+              setInlinePrompt({
+                title: cmd.title,
+                placeholder: cmd.inlinePlaceholder || 'Enter text...',
+                onSubmit: async (val) => {
+                  await runTransform(val);
+                  setInlinePrompt(null);
+                  setQuery('');
+                },
+              });
+              setTimeout(() => inlineArgRef.current?.focus(), 20);
+            } else {
+              await runTransform(inlineArg);
+            }
+          }
+          break;
+        case 'reload-apps':
+          {
+            const [a, g] = await Promise.all([
+              callBridge<AppInfo[]>('apps.list', { refresh: true }),
+              callBridge<AppInfo[]>('games.list'),
+            ]);
+            setApps(a);
+            setGames(g);
+            showToast(`Reloaded ${a.length} apps & ${g.length} games`);
+          }
+          break;
+        case 'toggle-compact':
+          {
+            const next = settings.compactMode === 'true' ? 'false' : 'true';
+            setSettings((prev) => ({ ...prev, compactMode: next }));
+            await callBridge('settings.set', { key: 'compactMode', value: next });
+            showToast(next === 'true' ? 'Compact Mode enabled' : 'Expanded Mode enabled');
+          }
+          break;
+        case 'quit':
+          await callBridge('app.quit');
+          break;
+      }
+    },
+    [recordUse, showToast, settings.compactMode]
+  );
+
+  const calcResult = useMemo(
+    () => (route === 'root' ? evaluateCalculator(query, settings.timeFormat === '12h' ? '12h' : '24h') : null),
+    [route, query, settings.timeFormat]
+  );
+
+  const rootItems = useMemo<RootRow[]>(() => {
+    if (route !== 'root') return [];
+    const q = query.trim();
+    const frecMap = new Map(frecency.map((f) => [f.itemId, f]));
+    const ovMap = new Map(overrides.map((o) => [o.commandId, o]));
+
+    const all: RootRow[] = [];
+
+    // 1. Personal Commands (filtered by Extension Store install state)
+    for (const cmd of PERSONAL_COMMANDS) {
+      if (cmd.extensionId && extensionStates[cmd.extensionId] === false) continue;
+      const ov = ovMap.get(cmd.id);
+      if (ov && !ov.enabled) continue;
+      const keywords = [...(cmd.keywords ?? []), cmd.category];
+      if (ov?.alias) keywords.push(ov.alias);
+
+      const m = q ? fuzzyMatch(q, cmd.title, keywords) : { score: 0, indices: [] };
+      const aliasExact = Boolean(q && ov?.alias && ov.alias.toLowerCase() === q.toLowerCase());
+      if (!m && !aliasExact) continue;
+
+      const f = frecMap.get(cmd.id);
+      const boost = f ? frecencyBoost(f.count, f.lastUsedAt) : 0;
+      const pinBoost = ov?.pinned ? 400 : 0;
+      const aliasBoost = aliasExact ? 1200 : 0;
+
+      all.push({
+        id: cmd.id,
+        title: cmd.title,
+        subtitle: cmd.category,
+        section: ov?.pinned ? 'Pinned' : f && !q ? 'Suggestions' : q ? 'Results' : cmd.category,
+        tag: 'Command',
+        alias: ov?.alias,
+        hotkey: ov?.hotkey,
+        indices: m?.indices,
+        score: (m?.score ?? 0) + boost + pinBoost + aliasBoost,
+        icon: renderCommandIcon(cmd.icon, cmd.wmLayout),
+        primaryLabel: cmd.route ? 'Open Command' : 'Run Command',
+        hasInlineArg: cmd.hasInlineArg,
+        inlinePlaceholder: cmd.inlinePlaceholder,
+        onExecute: (arg) => executeBuiltin(cmd, arg),
+        extraActions: [
+          {
+            id: 'pin',
+            title: ov?.pinned ? 'Unpin from Top' : 'Pin to Top',
+            shortcut: ['Ctrl', 'P'],
+            onSelect: async () => {
+              await callBridge('overrides.upsert', {
+                commandId: cmd.id,
+                alias: ov?.alias ?? null,
+                hotkey: ov?.hotkey ?? null,
+                enabled: ov?.enabled ?? true,
+                pinned: !(ov?.pinned ?? false),
+              });
+            },
+          },
+          {
+            id: 'shortcut',
+            title: 'Configure Alias / Hotkey',
+            onSelect: () => callBridge('window.openSettings', { tab: 'shortcuts' }),
+          },
+        ],
+      });
+    }
+
+    // 2. Installed Windows Applications
+    for (const app of apps) {
+      const ov = ovMap.get(app.id);
+      if (ov && !ov.enabled) continue;
+      const m = q ? fuzzyMatch(q, app.name, [app.source, ov?.alias ?? '']) : { score: 0, indices: [] };
+      if (!m) continue;
+      const f = frecMap.get(app.id);
+      const boost = f ? frecencyBoost(f.count, f.lastUsedAt) : 0;
+      all.push({
+        id: app.id,
+        title: app.name,
+        subtitle: app.source === 'uwp' ? 'Windows App' : 'Application',
+        section: ov?.pinned ? 'Pinned' : f && !q ? 'Suggestions' : 'Applications',
+        tag: 'Application',
+        hotkey: ov?.hotkey,
+        indices: m.indices,
+        score: m.score + boost + (ov?.pinned ? 400 : 0),
+        icon: <AppIcon src={app.iconUrl} />,
+        primaryLabel: 'Open Application',
+        onExecute: async () => {
+          recordUse(app.id);
+          const ok = await callBridge<boolean>('apps.launch', { path: app.path, arguments: app.arguments, workingDirectory: app.workingDirectory });
+          if (!ok) showToast(`Could not launch ${app.name}`);
+        },
+        extraActions: [
+          {
+            id: 'pin',
+            title: ov?.pinned ? 'Unpin from Top' : 'Pin to Top',
+            shortcut: ['Ctrl', 'P'],
+            onSelect: async () => {
+              await callBridge('overrides.upsert', {
+                commandId: app.id,
+                alias: ov?.alias ?? null,
+                hotkey: ov?.hotkey ?? null,
+                enabled: ov?.enabled ?? true,
+                pinned: !(ov?.pinned ?? false),
+              });
+            },
+          },
+          ...(app.source === 'uwp'
+            ? [
+                {
+                  id: 'copy-path',
+                  title: 'Copy App ID',
+                  shortcut: ['Ctrl', 'C'],
+                  onSelect: async () => {
+                    await callBridge('clipboard.copyText', { text: app.path });
+                    showToast('App ID Copied');
+                  },
+                },
+                {
+                  id: 'uninstall',
+                  title: 'Uninstall Application',
+                  danger: true,
+                  icon: <Trash2 size={14} />,
+                  onSelect: async () => {
+                    const res = await callBridge<{ ok: boolean; message: string }>('apps.uninstall', { name: app.name, path: app.path, source: app.source });
+                    if (res?.message) showToast(res.message);
+                  },
+                },
+              ]
+            : [
+                {
+                  id: 'admin',
+                  title: 'Run as Administrator',
+                  shortcut: ['Ctrl', 'Shift', '↵'],
+                  onSelect: () => callBridge('apps.launch', { path: app.path, arguments: app.arguments, asAdmin: true }),
+                },
+                {
+                  id: 'reveal',
+                  title: 'Reveal in Explorer',
+                  onSelect: () => callBridge('files.reveal', { path: app.path }),
+                },
+                {
+                  id: 'copy-path',
+                  title: 'Copy Path',
+                  shortcut: ['Ctrl', 'C'],
+                  onSelect: async () => {
+                    await callBridge('clipboard.copyText', { text: app.path });
+                    showToast('Path Copied');
+                  },
+                },
+                ...(app.source !== 'system'
+                  ? [
+                      {
+                        id: 'uninstall',
+                        title: 'Uninstall Application',
+                        danger: true,
+                        icon: <Trash2 size={14} />,
+                        onSelect: async () => {
+                          const res = await callBridge<{ ok: boolean; message: string }>('apps.uninstall', { name: app.name, path: app.path, source: app.source });
+                          if (res?.message) showToast(res.message);
+                        },
+                      },
+                    ]
+                  : []),
+              ]),
+        ],
+      });
+    }
+
+    // 2b. Discovered Games (Steam / Epic)
+    if (extensionStates['games'] !== false) {
+      for (const game of games) {
+        const ov = ovMap.get(game.id);
+        if (ov && !ov.enabled) continue;
+        const m = q ? fuzzyMatch(q, game.name, ['game', 'steam', 'epic', ov?.alias ?? '']) : { score: 0, indices: [] };
+        const aliasExact = Boolean(q && ov?.alias && ov.alias.toLowerCase() === q.toLowerCase());
+        if (!m && !aliasExact) continue;
+        const f = frecMap.get(game.id);
+        if (!q && !f && !ov?.pinned) continue;
+        const boost = f ? frecencyBoost(f.count, f.lastUsedAt) : 0;
+        all.push({
+          id: game.id,
+          title: game.name,
+          subtitle: 'Game',
+          section: ov?.pinned ? 'Pinned' : f && !q ? 'Suggestions' : 'Games',
+          tag: 'Game',
+          alias: ov?.alias,
+          hotkey: ov?.hotkey,
+          indices: m?.indices,
+          score: (m?.score ?? 0) + boost + (ov?.pinned ? 400 : 0) + (aliasExact ? 1200 : 0),
+          icon: game.iconUrl ? <AppIcon src={game.iconUrl} /> : <Gamepad2 size={15} style={{ color: 'var(--green)' }} />,
+          primaryLabel: 'Launch Game',
+          onExecute: async () => {
+            recordUse(game.id);
+            const ok = await callBridge<boolean>('apps.launch', { path: game.path });
+            if (!ok) showToast(`Could not launch ${game.name}`);
+          },
+          extraActions: [
+            {
+              id: 'pin',
+              title: ov?.pinned ? 'Unpin from Top' : 'Pin to Top',
+              shortcut: ['Ctrl', 'P'],
+              onSelect: async () => {
+                await callBridge('overrides.upsert', {
+                  commandId: game.id,
+                  alias: ov?.alias ?? null,
+                  hotkey: ov?.hotkey ?? null,
+                  enabled: ov?.enabled ?? true,
+                  pinned: !(ov?.pinned ?? false),
+                });
+              },
+            },
+          ],
+        });
+      }
+    }
+
+    // 3. Quicklinks (only when searching or pinned)
+    if (q) {
+      for (const ql of quicklinks) {
+        const m = fuzzyMatch(q, ql.name, [ql.link, 'quicklink']);
+        if (!m) continue;
+        all.push({
+          id: `ql:${ql.id}`,
+          title: ql.name,
+          subtitle: ql.link,
+          section: 'Quicklinks',
+          tag: 'Quicklink',
+          indices: m.indices,
+          score: m.score + 30,
+          icon: <Link2 size={15} style={{ color: 'var(--blue)' }} />,
+          primaryLabel: 'Open Quicklink',
+          hasInlineArg: ql.link.includes('{query}'),
+          inlinePlaceholder: 'Search query...',
+          onExecute: (arg) => {
+            if (ql.link.includes('{query}') && !arg) {
+              setInlinePrompt({
+                title: ql.name,
+                placeholder: 'Enter query...',
+                onSubmit: (val) => {
+                  const url = ql.link.replace('{query}', encodeURIComponent(val));
+                  callBridge('quicklinks.open', { url, openWith: ql.openWith });
+                  setInlinePrompt(null);
+                  setQuery('');
+                },
+              });
+              setTimeout(() => inlineArgRef.current?.focus(), 20);
+              return;
+            }
+            const url = arg ? ql.link.replace('{query}', encodeURIComponent(arg)) : ql.link;
+            callBridge('quicklinks.open', { url, openWith: ql.openWith });
+          },
+        });
+      }
+
+      // 4. Snippets in Root Search
+      for (const sn of snippets) {
+        const m = fuzzyMatch(q, sn.name, [sn.keyword, sn.category]);
+        if (!m) continue;
+        all.push({
+          id: `sn:${sn.id}`,
+          title: sn.name,
+          subtitle: sn.keyword || sn.content.slice(0, 60),
+          section: 'Snippets',
+          tag: sn.keyword || 'Snippet',
+          indices: m.indices,
+          score: m.score,
+          icon: <Scissors size={15} style={{ color: 'var(--orange)' }} />,
+          primaryLabel: 'Paste Snippet',
+          onExecute: async () => {
+            const resolved = await callBridge<string>('snippets.resolve', { content: sn.content });
+            await callBridge('clipboard.pasteText', { text: resolved });
+          },
+        });
+      }
+
+      // 5. Script Commands in Root Search
+      for (const sc of scripts) {
+        const m = fuzzyMatch(q, sc.title, [sc.packageName, 'script']);
+        if (!m) continue;
+        all.push({
+          id: sc.id,
+          title: sc.title,
+          subtitle: sc.description || sc.path,
+          section: 'Script Commands',
+          tag: sc.extension,
+          indices: m.indices,
+          score: m.score,
+          icon: <Terminal size={15} />,
+          primaryLabel: 'Open Script',
+          onExecute: () => {
+            setRoute('scripts');
+            setQuery(sc.title);
+          },
+        });
+      }
+
+      // 5b. Floating Notes in Root Search
+      for (const n of notes) {
+        const m = fuzzyMatch(q, n.title || 'Untitled Note', [n.content.slice(0, 120), 'note']);
+        if (!m) continue;
+        all.push({
+          id: `note:${n.id}`,
+          title: n.title || 'Untitled Note',
+          subtitle: n.content.replace(/\s+/g, ' ').slice(0, 64) || 'Empty note',
+          section: 'Notes',
+          tag: 'Note',
+          indices: m.indices,
+          score: m.score + (n.pinned ? 150 : 10),
+          icon: <StickyNote size={15} style={{ color: 'var(--red)' }} />,
+          primaryLabel: 'Open Note',
+          onExecute: async () => {
+            await callBridge('window.hide');
+            await callBridge('window.openNotes', { noteId: n.id });
+          },
+        });
+      }
+    }
+
+    // 6. Local Custom Extensions (from %LOCALAPPDATA%\RaycastPersonal\extensions)
+    for (const ext of localExtensions) {
+      if (extensionStates[ext.id] === false) continue;
+      for (const c of ext.commands) {
+        const m = q ? fuzzyMatch(q, c.title, [ext.name, ext.category, c.subtitle]) : { score: 0, indices: [] };
+        if (!m) continue;
+        all.push({
+          id: `ext:${ext.id}:${c.id}`,
+          title: c.title,
+          subtitle: ext.name,
+          section: q ? 'Results' : ext.name,
+          tag: 'Extension',
+          indices: m.indices,
+          score: m.score + 20,
+          icon: <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg, #10B981, #047857)' }}><Terminal size={12} /></span>,
+          primaryLabel: 'Run Extension Command',
+          hasInlineArg: Boolean(c.placeholder),
+          inlinePlaceholder: c.placeholder,
+          onExecute: async (arg) => {
+            if (c.placeholder && arg === undefined) {
+              setInlinePrompt({
+                title: c.title,
+                placeholder: c.placeholder,
+                onSubmit: async (val) => {
+                  const res = await callBridge<ScriptRunResult>('extensions.runCustom', { folderPath: ext.folderPath, command: c, argument: val });
+                  setInlinePrompt(null);
+                  setQuery('');
+                  showToast((res.stdout || res.stderr || 'Done').trim().split('\n')[0]);
+                },
+              });
+              setTimeout(() => inlineArgRef.current?.focus(), 20);
+              return;
+            }
+            const res = await callBridge<ScriptRunResult>('extensions.runCustom', { folderPath: ext.folderPath, command: c, argument: arg ?? '' });
+            showToast((res.stdout || res.stderr || 'Done').trim().split('\n')[0]);
+          },
+        });
+      }
+    }
+
+    // Sort: Pinned -> Suggestions -> Score -> Alphabetical
+    all.sort((a, b) => {
+      if (a.section === 'Pinned' && b.section !== 'Pinned') return -1;
+      if (b.section === 'Pinned' && a.section !== 'Pinned') return 1;
+      if (!q) {
+        if (a.section === 'Suggestions' && b.section !== 'Suggestions') return -1;
+        if (b.section === 'Suggestions' && a.section !== 'Suggestions') return 1;
+      }
+      if (b.score !== a.score) return b.score - a.score;
+      return a.title.localeCompare(b.title);
+    });
+
+    const trimmed = all.slice(0, q ? 45 : 35);
+
+    // Raycast-style "Use <query> with..." fallback actions when typing
+    if (q) {
+      const useSection = `Use "${q}" with...`;
+      trimmed.push(
+        {
+          id: 'fallback:files',
+          title: 'Search Files',
+          subtitle: 'File Search',
+          section: useSection,
+          tag: 'Command',
+          score: -10,
+          icon: renderCommandIcon('folder-search'),
+          primaryLabel: 'Search Files',
+          onExecute: () => {
+            setRoute('files');
+            setSelectedIndex(0);
+          },
+        },
+        {
+          id: 'fallback:define',
+          title: 'Define Word',
+          subtitle: 'Dictionary',
+          section: useSection,
+          tag: 'Command',
+          score: -11,
+          icon: renderCommandIcon('book-open'),
+          primaryLabel: 'Define Word',
+          onExecute: () => {
+            setRoute('dictionary');
+            setSelectedIndex(0);
+          },
+        },
+        {
+          id: 'fallback:google',
+          title: 'Search Google',
+          subtitle: 'Web Searches',
+          section: useSection,
+          tag: 'Quicklink',
+          score: -12,
+          icon: <span className="ray-cmd-badge" style={{ background: '#ffffff', color: '#4285F4' }}><Globe size={12} /></span>,
+          primaryLabel: 'Search Google',
+          onExecute: () => callBridge('quicklinks.open', { url: `https://www.google.com/search?q=${encodeURIComponent(q)}` }),
+        },
+        {
+          id: 'fallback:ddg',
+          title: 'Search DuckDuckGo',
+          subtitle: 'Web Searches',
+          section: useSection,
+          tag: 'Quicklink',
+          score: -13,
+          icon: <span className="ray-cmd-badge" style={{ background: '#DE5833' }}><Search size={12} /></span>,
+          primaryLabel: 'Search DuckDuckGo',
+          onExecute: () => callBridge('quicklinks.open', { url: `https://duckduckgo.com/?q=${encodeURIComponent(q)}` }),
+        }
+      );
+      if (/^https?:\/\/|^[\w-]+\.(com|org|net|io|dev|ai)\b/i.test(q)) {
+        const fullUrl = q.startsWith('http') ? q : `https://${q}`;
+        trimmed.unshift({
+          id: 'fallback:url',
+          title: `Open ${fullUrl}`,
+          subtitle: 'Open URL in default browser',
+          section: 'Suggestions',
+          tag: 'URL',
+          score: 2000,
+          icon: <ExternalLink size={15} style={{ color: 'var(--green)' }} />,
+          primaryLabel: 'Open URL',
+          onExecute: () => callBridge('quicklinks.open', { url: fullUrl }),
+        });
+      }
+    }
+
+    return trimmed;
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, executeBuiltin, recordUse, showToast]);
+
+  // Group root rows FIRST and derive flatRootRows in exact visual top-to-bottom order
+  const { groupedRoot, flatRootRows } = useMemo(() => {
+    const groups: { section: string; items: { row: RootRow; flatIdx: number }[] }[] = [];
+    for (const row of rootItems) {
+      let grp = groups.find((g) => g.section === row.section);
+      if (!grp) {
+        grp = { section: row.section, items: [] };
+        groups.push(grp);
+      }
+      grp.items.push({ row, flatIdx: 0 });
+    }
+    const flat: RootRow[] = [];
+    let idx = calcResult ? 1 : 0;
+    for (const grp of groups) {
+      for (const item of grp.items) {
+        item.flatIdx = idx++;
+        flat.push(item.row);
+      }
+    }
+    return { groupedRoot: groups, flatRootRows: flat };
+  }, [rootItems, calcResult]);
+
+  // Offset index 0 for calculator card when present
+  const totalRootCount = flatRootRows.length + (calcResult ? 1 : 0);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [query, route]);
+
+  useEffect(() => {
+    const el = rowRefs.current[selectedIndex];
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIndex]);
+
+  const currentRootRow = useMemo(() => {
+    if (route !== 'root') return null;
+    if (calcResult && selectedIndex === 0) return null;
+    const idx = calcResult ? selectedIndex - 1 : selectedIndex;
+    return flatRootRows[idx] ?? null;
+  }, [route, calcResult, selectedIndex, flatRootRows]);
+
+  const activeActions = useMemo<ActionItem[]>(() => {
+    if (route !== 'root') return subviewActions;
+    if (calcResult && selectedIndex === 0) {
+      return [
+        {
+          id: 'calc-copy',
+          title: `Copy Answer (${calcResult.answer})`,
+          shortcut: ['↵'],
+          onSelect: async () => {
+            await callBridge('clipboard.copyText', { text: calcResult.copyValue });
+            await callBridge('calc.addHistory', { expression: calcResult.expression, result: calcResult.answer, kind: calcResult.kind });
+            showToast(`Copied ${calcResult.answer}`);
+          },
+        },
+        {
+          id: 'calc-paste',
+          title: 'Paste Answer to Active App',
+          shortcut: ['Ctrl', 'Shift', '↵'],
+          onSelect: () => callBridge('clipboard.pasteText', { text: calcResult.copyValue }),
+        },
+      ];
+    }
+    if (!currentRootRow) return [];
+    return [
+      {
+        id: 'primary',
+        title: currentRootRow.primaryLabel,
+        shortcut: ['↵'],
+        onSelect: () => currentRootRow.onExecute(),
+      },
+      ...(currentRootRow.extraActions ?? []),
+    ];
+  }, [route, subviewActions, calcResult, selectedIndex, currentRootRow, showToast]);
+
+  const handleGlobalKeyDown = (e: KeyboardEvent) => {
+    if (actionPanelOpen) return;
+
+    if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (activeActions.length > 0) setActionPanelOpen(true);
+      return;
+    }
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key >= '1' && e.key <= '9' && !inlinePrompt) {
+      e.preventDefault();
+      const idx = parseInt(e.key, 10) - 1;
+      if (route === 'root') {
+        if (calcResult && idx === 0) {
+          callBridge('clipboard.copyText', { text: calcResult.copyValue });
+          callBridge('calc.addHistory', { expression: calcResult.expression, result: calcResult.answer, kind: calcResult.kind });
+          showToast(`Copied ${calcResult.answer}`);
+        } else {
+          const rowIdx = calcResult ? idx - 1 : idx;
+          const targetRow = flatRootRows[rowIdx];
+          if (targetRow) {
+            setSelectedIndex(idx);
+            targetRow.onExecute();
+          }
+        }
+      } else {
+        setSelectedIndex(idx);
+      }
+      return;
+    }
+    if (e.ctrlKey && e.key === ',') {
+      e.preventDefault();
+      callBridge('window.hide');
+      callBridge('window.openSettings', { tab: 'general' });
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (inlinePrompt) {
+        setInlinePrompt(null);
+        setInlineArgVal('');
+        searchRef.current?.focus();
+      } else if (route !== 'root') {
+        setRoute('root');
+        setQuery('');
+        setSelectedIndex(0);
+        searchRef.current?.focus();
+      } else if (query) {
+        setQuery('');
+      } else {
+        callBridge('window.hide');
+      }
+      return;
+    }
+
+    if (e.key === 'Backspace' && route !== 'root' && query === '' && document.activeElement === searchRef.current) {
+      e.preventDefault();
+      setRoute('root');
+      setSelectedIndex(0);
+      return;
+    }
+
+    if (route === 'emoji') {
+      if (e.key === 'ArrowRight') { e.preventDefault(); setSelectedIndex((i) => i + 1); return; }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); setSelectedIndex((i) => Math.max(0, i - 1)); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIndex((i) => i + 8); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIndex((i) => Math.max(0, i - 8)); return; }
+    }
+
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      setConfettiKey((k) => k + 1);
+      showToast('Hooray!');
+      return;
+    }
+
+    if (e.key === 'PageDown') {
+      e.preventDefault();
+      if (route === 'root') setSelectedIndex((i) => (totalRootCount ? Math.min(totalRootCount - 1, i + 5) : 0));
+      else setSelectedIndex((i) => i + 5);
+      return;
+    }
+    if (e.key === 'PageUp') {
+      e.preventDefault();
+      setSelectedIndex((i) => Math.max(0, i - 5));
+      return;
+    }
+
+    // Dispatch Action Panel keyboard shortcuts (e.g. Ctrl+Enter, Ctrl+Shift+Enter, Ctrl+P, Ctrl+C, Ctrl+X, Ctrl+O, Ctrl+I, Ctrl+R, Ctrl+W, Ctrl+S, Ctrl+T)
+    if (!inlinePrompt && (e.ctrlKey || e.altKey)) {
+      const matched = activeActions.find((act, idx) => idx > 0 && matchesActionShortcut(e, act.shortcut));
+      if (matched) {
+        const ae = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
+        const hasTextSel = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && ae.selectionStart !== ae.selectionEnd;
+        const keyLow = e.key.toLowerCase();
+        if (!((keyLow === 'c' || keyLow === 'x') && hasTextSel)) {
+          e.preventDefault();
+          matched.onSelect();
+          return;
+        }
+      }
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (route === 'root') setSelectedIndex((i) => (totalRootCount ? (i + 1) % totalRootCount : 0));
+      else setSelectedIndex((i) => i + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (route === 'root') setSelectedIndex((i) => (totalRootCount ? (i - 1 + totalRootCount) % totalRootCount : 0));
+      else setSelectedIndex((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Tab' && route === 'root' && currentRootRow?.hasInlineArg && !inlinePrompt) {
+      e.preventDefault();
+      currentRootRow.onExecute();
+    } else if (e.key === 'Enter' && !inlinePrompt) {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'TEXTAREA' || tag === 'INPUT' && document.activeElement !== searchRef.current) return;
+      if (activeActions[0]) {
+        e.preventDefault();
+        activeActions[0].onSelect();
+      }
+    }
+  };
+
+  const keyHandlerRef = useRef(handleGlobalKeyDown);
+  keyHandlerRef.current = handleGlobalKeyDown;
+
+  useEffect(() => {
+    const onWinKeyDown = (e: KeyboardEvent) => keyHandlerRef.current(e);
+    window.addEventListener('keydown', onWinKeyDown);
+    return () => window.removeEventListener('keydown', onWinKeyDown);
+  }, []);
+
+  const routeTitle: Record<BuiltinRoute, string> = {
+    store: 'Extension Store',
+    clipboard: 'Clipboard History',
+    snippets: 'Snippets',
+    quicklinks: 'Quicklinks',
+    files: 'File Search',
+    dictionary: 'Dictionary',
+    translate: 'Google Translate',
+    'google-search': 'Google Search',
+    chrome: 'Google Chrome',
+    'screen-capture': 'Screen Capture',
+    'window-management': 'Window Management',
+    'switch-windows': 'Task Switcher (Alt+Tab)',
+    emoji: 'Emoji & Symbols',
+    processes: 'Kill Process',
+    appcontrol: 'AppControl',
+    scripts: 'Script Commands',
+    'color-picker': 'Color Picker',
+    'calc-history': 'Calculator History',
+    'focus-timer': 'Pomodoro Timer',
+    'typing-practice': 'Typing Practice',
+  };
+
+  const placeholderText =
+    route === 'root'
+      ? 'Search for apps and commands...'
+      : route === 'clipboard'
+        ? 'Type to filter entries...'
+        : `Search ${routeTitle[route]}...`;
+
+  return (
+    <div className={`ray-shell ${isCompact ? 'is-compact' : ''}`}>
+      <ConfettiCanvas burstKey={confettiKey} />
+
+      {/* Top Search Bar (drag empty background to reposition launcher) */}
+      <div
+        className="ray-header"
+        onMouseDown={(e) => {
+          if (e.button !== 0) return;
+          const el = e.target as HTMLElement;
+          if (el.closest('input, button, select, option, a')) return;
+          callBridge('window.startDrag');
+        }}
+      >
+        {route !== 'root' && (
+          <button
+            className="ray-back-btn"
+            onClick={() => {
+              setRoute('root');
+              setQuery('');
+              setSelectedIndex(0);
+              searchRef.current?.focus();
+            }}
+            title="Back (Esc)"
+          >
+            <ArrowLeft size={14} />
+          </button>
+        )}
+
+        {inlinePrompt ? (
+          <>
+            <span className="ray-view-badge">{inlinePrompt.title}</span>
+            <div className="ray-arg-pill" style={{ flex: 1, maxWidth: 'none' }}>
+              <input
+                ref={inlineArgRef}
+                value={inlineArgVal}
+                onChange={(e) => setInlineArgVal(e.target.value)}
+                placeholder={inlinePrompt.placeholder}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    inlinePrompt.onSubmit(inlineArgVal);
+                  }
+                }}
+              />
+            </div>
+          </>
+        ) : (
+          <input
+            ref={searchRef}
+            className="ray-search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={placeholderText}
+            autoFocus
+          />
+        )}
+
+        {route === 'clipboard' && (
+          <select className="ray-header-filter" value={clipFilter} onChange={(e) => setClipFilter(e.target.value)}>
+            <option value="all">All Types</option>
+            <option value="text">Text</option>
+            <option value="image">Images Only</option>
+            <option value="link">Links</option>
+            <option value="color">Colors</option>
+            <option value="files">Files</option>
+            <option value="pinned">Pinned</option>
+          </select>
+        )}
+
+        {route === 'chrome' && (
+          <select className="ray-header-filter" value={chromeFilter} onChange={(e) => setChromeFilter(e.target.value)}>
+            <option value="all">All Browser Data</option>
+            <option value="page">Active Page (Inside Info)</option>
+            <option value="tab">Open Tabs</option>
+            <option value="history">History</option>
+            <option value="download">Downloads</option>
+            <option value="bookmark">Bookmarks</option>
+            <option value="topsite">Top Sites</option>
+            <option value="extension">Extensions</option>
+          </select>
+        )}
+
+        {route === 'appcontrol' && (
+          <select className="ray-header-filter" value={appControlTab} onChange={(e) => setAppControlTab(e.target.value as AppControlTab)}>
+            <option value="activity">Activity</option>
+            <option value="events">Events</option>
+            <option value="rules">Firewall &amp; Rules</option>
+            <option value="startup">Startup Apps</option>
+          </select>
+        )}
+
+        {route === 'emoji' && (
+          <select className="ray-header-filter" value={emojiCategory} onChange={(e) => setEmojiCategory(e.target.value)}>
+            <option value="all">All Categories</option>
+            <option value="Smileys">Smileys</option>
+            <option value="Gestures">Gestures</option>
+            <option value="Objects">Objects</option>
+            <option value="Nature">Nature</option>
+            <option value="Food">Food</option>
+            <option value="Travel">Travel</option>
+            <option value="Symbols">Symbols</option>
+          </select>
+        )}
+      </div>
+
+      {/* Main Content */}
+      {!isCompact && (
+        <div className="ray-body">
+          {conflictBanner && route === 'root' && query === '' && (
+            <div
+              style={{
+                margin: '6px 10px 2px',
+                padding: '6px 10px',
+                borderRadius: 7,
+                background: 'rgba(255, 197, 49, 0.12)',
+                border: '1px solid rgba(255, 197, 49, 0.3)',
+                color: 'var(--yellow)',
+                fontSize: 11.5,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <span>{conflictBanner}</span>
+              <button
+                className="ray-btn"
+                style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+                onClick={() => callBridge('window.openSettings', { tab: 'general' })}
+              >
+                Rebind
+              </button>
+            </div>
+          )}
+
+          {route === 'root' && (
+            <div className="ray-scroll">
+              {calcResult && (
+                <>
+                  <div className="ray-section-title">Calculator</div>
+                  <div
+                    ref={(el) => { rowRefs.current[0] = el; }}
+                    className={`ray-calc-card ${selectedIndex === 0 ? 'is-selected' : ''}`}
+                    onClick={() => {
+                      setSelectedIndex(0);
+                      searchRef.current?.focus();
+                    }}
+                    onDoubleClick={() => activeActions[0]?.onSelect()}
+                  >
+                    <div className="ray-calc-side">
+                      <div className="ray-calc-expr">
+                        {calcResult.leftSegments
+                          ? calcResult.leftSegments.map((seg, i) => (
+                              <span key={i} style={seg.muted ? { color: 'var(--color-text-secondary)', fontWeight: 400 } : undefined}>
+                                {seg.text}
+                              </span>
+                            ))
+                          : calcResult.expression}
+                      </div>
+                      <span className="ray-calc-kind">{calcResult.leftMeta || calcResult.kind}</span>
+                    </div>
+                    <div className="ray-calc-divider">
+                      <div className="ray-calc-arrow"><ArrowRight size={14} /></div>
+                    </div>
+                    <div className="ray-calc-side">
+                      <div className="ray-calc-answer">{calcResult.answer}</div>
+                      <span className="ray-calc-kind">{calcResult.rightMeta || calcResult.subtext || 'Copy Answer ↵'}</span>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {groupedRoot.map((grp) => (
+                <div key={grp.section}>
+                  <div className="ray-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>{grp.section}</span>
+                    <span style={{ fontWeight: 400, opacity: 0.55 }}>{grp.items.length}</span>
+                  </div>
+                  {grp.items.map(({ row, flatIdx }) => (
+                    <div
+                      key={row.id}
+                      ref={(el) => { rowRefs.current[flatIdx] = el; }}
+                      className={`ray-row ${flatIdx === selectedIndex ? 'is-selected' : ''}`}
+                      onClick={() => {
+                        setSelectedIndex(flatIdx);
+                        searchRef.current?.focus();
+                      }}
+                      onDoubleClick={() => row.onExecute()}
+                    >
+                      <div className="ray-row-icon">{row.icon}</div>
+                      <div className="ray-row-main">
+                        <span className="ray-row-title">
+                          <HighlightText text={row.title} indices={row.indices} />
+                        </span>
+                        {row.subtitle && <span className="ray-row-subtitle">{row.subtitle}</span>}
+                      </div>
+                      <div className="ray-row-accessories">
+                        {row.alias && <span className="ray-tag">{row.alias}</span>}
+                        {row.hotkey && <span className="ray-tag">{row.hotkey}</span>}
+                        {flatIdx < 9 && (
+                          <span className="ray-quick-num" title={`Quick launch with Ctrl+${flatIdx + 1}`}>
+                            Ctrl+{flatIdx + 1}
+                          </span>
+                        )}
+                        {row.tag && <span className="ray-type-label">{row.tag}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {route === 'store' && (
+            <ExtensionStoreView
+              query={query}
+              extensionStates={extensionStates}
+              localExtensions={localExtensions}
+              onRefreshExtensions={refreshData}
+              onOpenRoute={(r) => {
+                setRoute(r);
+                setQuery('');
+                setSelectedIndex(0);
+                searchRef.current?.focus();
+              }}
+              setActions={setSubviewActions}
+              showToast={showToast}
+            />
+          )}
+          {route === 'clipboard' && (
+            <ClipboardHistoryView
+              query={query}
+              filterKind={clipFilter}
+              selectedIndex={selectedIndex}
+              setSelectedIndex={setSelectedIndex}
+              setActions={setSubviewActions}
+              showToast={showToast}
+              timeFormat={settings.timeFormat === '12h' ? '12h' : '24h'}
+            />
+          )}
+          {route === 'translate' && (
+            <TranslateView
+              query={query}
+              setActions={setSubviewActions}
+              showToast={showToast}
+              defaultSource={settings.defaultTranslateSource ?? 'auto'}
+              defaultTarget={settings.defaultTranslateTarget ?? 'he'}
+            />
+          )}
+          {route === 'google-search' && (
+            <GoogleSearchView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'chrome' && (
+            <ChromeView query={query} filterKind={chromeFilter} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'screen-capture' && (
+            <ScreenCaptureView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'snippets' && (
+            <SnippetsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'quicklinks' && (
+            <QuicklinksView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'files' && (
+            <FileSearchView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'dictionary' && (
+            <DictionaryView query={query} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'window-management' && (
+            <WindowManagementView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} overrides={overrides} showToast={showToast} />
+          )}
+          {route === 'switch-windows' && (
+            <WindowSwitcherView
+              query={query}
+              trigger={switcherTrigger}
+              selectedIndex={selectedIndex}
+              setSelectedIndex={setSelectedIndex}
+              setActions={setSubviewActions}
+              showToast={showToast}
+              onInspectApp={(appQuery) => {
+                setAppControlTab('activity');
+                setRoute('appcontrol');
+                setQuery(appQuery);
+                setSelectedIndex(0);
+              }}
+            />
+          )}
+          {route === 'appcontrol' && (
+            <AppControlView
+              query={query}
+              tab={appControlTab}
+              selectedIndex={selectedIndex}
+              setSelectedIndex={setSelectedIndex}
+              setActions={setSubviewActions}
+              showToast={showToast}
+            />
+          )}
+          {route === 'emoji' && (
+            <EmojiPickerView
+              query={query}
+              category={emojiCategory}
+              selectedIndex={selectedIndex}
+              setSelectedIndex={setSelectedIndex}
+              setActions={setSubviewActions}
+              showToast={showToast}
+              onStatusChange={setEmojiStatus}
+              defaultSkinTone={Number(settings.defaultSkinTone ?? 0)}
+            />
+          )}
+          {route === 'processes' && (
+            <ProcessManagerView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'scripts' && (
+            <ScriptCommandsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'color-picker' && (
+            <ColorPickerView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'calc-history' && (
+            <CalculatorHistoryView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'focus-timer' && (
+            <FocusTimerView setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'typing-practice' && (
+            <TypingPracticeView setActions={setSubviewActions} />
+          )}
+        </div>
+      )}
+
+      {/* Compact Mode Favorites Dock */}
+      {showCompactFavs && (
+        <div className="ray-compact-favs">
+          {(['cmd:clipboard', 'cmd:confetti', 'cmd:emoji', 'cmd:calc-history', 'cmd:window-management', 'cmd:notes', 'cmd:store'] as const).map((cid) => {
+            const cmd = PERSONAL_COMMANDS.find((c) => c.id === cid);
+            if (!cmd) return null;
+            return (
+              <button
+                key={cmd.id}
+                className="ray-compact-fav-btn"
+                title={cmd.title}
+                onClick={() => executeBuiltin(cmd)}
+              >
+                {renderCommandIcon(cmd.icon, cmd.wmLayout)}
+              </button>
+            );
+          })}
+          {apps
+            .filter((a) => overrides.some((o) => o.commandId === a.id && o.pinned))
+            .slice(0, 6)
+            .map((app) => (
+              <button
+                key={app.id}
+                className="ray-compact-fav-btn"
+                title={app.name}
+                onClick={() => {
+                  recordUse(app.id);
+                  callBridge('apps.launch', { path: app.path, arguments: app.arguments, workingDirectory: app.workingDirectory });
+                }}
+              >
+                <AppIcon src={app.iconUrl} />
+              </button>
+            ))}
+        </div>
+      )}
+
+      {/* Footer Action Bar */}
+      {!isCompact && (
+        <div className="ray-footer">
+          <div className="ray-footer-left">
+            <span className="ray-brand-dot">
+              <Sparkles size={10} />
+            </span>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {route === 'emoji' ? emojiStatus : route === 'root' ? 'nstart77' : routeTitle[route]}
+            </span>
+          </div>
+
+          <div className="ray-footer-right">
+            {activeActions[0] && (
+              <button className="ray-action-trigger" onClick={() => activeActions[0].onSelect()}>
+                <span>{activeActions[0].title}</span>
+                <Shortcut keys={activeActions[0].shortcut ?? ['↵']} />
+              </button>
+            )}
+            <div className="ray-footer-divider" />
+            <button className="ray-action-trigger" onClick={() => setActionPanelOpen((o) => !o)}>
+              <span>Actions</span>
+              <Shortcut keys={['Ctrl', 'K']} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <ActionPanel open={actionPanelOpen} actions={activeActions} onClose={() => { setActionPanelOpen(false); searchRef.current?.focus(); }} />
+
+      {toast && (
+        <div className="ray-toast">
+          <span style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--green)' }} />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+};

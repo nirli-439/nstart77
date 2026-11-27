@@ -1,0 +1,90 @@
+using Microsoft.Web.WebView2.Core;
+using RaycastPersonal.Models;
+using RaycastPersonal.Services;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+
+namespace RaycastPersonal.Windows;
+
+public partial class NotesWindow : Window
+{
+    private readonly BridgeDispatcher _dispatcher;
+    private readonly DatabaseService _db;
+    private readonly CoreWebView2Environment _env;
+    private bool _isInitialized;
+
+    private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    public NotesWindow(BridgeDispatcher dispatcher, DatabaseService db, CoreWebView2Environment env)
+    {
+        InitializeComponent();
+        _dispatcher = dispatcher;
+        _db = db;
+        _env = env;
+
+        Topmost = (_db.GetSetting("notesAlwaysOnTop") ?? "true") == "true";
+        if (double.TryParse(_db.GetSetting("notesOpacity"), System.Globalization.CultureInfo.InvariantCulture, out var op))
+            Opacity = Math.Clamp(op, 0.4, 1.0);
+
+        Loaded += OnLoaded;
+        Closing += (s, e) =>
+        {
+            e.Cancel = true;
+            Hide();
+        };
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_isInitialized) return;
+        _isInitialized = true;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
+
+        await WebView.EnsureCoreWebView2Async(_env);
+        MainWindow.ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
+        WebView.CoreWebView2.Navigate("https://app.local/index.html#/notes");
+    }
+
+    public void Toggle(long? noteId = null)
+    {
+        if (noteId.HasValue)
+        {
+            Show();
+            Activate();
+            var hwnd = new WindowInteropHelper(this).Handle;
+            Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
+            SendEvent("notes:select", new { id = noteId.Value });
+            return;
+        }
+        if (IsVisible)
+        {
+            Hide();
+        }
+        else
+        {
+            Show();
+            Activate();
+            var hwnd = new WindowInteropHelper(this).Handle;
+            Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
+        }
+    }
+
+    public void SendEvent(string eventName, object? payload)
+    {
+        if (WebView.CoreWebView2 == null) return;
+        var json = JsonSerializer.Serialize(new BridgeEvent { Event = eventName, Payload = payload }, JsonOpts);
+        WebView.CoreWebView2.PostWebMessageAsJson(json);
+    }
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left) DragMove();
+    }
+
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void Close_Click(object sender, RoutedEventArgs e) => Hide();
+}

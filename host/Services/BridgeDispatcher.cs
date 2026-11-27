@@ -1,0 +1,850 @@
+using Microsoft.Win32;
+using RaycastPersonal.Models;
+using System.IO;
+using System.Text.Json;
+
+namespace RaycastPersonal.Services;
+
+public sealed class BridgeDispatcher
+{
+    private readonly DatabaseService _db;
+    private readonly HotkeyService _hotkeys;
+    private readonly WindowManagerService _windowManager;
+    private readonly AppScannerService _apps;
+    private readonly ClipboardMonitorService _clipboard;
+    private readonly SnippetExpansionService _snippets;
+    private readonly FileSearchService _files;
+    private readonly SystemCommandService _system;
+    private readonly ScriptCommandService _scripts;
+    private readonly ColorPickerService _colorPicker;
+    private readonly WinKeyInterceptorService _winKey;
+    private readonly ChromeExtensionService _chrome;
+    private readonly ExtensionService _extensions;
+    private readonly ScreenCaptureService _capture;
+    private readonly AppControlService _appControl;
+
+    private readonly Func<nint> _getMainHandle;
+    private readonly Action _showLauncher;
+    private readonly Action _hideLauncher;
+    private readonly Action<double> _setLauncherHeight;
+    private readonly Action _toggleNotes_unused = () => { };
+    private readonly Action<long?> _toggleNotes;
+    private readonly Action _hideNotes;
+    private readonly Action<bool> _setNotesTopmost;
+    private readonly Action<double> _setNotesOpacity;
+    private readonly Action<string?> _openSettings;
+    private readonly Action<string> _setTrayStatus;
+    private readonly Action<bool> _setTrayVisible;
+    private readonly Action<string, object?> _broadcastEvent;
+    private readonly Action _quitApp;
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
+
+    public BridgeDispatcher(
+        DatabaseService db,
+        HotkeyService hotkeys,
+        WindowManagerService windowManager,
+        AppScannerService apps,
+        ClipboardMonitorService clipboard,
+        SnippetExpansionService snippets,
+        FileSearchService files,
+        SystemCommandService system,
+        ScriptCommandService scripts,
+        ColorPickerService colorPicker,
+        WinKeyInterceptorService winKey,
+        ChromeExtensionService chrome,
+        ExtensionService extensions,
+        ScreenCaptureService capture,
+        AppControlService appControl,
+        Func<nint> getMainHandle,
+        Action showLauncher,
+        Action hideLauncher,
+        Action<double> setLauncherHeight,
+        Action<long?> toggleNotes,
+        Action hideNotes,
+        Action<bool> setNotesTopmost,
+        Action<double> setNotesOpacity,
+        Action<string?> openSettings,
+        Action<string> setTrayStatus,
+        Action<bool> setTrayVisible,
+        Action<string, object?> broadcastEvent,
+        Action quitApp)
+    {
+        _db = db;
+        _hotkeys = hotkeys;
+        _windowManager = windowManager;
+        _apps = apps;
+        _clipboard = clipboard;
+        _snippets = snippets;
+        _files = files;
+        _system = system;
+        _scripts = scripts;
+        _colorPicker = colorPicker;
+        _winKey = winKey;
+        _chrome = chrome;
+        _extensions = extensions;
+        _capture = capture;
+        _appControl = appControl;
+        _getMainHandle = getMainHandle;
+        _showLauncher = showLauncher;
+        _hideLauncher = hideLauncher;
+        _setLauncherHeight = setLauncherHeight;
+        _toggleNotes = toggleNotes;
+        _hideNotes = hideNotes;
+        _setNotesTopmost = setNotesTopmost;
+        _setNotesOpacity = setNotesOpacity;
+        _openSettings = openSettings;
+        _setTrayStatus = setTrayStatus;
+        _setTrayVisible = setTrayVisible;
+        _broadcastEvent = broadcastEvent;
+        _quitApp = quitApp;
+    }
+
+    public async Task<string> HandleMessageAsync(string rawJson)
+    {
+        BridgeRequest? req = null;
+        try
+        {
+            req = JsonSerializer.Deserialize<BridgeRequest>(rawJson, JsonOpts);
+            if (req == null) throw new InvalidOperationException("Invalid request");
+            var result = await DispatchAsync(req.Method, req.Params);
+            return JsonSerializer.Serialize(new BridgeResponse { Id = req.Id, Result = result }, JsonOpts);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new BridgeResponse
+            {
+                Id = req?.Id ?? "",
+                Error = new BridgeError { Code = "ERR_BRIDGE", Message = ex.Message }
+            }, JsonOpts);
+        }
+    }
+
+    private async Task<object?> DispatchAsync(string method, JsonElement? p)
+    {
+        switch (method)
+        {
+            // Launcher / Window host
+            case "window.hide":
+                System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                return true;
+
+            case "window.show":
+                System.Windows.Application.Current.Dispatcher.Invoke(_showLauncher);
+                return true;
+
+            case "window.setHeight":
+                var h = GetDouble(p, "height", 475);
+                System.Windows.Application.Current.Dispatcher.Invoke(() => _setLauncherHeight(h));
+                return true;
+
+            case "window.startDrag":
+                System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    var hwnd = _getMainHandle();
+                    if (hwnd != 0)
+                    {
+                        Win32Native.ReleaseCapture();
+                        Win32Native.SendMessage(hwnd, Win32Native.WM_NCLBUTTONDOWN, Win32Native.HTCAPTION, 0);
+                    }
+                });
+                return true;
+
+            case "window.openNotes":
+                {
+                    var rawNoteId = GetLong(p, "noteId", 0);
+                    long? nid = rawNoteId > 0 ? rawNoteId : null;
+                    System.Windows.Application.Current.Dispatcher.Invoke(() => _toggleNotes(nid));
+                    return true;
+                }
+
+            case "window.hideNotes":
+                System.Windows.Application.Current.Dispatcher.Invoke(_hideNotes);
+                return true;
+
+            case "window.setNotesTopmost":
+                var top = GetBool(p, "topmost", true);
+                _db.SetSetting("notesAlwaysOnTop", top ? "true" : "false");
+                System.Windows.Application.Current.Dispatcher.Invoke(() => _setNotesTopmost(top));
+                return true;
+
+            case "window.setNotesOpacity":
+                var op = Math.Clamp(GetDouble(p, "opacity", 0.96), 0.4, 1.0);
+                _db.SetSetting("notesOpacity", op.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                System.Windows.Application.Current.Dispatcher.Invoke(() => _setNotesOpacity(op));
+                return true;
+
+            case "window.openSettings":
+                var tab = GetString(p, "tab");
+                System.Windows.Application.Current.Dispatcher.Invoke(() => _openSettings(tab));
+                return true;
+
+            case "app.quit":
+                System.Windows.Application.Current.Dispatcher.Invoke(_quitApp);
+                return true;
+
+            // Bootstrap / Settings
+            case "bootstrap.get":
+                return new
+                {
+                    settings = _db.GetAllSettings(),
+                    systemAppearance = GetWindowsAppearance(),
+                    hotkeyStatus = _hotkeys.CurrentStatus,
+                    frecency = _db.GetFrecency(),
+                    overrides = _db.GetCommandOverrides(),
+                    customThemes = _db.GetCustomThemes(),
+                    extensionStates = _extensions.GetInstallStates(),
+                    localExtensions = _extensions.ListLocalExtensions(),
+                    dataDir = _db.DataDirectory
+                };
+
+            case "settings.set":
+                {
+                    var key = GetString(p, "key") ?? "";
+                    var val = GetString(p, "value") ?? "";
+                    _db.SetSetting(key, val);
+
+                    if (key is "launcherHotkey" or "notesHotkey" or "clipboardHotkey")
+                        System.Windows.Application.Current.Dispatcher.Invoke(_hotkeys.ReloadAllHotkeys);
+                    else if (key == "replaceStartMenu")
+                        _winKey.SetEnabled(val == "true");
+                    else if (key == "replaceAltTab")
+                        _winKey.SetAltTabEnabled(val == "true");
+                    else if (key == "showInTray")
+                        System.Windows.Application.Current.Dispatcher.Invoke(() => _setTrayVisible(val == "true"));
+                    else if (key == "notesAlwaysOnTop")
+                        System.Windows.Application.Current.Dispatcher.Invoke(() => _setNotesTopmost(val == "true"));
+                    else if (key == "notesOpacity" && double.TryParse(val, System.Globalization.CultureInfo.InvariantCulture, out var nOp))
+                        System.Windows.Application.Current.Dispatcher.Invoke(() => _setNotesOpacity(Math.Clamp(nOp, 0.4, 1.0)));
+                    else if (key == "snippetAutoExpand")
+                        _snippets.ReloadSnippets();
+                    else if (key == "launchAtStartup")
+                        SetWindowsStartup(val == "true");
+                    else if (key is "appSearchScopes" or "appDeepSearch")
+                    {
+                        _ = Task.Run(() =>
+                        {
+                            var refreshed = _apps.GetApps(true);
+                            _broadcastEvent("apps:changed", refreshed);
+                        });
+                    }
+
+                    _broadcastEvent("settings:changed", new { key, value = val, all = _db.GetAllSettings(), systemAppearance = GetWindowsAppearance() });
+                    return _hotkeys.CurrentStatus;
+                }
+
+            case "themes.upsert":
+                {
+                    var theme = Deserialize<CustomThemeDto>(p);
+                    if (theme != null)
+                    {
+                        _db.UpsertCustomTheme(theme);
+                        _broadcastEvent("themes:changed", _db.GetCustomThemes());
+                    }
+                    return _db.GetCustomThemes();
+                }
+
+            case "overrides.upsert":
+                {
+                    var ov = Deserialize<CommandOverrideDto>(p);
+                    if (ov != null)
+                    {
+                        _db.UpsertCommandOverride(ov);
+                        System.Windows.Application.Current.Dispatcher.Invoke(_hotkeys.ReloadAllHotkeys);
+                        _broadcastEvent("overrides:changed", _db.GetCommandOverrides());
+                    }
+                    return _db.GetCommandOverrides();
+                }
+
+            case "frecency.record":
+                {
+                    var id = GetString(p, "itemId");
+                    if (!string.IsNullOrEmpty(id)) _db.RecordFrecency(id);
+                    return true;
+                }
+
+            // Applications & Games
+            case "apps.list":
+                return await Task.Run(() => _apps.GetApps(GetBool(p, "refresh", false)));
+
+            case "games.list":
+                return await Task.Run(() => _apps.DiscoverGames());
+
+            case "apps.launch":
+                {
+                    var path = GetString(p, "path") ?? "";
+                    var args = GetString(p, "arguments");
+                    var wd = GetString(p, "workingDirectory");
+                    var admin = GetBool(p, "asAdmin", false);
+                    var hide = GetBool(p, "hide", true);
+                    var ok = _apps.LaunchApp(path, args, wd, admin);
+                    if (ok && hide) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            case "apps.uninstall":
+                {
+                    var name = GetString(p, "name") ?? "";
+                    var path = GetString(p, "path") ?? "";
+                    var source = GetString(p, "source") ?? "desktop";
+                    System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    var (ok, message) = await Task.Run(() => _apps.UninstallApp(name, path, source));
+                    if (ok)
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            await Task.Delay(2500);
+                            _broadcastEvent("apps:changed", _apps.GetApps(true));
+                        });
+                    }
+                    return new { ok, message };
+                }
+
+            // Clipboard
+            case "clipboard.list":
+                return _db.GetClipboardItems(GetString(p, "query"), GetString(p, "kind"), GetInt(p, "limit", 250));
+
+            case "clipboard.copy":
+                return System.Windows.Application.Current.Dispatcher.Invoke(() => _clipboard.CopyItemToClipboard(GetLong(p, "id")));
+
+            case "clipboard.copyText":
+                return System.Windows.Application.Current.Dispatcher.Invoke(() => _clipboard.CopyTextToClipboard(GetString(p, "text") ?? ""));
+
+            case "clipboard.readText":
+                return System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : "");
+
+            case "clipboard.paste":
+                return await await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                    _clipboard.PasteItemAsync(GetLong(p, "id"), _hideLauncher));
+
+            case "clipboard.pasteText":
+                return await await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                    _clipboard.PasteTextAsync(GetString(p, "text") ?? "", _hideLauncher));
+
+            case "clipboard.pasteSequential":
+                return await await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                    _clipboard.PasteSequentialAsync(_hideLauncher));
+
+            case "clipboard.resetSequence":
+                _clipboard.ResetPasteSequence();
+                return true;
+
+            case "clipboard.togglePin":
+                _db.ToggleClipboardPin(GetLong(p, "id"));
+                return true;
+
+            case "clipboard.delete":
+                _db.DeleteClipboardItem(GetLong(p, "id"));
+                return true;
+
+            case "clipboard.clear":
+                _db.ClearClipboardHistory(GetBool(p, "includePinned", false));
+                return true;
+
+            // Snippets
+            case "snippets.list":
+                return _db.GetSnippets();
+
+            case "snippets.upsert":
+                {
+                    var dto = Deserialize<SnippetDto>(p) ?? throw new InvalidOperationException("Invalid snippet");
+                    var id = _db.UpsertSnippet(dto);
+                    _snippets.ReloadSnippets();
+                    return id;
+                }
+
+            case "snippets.delete":
+                _db.DeleteSnippet(GetLong(p, "id"));
+                _snippets.ReloadSnippets();
+                return true;
+
+            case "snippets.resolve":
+                {
+                    var content = GetString(p, "content") ?? "";
+                    var (text, _) = System.Windows.Application.Current.Dispatcher.Invoke(() => SnippetExpansionService.ResolvePlaceholders(content));
+                    return text;
+                }
+
+            // Quicklinks
+            case "quicklinks.list":
+                return _db.GetQuicklinks();
+
+            case "quicklinks.upsert":
+                return _db.UpsertQuicklink(Deserialize<QuicklinkDto>(p) ?? throw new InvalidOperationException("Invalid quicklink"));
+
+            case "quicklinks.delete":
+                _db.DeleteQuicklink(GetLong(p, "id"));
+                return true;
+
+            case "quicklinks.open":
+                {
+                    var url = GetString(p, "url") ?? "";
+                    var openWith = GetString(p, "openWith");
+                    if (url.Contains("{clipboard}", StringComparison.Ordinal))
+                    {
+                        var clip = System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                            System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : "");
+                        url = url.Replace("{clipboard}", Uri.EscapeDataString(clip));
+                    }
+                    var ok = _apps.LaunchApp(string.IsNullOrWhiteSpace(openWith) ? url : openWith!, string.IsNullOrWhiteSpace(openWith) ? null : url);
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            // Notes
+            case "notes.list":
+                return _db.GetNotes();
+
+            case "notes.upsert":
+                {
+                    var note = Deserialize<NoteDto>(p) ?? throw new InvalidOperationException("Invalid note");
+                    var saved = _db.UpsertNote(note);
+                    _broadcastEvent("notes:changed", _db.GetNotes());
+                    return saved;
+                }
+
+            case "notes.delete":
+                _db.DeleteNote(GetLong(p, "id"));
+                _broadcastEvent("notes:changed", _db.GetNotes());
+                return true;
+
+            // File Search
+            case "files.search":
+                return await Task.Run(() => _files.Search(GetString(p, "query") ?? "", GetInt(p, "limit", 60)));
+
+            case "files.preview":
+                return await Task.Run(() => _files.GetPreview(GetString(p, "path") ?? ""));
+
+            case "files.open":
+                {
+                    var ok = _files.OpenPath(GetString(p, "path") ?? "");
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            case "files.reveal":
+                {
+                    var ok = _files.RevealInExplorer(GetString(p, "path") ?? "");
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            case "files.terminal":
+                {
+                    var ok = _files.OpenInTerminal(GetString(p, "path") ?? "");
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            // Window Management
+            case "wm.execute":
+                {
+                    var layout = GetString(p, "layout") ?? "";
+                    var hwndVal = GetLong(p, "hwnd");
+                    nint? overrideHwnd = hwndVal > 0 ? new nint(hwndVal) : null;
+                    return System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        _hideLauncher();
+                        return _windowManager.ExecuteLayout(layout, overrideHwnd);
+                    });
+                }
+
+            case "wm.listWindows":
+                {
+                    var mainHwnd = System.Windows.Application.Current.Dispatcher.Invoke(_getMainHandle);
+                    return await Task.Run(() => _windowManager.ListOpenWindowsDetailed(_apps, mainHwnd));
+                }
+
+            case "wm.focusWindow":
+                {
+                    var hwndVal = GetLong(p, "hwnd");
+                    if (hwndVal <= 0) return false;
+                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        _hideLauncher();
+                        Win32Native.ForceForeground(new nint(hwndVal));
+                    });
+                    return true;
+                }
+
+            case "wm.closeWindow":
+                return _windowManager.CloseWindow(new nint(GetLong(p, "hwnd")));
+
+            case "wm.minimizeWindow":
+                return _windowManager.MinimizeWindow(new nint(GetLong(p, "hwnd")));
+
+            case "wm.toggleTopmost":
+                {
+                    var hwndVal = GetLong(p, "hwnd");
+                    var target = hwndVal > 0 ? new nint(hwndVal) : _windowManager.LastTargetWindow;
+                    return _windowManager.ToggleAlwaysOnTop(target);
+                }
+
+            // System & Processes
+            case "system.execute":
+                {
+                    var action = GetString(p, "action") ?? "";
+                    var arg = GetString(p, "argument");
+                    if ((_db.GetSetting("confirmDestructive") ?? "true") == "true" &&
+                        action is "shutdown" or "restart" or "sign-out" or "empty-trash")
+                    {
+                        var label = action switch
+                        {
+                            "shutdown" => "Shut down computer now?",
+                            "restart" => "Restart computer now?",
+                            "sign-out" => "Sign out of Windows now?",
+                            _ => "Permanently empty the Recycle Bin?"
+                        };
+                        var confirm = System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                            System.Windows.MessageBox.Show(
+                                label,
+                                "Confirm Action",
+                                System.Windows.MessageBoxButton.YesNo,
+                                System.Windows.MessageBoxImage.Warning));
+                        if (confirm != System.Windows.MessageBoxResult.Yes)
+                            return new { ok = false, message = "Cancelled" };
+                    }
+                    var (ok, msg) = await Task.Run(() => _system.Execute(action, arg));
+                    if (ok && GetBool(p, "hide", true) && action != "my-ip")
+                        System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return new { ok, message = msg };
+                }
+
+            case "system.processes":
+                return await Task.Run(() => _system.GetProcesses());
+
+            case "system.killProcess":
+                return _system.KillProcess(GetInt(p, "pid", 0));
+
+            // AppControl Extension
+            case "appcontrol.snapshot":
+                return await Task.Run(() => _appControl.GetSnapshot());
+
+            case "appcontrol.events":
+                return await Task.Run(() => _appControl.GetEvents());
+
+            case "appcontrol.rules":
+                return await Task.Run(() => _appControl.GetRules());
+
+            case "appcontrol.startup":
+                return await Task.Run(() => _appControl.GetStartupApps());
+
+            case "appcontrol.suspend":
+                {
+                    var (ok, message) = await Task.Run(() => _appControl.SuspendOrResume(GetIntArray(p, "pids"), true));
+                    return new { ok, message };
+                }
+
+            case "appcontrol.resume":
+                {
+                    var (ok, message) = await Task.Run(() => _appControl.SuspendOrResume(GetIntArray(p, "pids"), false));
+                    return new { ok, message };
+                }
+
+            case "appcontrol.setPriority":
+                {
+                    var prio = GetString(p, "priority") ?? "Normal";
+                    var (ok, message) = await Task.Run(() => _appControl.SetPriority(GetIntArray(p, "pids"), prio));
+                    return new { ok, message };
+                }
+
+            case "appcontrol.setEcoMode":
+                {
+                    var enable = GetBool(p, "enable", true);
+                    var (ok, message) = await Task.Run(() => _appControl.SetEfficiencyMode(GetIntArray(p, "pids"), enable));
+                    return new { ok, message };
+                }
+
+            case "appcontrol.setFirewallBlock":
+                {
+                    var name = GetString(p, "name") ?? "";
+                    var exePath = GetString(p, "executablePath") ?? "";
+                    var block = GetBool(p, "block", true);
+                    var (ok, message) = await Task.Run(() => _appControl.SetFirewallBlock(name, exePath, block));
+                    return new { ok, message };
+                }
+
+            case "appcontrol.kill":
+                return await Task.Run(() => _appControl.KillApp(GetIntArray(p, "pids")));
+
+            case "appcontrol.removeStartup":
+                {
+                    var loc = GetString(p, "location") ?? "HKCU";
+                    var name = GetString(p, "name") ?? "";
+                    var (ok, message) = await Task.Run(() => _appControl.RemoveStartupApp(loc, name));
+                    return new { ok, message };
+                }
+
+            case "dictionary.define":
+                return await _system.DefineWordAsync(GetString(p, "word") ?? "");
+
+            // Scripts
+            case "scripts.list":
+                return await Task.Run(() => _scripts.ListScripts());
+
+            case "scripts.run":
+                {
+                    var path = GetString(p, "path") ?? "";
+                    List<string>? args = null;
+                    if (p.HasValue && p.Value.TryGetProperty("args", out var argsEl) && argsEl.ValueKind == JsonValueKind.Array)
+                        args = argsEl.EnumerateArray().Select(x => x.GetString() ?? "").ToList();
+                    return await _scripts.RunScriptAsync(path, args);
+                }
+
+            case "scripts.openFolder":
+                return _files.RevealInExplorer(_db.ScriptsDirectory);
+
+            // Color Picker & History
+            case "color.pick":
+                {
+                    System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    await Task.Delay(120);
+                    var picked = await _colorPicker.PickColorAsync();
+                    System.Windows.Application.Current.Dispatcher.Invoke(_showLauncher);
+                    return picked;
+                }
+
+            case "color.history":
+                return _db.GetColorHistory();
+
+            // Calculator History
+            case "calc.history":
+                return _db.GetCalculatorHistory();
+
+            case "calc.addHistory":
+                _db.AddCalculatorHistory(GetString(p, "expression") ?? "", GetString(p, "result") ?? "", GetString(p, "kind") ?? "math");
+                return true;
+
+            // Focus Timer
+            case "focus.sessions":
+                return _db.GetFocusSessions();
+
+            case "focus.addSession":
+                _db.AddFocusSession(GetString(p, "label") ?? "Focus", GetInt(p, "durationMinutes", 25), GetBool(p, "completed", true));
+                return _db.GetFocusSessions();
+
+            // Backup & Data folder
+            case "data.openFolder":
+                return _files.OpenPath(_db.DataDirectory);
+
+            case "data.exportBackup":
+                return _db.ExportBackupJson();
+
+            case "data.importBackup":
+                _db.ImportBackupJson(GetString(p, "json") ?? "{}");
+                System.Windows.Application.Current.Dispatcher.Invoke(_hotkeys.ReloadAllHotkeys);
+                _snippets.ReloadSnippets();
+                _broadcastEvent("settings:changed", new { all = _db.GetAllSettings() });
+                return true;
+
+            // Extension System & Store
+            case "extensions.list":
+                return new
+                {
+                    states = _extensions.GetInstallStates(),
+                    local = _extensions.ListLocalExtensions(),
+                    directory = _extensions.ExtensionsDirectory
+                };
+
+            case "extensions.setInstalled":
+                {
+                    var id = GetString(p, "id") ?? "";
+                    var inst = GetBool(p, "installed", true);
+                    if (!string.IsNullOrWhiteSpace(id))
+                        _extensions.SetInstalled(id, inst);
+                    var states = _extensions.GetInstallStates();
+                    _broadcastEvent("extensions:changed", new { states, local = _extensions.ListLocalExtensions() });
+                    return states;
+                }
+
+            case "extensions.createSample":
+                {
+                    var dir = _extensions.CreateSampleExtension();
+                    _files.OpenPath(dir);
+                    var states = _extensions.GetInstallStates();
+                    var local = _extensions.ListLocalExtensions();
+                    _broadcastEvent("extensions:changed", new { states, local });
+                    return new { dir, states, local };
+                }
+
+            case "extensions.openFolder":
+                return _files.OpenPath(_extensions.ExtensionsDirectory);
+
+            case "extensions.runCustom":
+                {
+                    var folder = GetString(p, "folderPath") ?? "";
+                    var cmd = Deserialize<CustomExtensionCommandDto>(p?.TryGetProperty("command", out var cEl) == true ? cEl : null);
+                    var arg = GetString(p, "argument");
+                    if (cmd == null) throw new InvalidOperationException("Invalid custom command");
+                    return await _extensions.RunCustomCommandAsync(folder, cmd, arg);
+                }
+
+            // Google Chrome Extension
+            case "chrome.search":
+                return await Task.Run(() => _chrome.Search(GetString(p, "query") ?? "", GetString(p, "kind") ?? "all", GetInt(p, "limit", 150)));
+
+            case "chrome.open":
+                {
+                    var ok = _chrome.OpenInChrome(GetString(p, "url") ?? "");
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            case "chrome.focusTab":
+                {
+                    var hwnd = GetLong(p, "windowHandle");
+                    var tabIdx = GetInt(p, "tabIndex", -1);
+                    var title = GetString(p, "title") ?? "";
+                    var ok = await Task.Run(() => _chrome.FocusTab(hwnd, tabIdx, title));
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            case "chrome.closeTab":
+                return await Task.Run(() => _chrome.CloseTab(GetLong(p, "windowHandle"), GetInt(p, "tabIndex", -1), GetString(p, "title") ?? ""));
+
+            case "chrome.newTab":
+                {
+                    var ok = _chrome.OpenNewTab();
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            case "chrome.readPage":
+                return await Task.Run(() => _chrome.ReadPageContent(GetLong(p, "windowHandle"), GetString(p, "url")));
+
+            case "chrome.openIncognito":
+                {
+                    var ok = _chrome.OpenInChromeIncognito(GetString(p, "url") ?? "");
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            // Google Search Suggestions & Translate
+            case "google.suggest":
+                return await _system.GoogleSuggestAsync(GetString(p, "query") ?? "");
+
+            case "translate.run":
+                return await _system.TranslateAsync(GetString(p, "text") ?? "", GetString(p, "sourceLang") ?? "auto", GetString(p, "targetLang") ?? "es");
+
+            // Screen Capture
+            case "capture.fullScreen":
+                System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                await Task.Delay(160);
+                return System.Windows.Application.Current.Dispatcher.Invoke(() => _capture.CaptureFullScreen());
+
+            case "capture.activeWindow":
+                System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                await Task.Delay(160);
+                return System.Windows.Application.Current.Dispatcher.Invoke(() => _capture.CaptureActiveWindow());
+
+            case "capture.area":
+                System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                await Task.Delay(160);
+                return await _capture.CaptureAreaAsync();
+
+            case "capture.list":
+                return await Task.Run(() => _capture.ListCaptures());
+
+            // Tray status (e.g. Pomodoro live countdown)
+            case "tray.setStatus":
+                {
+                    var status = GetString(p, "status") ?? "nstart77";
+                    System.Windows.Application.Current.Dispatcher.Invoke(() => _setTrayStatus(status));
+                    return true;
+                }
+
+            default:
+                throw new InvalidOperationException($"Unknown bridge method: {method}");
+        }
+    }
+
+    private static string GetWindowsAppearance()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            var val = key?.GetValue("AppsUseLightTheme");
+            if (val is int i && i == 1) return "light";
+        }
+        catch { }
+        return "dark";
+    }
+
+    private static void SetWindowsStartup(bool enable)
+    {
+        try
+        {
+            const string runKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+            using var key = Registry.CurrentUser.OpenSubKey(runKey, writable: true);
+            if (key == null) return;
+            if (enable)
+            {
+                var exe = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exe))
+                    key.SetValue("nstart77", $"\"{exe}\"");
+                key.DeleteValue("RaycastPersonal", throwOnMissingValue: false);
+            }
+            else
+            {
+                key.DeleteValue("nstart77", throwOnMissingValue: false);
+                key.DeleteValue("RaycastPersonal", throwOnMissingValue: false);
+            }
+        }
+        catch { }
+    }
+
+    private static string? GetString(JsonElement? p, string name)
+    {
+        if (!p.HasValue || p.Value.ValueKind != JsonValueKind.Object) return null;
+        return p.Value.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+    }
+
+    private static bool GetBool(JsonElement? p, string name, bool def = false)
+    {
+        if (!p.HasValue || p.Value.ValueKind != JsonValueKind.Object) return def;
+        if (!p.Value.TryGetProperty(name, out var el)) return def;
+        return el.ValueKind == JsonValueKind.True || (el.ValueKind == JsonValueKind.String && el.GetString() == "true");
+    }
+
+    private static int GetInt(JsonElement? p, string name, int def = 0)
+    {
+        if (!p.HasValue || p.Value.ValueKind != JsonValueKind.Object) return def;
+        return p.Value.TryGetProperty(name, out var el) && el.TryGetInt32(out var v) ? v : def;
+    }
+
+    private static long GetLong(JsonElement? p, string name, long def = 0)
+    {
+        if (!p.HasValue || p.Value.ValueKind != JsonValueKind.Object) return def;
+        return p.Value.TryGetProperty(name, out var el) && el.TryGetInt64(out var v) ? v : def;
+    }
+
+    private static double GetDouble(JsonElement? p, string name, double def = 0)
+    {
+        if (!p.HasValue || p.Value.ValueKind != JsonValueKind.Object) return def;
+        return p.Value.TryGetProperty(name, out var el) && el.TryGetDouble(out var v) ? v : def;
+    }
+
+    private static T? Deserialize<T>(JsonElement? p)
+    {
+        if (!p.HasValue) return default;
+        return JsonSerializer.Deserialize<T>(p.Value.GetRawText(), JsonOpts);
+    }
+
+    private static int[] GetIntArray(JsonElement? p, string name)
+    {
+        if (!p.HasValue || p.Value.ValueKind != JsonValueKind.Object) return Array.Empty<int>();
+        if (!p.Value.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.Array) return Array.Empty<int>();
+        var list = new List<int>();
+        foreach (var item in el.EnumerateArray())
+        {
+            if (item.TryGetInt32(out int v)) list.Add(v);
+        }
+        return list.ToArray();
+    }
+}

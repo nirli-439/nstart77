@@ -1,0 +1,406 @@
+using Microsoft.Win32;
+using Microsoft.Web.WebView2.Core;
+using RaycastPersonal.Services;
+using RaycastPersonal.Windows;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Forms;
+using System.Windows.Interop;
+using Application = System.Windows.Application;
+
+namespace RaycastPersonal;
+
+public partial class App : Application
+{
+    private const string SingleInstanceMutexName = "nstart77_SingleInstance_Mutex";
+    private const string ShowLauncherEventName = "nstart77_ShowLauncher_Event";
+
+    private Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _showEvent;
+    private CancellationTokenSource? _showEventCts;
+    private NotifyIcon? _trayIcon;
+    private Icon? _trayIconGraphic;
+
+    private DatabaseService? _db;
+    private HotkeyService? _hotkeys;
+    private WindowManagerService? _windowManager;
+    private AppScannerService? _apps;
+    private ClipboardMonitorService? _clipboard;
+    private SnippetExpansionService? _snippets;
+    private FileSearchService? _files;
+    private SystemCommandService? _system;
+    private ScriptCommandService? _scripts;
+    private ColorPickerService? _colorPicker;
+    private WinKeyInterceptorService? _winKey;
+    private ChromeExtensionService? _chrome;
+    private ExtensionService? _extensions;
+    private ScreenCaptureService? _capture;
+    private AppControlService? _appControl;
+    private BridgeDispatcher? _dispatcher;
+
+    private MainWindow? _mainWindow;
+    private NotesWindow? _notesWindow;
+    private SettingsWindow? _settingsWindow;
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool createdNew);
+        if (!createdNew)
+        {
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(ShowLauncherEventName, out var existingEvent))
+                {
+                    using (existingEvent)
+                        existingEvent.Set();
+                }
+            }
+            catch { }
+            Shutdown();
+            return;
+        }
+
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowLauncherEventName);
+        _showEventCts = new CancellationTokenSource();
+        var showToken = _showEventCts.Token;
+        var showListener = new Thread(() =>
+        {
+            var handles = new WaitHandle[] { _showEvent, showToken.WaitHandle };
+            while (!showToken.IsCancellationRequested)
+            {
+                int signaled = WaitHandle.WaitAny(handles);
+                if (signaled != 0) break;
+                try { Dispatcher.BeginInvoke(() => ShowLauncherWithRoute(null)); } catch { }
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "SingleInstanceWakeListener"
+        };
+        showListener.Start();
+
+        DispatcherUnhandledException += (_, args) =>
+        {
+            LogError("DispatcherUnhandledException", args.Exception);
+            args.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex) LogError("UnhandledException", ex);
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            LogError("UnobservedTaskException", args.Exception);
+            args.SetObserved();
+        };
+
+        try
+        {
+            _db = new DatabaseService();
+        _windowManager = new WindowManagerService(_db);
+        _apps = new AppScannerService(_db);
+        _apps.WarmupAsync();
+        _clipboard = new ClipboardMonitorService(_db, _windowManager);
+        _snippets = new SnippetExpansionService(_db, _clipboard);
+        _files = new FileSearchService(_db);
+        _system = new SystemCommandService();
+        _scripts = new ScriptCommandService(_db);
+        _colorPicker = new ColorPickerService(_db, _clipboard);
+        _winKey = new WinKeyInterceptorService(_db);
+        _chrome = new ChromeExtensionService();
+        _extensions = new ExtensionService(_db);
+        _capture = new ScreenCaptureService(_db, _clipboard, _windowManager);
+        _appControl = new AppControlService(_db, _apps);
+        _hotkeys = new HotkeyService(_db);
+
+        var wv2Data = Path.Combine(_db.DataDirectory, "WebView2");
+        Directory.CreateDirectory(wv2Data);
+        var env = await CoreWebView2Environment.CreateAsync(null, wv2Data);
+
+        _dispatcher = new BridgeDispatcher(
+            _db, _hotkeys, _windowManager, _apps, _clipboard, _snippets, _files, _system, _scripts, _colorPicker, _winKey,
+            _chrome, _extensions, _capture, _appControl,
+            getMainHandle: () => _mainWindow != null ? new WindowInteropHelper(_mainWindow).Handle : 0,
+            showLauncher: ToggleOrShowLauncher,
+            hideLauncher: () =>
+            {
+                _winKey?.CancelAltTabSession();
+                _mainWindow?.SetSuppressDeactivate(false);
+                _mainWindow?.HideLauncher();
+            },
+            setLauncherHeight: h => _mainWindow?.SetLauncherHeight(h),
+            toggleNotes: noteId => _notesWindow?.Toggle(noteId),
+            hideNotes: () => _notesWindow?.Hide(),
+            setNotesTopmost: top => { if (_notesWindow != null) _notesWindow.Topmost = top; },
+            setNotesOpacity: op => { if (_notesWindow != null) _notesWindow.Opacity = op; },
+            openSettings: tab => _settingsWindow?.OpenTab(tab),
+            setTrayStatus: status =>
+            {
+                if (_trayIcon == null) return;
+                _trayIcon.Text = status.Length > 63 ? status[..63] : status;
+            },
+            setTrayVisible: visible =>
+            {
+                if (_trayIcon != null) _trayIcon.Visible = visible;
+            },
+            broadcastEvent: BroadcastEvent,
+            quitApp: QuitApp
+        );
+
+        _mainWindow = new MainWindow(_dispatcher, _db, env);
+        _notesWindow = new NotesWindow(_dispatcher, _db, env);
+        _settingsWindow = new SettingsWindow(_dispatcher, _db, env);
+
+        _clipboard.ItemCaptured += item => BroadcastEvent("clipboard:updated", item);
+        _clipboard.Initialize();
+        _snippets.Start();
+        _winKey.StartMenuTriggered += ToggleLauncher;
+        _winKey.AltTabTriggered += reverse =>
+        {
+            _mainWindow?.SetSuppressDeactivate(true);
+            ShowLauncherWithRoute(reverse ? "alttab:prev" : "alttab:next");
+        };
+        _winKey.AltTabStepped += delta => _mainWindow?.SendEvent("switcher:step", new { delta });
+        _winKey.AltTabSelectIndex += index =>
+        {
+            _mainWindow?.SetSuppressDeactivate(false);
+            _mainWindow?.SendEvent("switcher:selectIndex", new { index });
+        };
+        _winKey.AltTabCommitted += () =>
+        {
+            _mainWindow?.SetSuppressDeactivate(false);
+            _mainWindow?.SendEvent("switcher:commit", null);
+        };
+        _winKey.AltTabCancelled += () =>
+        {
+            _mainWindow?.SetSuppressDeactivate(false);
+            _mainWindow?.HideLauncher();
+        };
+        _winKey.Start();
+
+        _hotkeys.HotkeyPressed += OnHotkeyPressed;
+        _hotkeys.StatusChanged += status => BroadcastEvent("hotkey:status", status);
+        _hotkeys.Initialize();
+
+        SetupTrayIcon();
+
+        // Pre-warm main window off-screen briefly or show on startup unless --minimized
+        bool minimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
+        if (!minimized)
+        {
+            ShowLauncherWithRoute(null);
+        }
+        }
+        catch (Exception ex)
+        {
+            LogError("OnStartup", ex);
+        }
+    }
+
+    private void OnHotkeyPressed(string actionKey)
+    {
+        if (actionKey == "launcher:toggle")
+        {
+            ToggleLauncher();
+        }
+        else if (actionKey == "notes:toggle")
+        {
+            _notesWindow?.Toggle();
+        }
+        else if (actionKey == "clipboard:open")
+        {
+            ShowLauncherWithRoute("clipboard");
+        }
+        else if (actionKey.StartsWith("cmd:", StringComparison.Ordinal))
+        {
+            var cmdId = actionKey[4..];
+            if (cmdId.StartsWith("wm:", StringComparison.Ordinal))
+            {
+                _windowManager?.CaptureForegroundWindow(GetOwnHandles());
+                _windowManager?.ExecuteLayout(cmdId[3..]);
+            }
+            else if (cmdId.StartsWith("app:", StringComparison.Ordinal) || cmdId.StartsWith("game:", StringComparison.Ordinal))
+            {
+                var app = _apps?.GetAppById(cmdId);
+                if (app != null)
+                {
+                    var mode = _db?.GetSetting("appHotkeyAction") ?? "launch";
+                    if (mode == "toggle" && !app.Path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) && app.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var procName = Path.GetFileNameWithoutExtension(app.Path);
+                        var hwnd = Win32Native.FindVisibleWindowByProcessName(procName);
+                        if (hwnd != 0)
+                        {
+                            if (Win32Native.GetForegroundWindow() == hwnd)
+                                Win32Native.ShowWindow(hwnd, Win32Native.SW_MINIMIZE);
+                            else
+                                Win32Native.ForceForeground(hwnd);
+                            return;
+                        }
+                    }
+                    _apps?.LaunchApp(app.Path, app.Arguments, app.WorkingDirectory);
+                }
+            }
+            else
+            {
+                ShowLauncherWithRoute($"run:{cmdId}");
+            }
+        }
+    }
+
+    private void ToggleLauncher()
+    {
+        if (_mainWindow == null) return;
+        if (_mainWindow.IsVisible)
+            _mainWindow.HideLauncher();
+        else
+            ShowLauncherWithRoute(null);
+    }
+
+    private void ToggleOrShowLauncher()
+    {
+        if (_mainWindow == null) return;
+        if (!_mainWindow.IsVisible)
+            ShowLauncherWithRoute(null);
+    }
+
+    private void ShowLauncherWithRoute(string? route)
+    {
+        if (_mainWindow == null || _windowManager == null) return;
+        _windowManager.CaptureForegroundWindow(GetOwnHandles());
+        _mainWindow.ShowLauncher(route);
+    }
+
+    private nint[] GetOwnHandles()
+    {
+        var list = new List<nint>();
+        if (_mainWindow != null) list.Add(new WindowInteropHelper(_mainWindow).Handle);
+        if (_notesWindow != null) list.Add(new WindowInteropHelper(_notesWindow).Handle);
+        if (_settingsWindow != null) list.Add(new WindowInteropHelper(_settingsWindow).Handle);
+        return list.ToArray();
+    }
+
+    private void BroadcastEvent(string name, object? payload)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _mainWindow?.SendEvent(name, payload);
+            _notesWindow?.SendEvent(name, payload);
+            _settingsWindow?.SendEvent(name, payload);
+        });
+    }
+
+    private void SetupTrayIcon()
+    {
+        _trayIconGraphic = LoadBrandIcon();
+
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Open Launcher", null, (_, _) => ShowLauncherWithRoute(null));
+        menu.Items.Add("Clipboard History", null, (_, _) => ShowLauncherWithRoute("clipboard"));
+        menu.Items.Add("Floating Notes", null, (_, _) => _notesWindow?.Toggle());
+        menu.Items.Add("Settings & Themes...", null, (_, _) => _settingsWindow?.OpenTab("general"));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Quit", null, (_, _) => QuitApp());
+
+        _trayIcon = new NotifyIcon
+        {
+            Icon = _trayIconGraphic,
+            Text = "nstart77",
+            ContextMenuStrip = menu
+        };
+        _trayIcon.MouseClick += (_, args) =>
+        {
+            if (args.Button == MouseButtons.Left)
+                ToggleLauncher();
+        };
+
+        // Set Visible = true strictly AFTER Icon, Text, and ContextMenuStrip are assigned
+        _trayIcon.Visible = (_db?.GetSetting("showInTray") ?? "true") == "true";
+
+        // Ensure Windows 11 shows the icon directly in the tray rather than hiding it in overflow
+        _ = PromoteTrayIconInWindows11Async();
+    }
+
+    private static Icon LoadBrandIcon()
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            using var stream = asm.GetManifestResourceStream("RaycastPersonal.app.ico");
+            if (stream != null)
+                return new Icon(stream);
+        }
+        catch { }
+
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+            {
+                var extracted = Icon.ExtractAssociatedIcon(exePath);
+                if (extracted != null) return extracted;
+            }
+        }
+        catch { }
+
+        return SystemIcons.Application;
+    }
+
+    private static async Task PromoteTrayIconInWindows11Async()
+    {
+        await Task.Delay(600);
+        try
+        {
+            using var root = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings", writable: false);
+            if (root == null) return;
+            foreach (var subName in root.GetSubKeyNames())
+            {
+                using var sub = Registry.CurrentUser.OpenSubKey($@"Control Panel\NotifyIconSettings\{subName}", writable: true);
+                var exe = sub?.GetValue("ExecutablePath") as string;
+                if (!string.IsNullOrEmpty(exe) && exe.EndsWith("nstart77.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    sub?.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                }
+            }
+        }
+        catch { }
+    }
+
+    private void LogError(string context, Exception ex)
+    {
+        try
+        {
+            var dir = _db?.DataDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "nstart77");
+            Directory.CreateDirectory(dir);
+            var logPath = Path.Combine(dir, "error.log");
+            File.AppendAllText(logPath, $"[{DateTime.Now:O}] {context}: {ex}\n\n");
+        }
+        catch { }
+    }
+
+    private void QuitApp()
+    {
+        try { _showEventCts?.Cancel(); } catch { }
+        try { _showEvent?.Set(); } catch { }
+        try { _showEvent?.Dispose(); } catch { }
+        try { _showEventCts?.Dispose(); } catch { }
+        if (_trayIcon != null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+        }
+        _trayIconGraphic?.Dispose();
+        _appControl?.Dispose();
+        _hotkeys?.Dispose();
+        _winKey?.Dispose();
+        _snippets?.Dispose();
+        _clipboard?.Dispose();
+        _singleInstanceMutex?.ReleaseMutex();
+        _singleInstanceMutex?.Dispose();
+        Shutdown();
+    }
+}

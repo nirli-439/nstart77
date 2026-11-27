@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Command, Compass,
+  AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Coins, Command, Compass,
   Cpu, Download, Eye, EyeOff, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
-  Link2, Paintbrush, Plus, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
+  Link2, Paintbrush, Plus, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
   Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
 } from 'lucide-react';
 import {
-  AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, FileIndexStatus, GoogleDriveIndexStatus, HotkeyStatus, isWebViewHost, KeyRemapRule,
+  AppInfo, BootstrapData, callBridge, CommandOverride, CurrencyConfig, CurrencyRatesResponse, CustomTheme, FileIndexStatus, GoogleDriveIndexStatus, HotkeyStatus, isWebViewHost, KeyRemapRule,
   onBridgeEvent, UpdateCheckInfo, UpdateProgressEvent,
 } from '../lib/bridge';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
+import { CURRENCY_CATALOG, DEFAULT_CURRENCIES, getEffectiveRate, parseCurrenciesSetting } from '../lib/calculator';
 import { PERSONAL_COMMANDS, PersonalCommandDef } from '../data/commands';
 
 type NavId =
@@ -75,7 +76,7 @@ const NAV_ITEMS: NavDef[] = [
   { id: 'appcontrol', label: 'AppControl', section: 'ext', extensionId: 'appcontrol', iconBg: 'linear-gradient(180deg, #10B981, #047857)', keywords: ['appcontrol', 'freeze', 'eco mode', 'firewall', 'startup', 'process'], renderIcon: () => <Cpu size={12} color="#fff" /> },
   { id: 'applications', label: 'Applications', section: 'ext', iconBg: 'linear-gradient(180deg, #3B82F6, #1D4ED8)', keywords: ['apps', 'scopes', 'deep search', 'exe', 'launch'], renderIcon: () => <AppWindow size={12} color="#fff" /> },
   { id: 'browser', label: 'Browser', section: 'ext', extensionId: 'google-chrome', iconBg: 'linear-gradient(180deg, #0EA5E9, #0369A1)', keywords: ['chrome', 'bookmarks', 'history'], renderIcon: () => <Compass size={12} color="#fff" /> },
-  { id: 'calculator', label: 'Calculator', section: 'ext', iconBg: 'linear-gradient(180deg, #F59E0B, #B45309)', keywords: ['math', 'units', 'currency', 'timezone'], renderIcon: () => <Sliders size={12} color="#fff" /> },
+  { id: 'calculator', label: 'Calculator', section: 'ext', iconBg: 'linear-gradient(180deg, #F59E0B, #B45309)', keywords: ['math', 'units', 'currency', 'exchange', 'rates', 'usd', 'ils', 'eur', 'timezone'], renderIcon: () => <Sliders size={12} color="#fff" /> },
   { id: 'clipboard', label: 'Clipboard History', section: 'ext', iconBg: 'linear-gradient(180deg, #F97316, #C2410C)', keywords: ['copy', 'paste', 'ocr', 'retention', 'excluded apps'], renderIcon: () => <Clipboard size={12} color="#fff" /> },
   { id: 'developer', label: 'Developer', section: 'ext', extensionId: 'color-picker', iconBg: 'linear-gradient(180deg, #10B981, #047857)', keywords: ['color picker', 'kill process'], renderIcon: () => <Code2 size={12} color="#fff" /> },
   { id: 'emoji', label: 'Emoji & Symbols', section: 'ext', iconBg: 'linear-gradient(180deg, #EC4899, #BE185D)', keywords: ['skin tone', 'unicode'], renderIcon: () => <Smile size={12} color="#fff" /> },
@@ -373,6 +374,13 @@ export const SettingsApp: React.FC = () => {
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
   const [fileIndex, setFileIndex] = useState<FileIndexStatus | null>(null);
+  const [currencyRates, setCurrencyRates] = useState<CurrencyRatesResponse | null>(null);
+  const [refreshingRates, setRefreshingRates] = useState(false);
+  const [addCurrencyCode, setAddCurrencyCode] = useState('');
+  const [customCurCode, setCustomCurCode] = useState('');
+  const [customCurSymbol, setCustomCurSymbol] = useState('');
+  const [customCurName, setCustomCurName] = useState('');
+  const [customCurRate, setCustomCurRate] = useState('');
 
   const [studio, setStudio] = useState<CustomTheme>({
     id: 'custom-personal',
@@ -423,6 +431,7 @@ export const SettingsApp: React.FC = () => {
     callBridge<UpdateCheckInfo>('update.status').then((u) => { if (u) setUpdateInfo(u); }).catch(() => {});
     callBridge<FileIndexStatus>('files.indexStatus').then((f) => { if (f) setFileIndex(f); }).catch(() => {});
     callBridge<GoogleDriveIndexStatus>('gdrive.status').then((g) => { if (g) setGdriveIndex(g); }).catch(() => {});
+    callBridge<CurrencyRatesResponse>('calc.currencyRates').then((r) => { if (r) setCurrencyRates(r); }).catch(() => {});
 
     const u1 = onBridgeEvent<{ tab: string }>('settings:tab', (p) => {
       if (p?.tab) {
@@ -455,6 +464,9 @@ export const SettingsApp: React.FC = () => {
     const u9 = onBridgeEvent<GoogleDriveIndexStatus>('gdrive:indexProgress', (st) => {
       if (st) setGdriveIndex(st);
     });
+    const u10 = onBridgeEvent<CurrencyRatesResponse>('currency:ratesUpdated', (res) => {
+      if (res) setCurrencyRates(res);
+    });
     return () => {
       u1();
       u2();
@@ -465,6 +477,7 @@ export const SettingsApp: React.FC = () => {
       u7();
       u8();
       u9();
+      u10();
     };
   }, []);
 
@@ -2004,7 +2017,258 @@ export const SettingsApp: React.FC = () => {
                 </>
               );
             })()}
-            {nav === 'calculator' && commandsForPage((c) => c.category === 'Calculator')}
+            {nav === 'calculator' && (() => {
+              const currencies = parseCurrenciesSetting(settings.calculatorCurrencies);
+              const saveCurrencies = (next: CurrencyConfig[]) => {
+                updateSetting('calculatorCurrencies', JSON.stringify(next));
+              };
+              const availableToAdd = CURRENCY_CATALOG.filter(
+                (cat) => !currencies.some((c) => c.code === cat.code)
+              );
+              const selectedAddCode =
+                addCurrencyCode && availableToAdd.some((c) => c.code === addCurrencyCode)
+                  ? addCurrencyCode
+                  : availableToAdd[0]?.code ?? '';
+              const rateCtx = {
+                currencies,
+                liveRates: currencyRates?.rates,
+                ratesUpdatedAt: currencyRates?.updatedAt,
+                ratesSource: currencyRates?.source,
+              };
+
+              return (
+                <>
+                  <div className="ray-settings-group">
+                    <Row
+                      title="Default Target Currency"
+                      desc="Used when typing shorthand like $100, €50, or 250 ils in the search bar"
+                    >
+                      <select
+                        className="ray-input"
+                        style={{ width: 170 }}
+                        value={settings.defaultCurrency ?? currencies[1]?.code ?? currencies[0]?.code ?? 'ILS'}
+                        onChange={(e) => {
+                          updateSetting('defaultCurrency', e.target.value);
+                          flash(`Default target set to ${e.target.value}`);
+                        }}
+                      >
+                        {currencies.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.code} — {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Row>
+                    <Row
+                      title="Live Exchange Rates"
+                      desc={
+                        currencyRates?.updatedAt
+                          ? `Source: ${currencyRates.source === 'live' ? 'Live online' : 'Cached'} · Updated ${new Date(currencyRates.updatedAt).toLocaleString()}`
+                          : 'Using built-in offline reference rates until refreshed'
+                      }
+                    >
+                      <button
+                        className="ray-btn"
+                        disabled={refreshingRates}
+                        onClick={async () => {
+                          setRefreshingRates(true);
+                          try {
+                            const res = await callBridge<CurrencyRatesResponse>('calc.currencyRates', { force: true });
+                            if (res) setCurrencyRates(res);
+                            flash(res?.source === 'live' ? 'Live exchange rates updated' : 'Using offline/cached rates');
+                          } finally {
+                            setRefreshingRates(false);
+                          }
+                        }}
+                      >
+                        <RefreshCw size={13} /> {refreshingRates ? 'Refreshing...' : 'Refresh Rates'}
+                      </button>
+                    </Row>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 6 }}>
+                    <div>
+                      <div className="ray-settings-section-title" style={{ margin: 0 }}>Currencies ({currencies.length})</div>
+                      <div className="ray-settings-row-desc" style={{ marginTop: 2 }}>
+                        Shown as quick conversion chips in the search bar · Leave custom rate blank to use live market rate
+                      </div>
+                    </div>
+                    <button
+                      className="ray-btn"
+                      onClick={() => {
+                        saveCurrencies(DEFAULT_CURRENCIES);
+                        flash('Reset currencies to defaults');
+                      }}
+                    >
+                      <RotateCcw size={13} /> Reset Defaults
+                    </button>
+                  </div>
+
+                  <div className="ray-settings-group">
+                    {currencies.map((cur) => {
+                      const eff = getEffectiveRate(cur.code, rateCtx);
+                      const effDisplay =
+                        cur.code === 'USD'
+                          ? 'Base currency (1 USD)'
+                          : eff
+                            ? `1 USD = ${eff.rate < 0.01 ? eff.rate.toFixed(6) : eff.rate.toFixed(4)} ${cur.code}${eff.isCustom ? ' (custom)' : eff.isLive ? ' (live)' : ' (ref)'}`
+                            : 'No rate';
+                      return (
+                        <div key={cur.code} className="ray-settings-row" style={{ padding: '9px 14px', gap: 10 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                            <span className="ray-tag" style={{ minWidth: 34, textAlign: 'center', fontWeight: 600 }}>
+                              {cur.symbol.trim() || cur.code}
+                            </span>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                                {cur.code} <span style={{ fontWeight: 400, color: 'var(--color-text-secondary)' }}>— {cur.name}</span>
+                              </div>
+                              <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>{effDisplay}</div>
+                            </div>
+                          </div>
+                          {cur.code !== 'USD' && (
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              className="ray-input"
+                              style={{ width: 108, height: 28, fontSize: 11.5, padding: '0 8px' }}
+                              placeholder="Custom rate..."
+                              defaultValue={cur.customRate !== undefined ? String(cur.customRate) : ''}
+                              onBlur={(e) => {
+                                const rawVal = e.target.value.trim();
+                                const num = rawVal ? parseFloat(rawVal) : undefined;
+                                const valid = num !== undefined && Number.isFinite(num) && num > 0 ? num : undefined;
+                                if (valid !== cur.customRate) {
+                                  saveCurrencies(currencies.map((x) => (x.code === cur.code ? { ...x, customRate: valid } : x)));
+                                  flash(valid ? `Custom rate saved for ${cur.code}` : `Using live rate for ${cur.code}`);
+                                }
+                              }}
+                            />
+                          )}
+                          <button
+                            className="ray-btn"
+                            style={{ height: 26, padding: '0 8px' }}
+                            disabled={currencies.length <= 1}
+                            title={currencies.length <= 1 ? 'Keep at least one currency' : `Remove ${cur.code}`}
+                            onClick={() => {
+                              if (currencies.length <= 1) return;
+                              saveCurrencies(currencies.filter((x) => x.code !== cur.code));
+                              flash(`Removed ${cur.code}`);
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    {availableToAdd.length > 0 && (
+                      <div className="ray-settings-row" style={{ padding: '9px 14px', gap: 8 }}>
+                        <Coins size={14} style={{ color: 'var(--color-text-secondary)', flexShrink: 0 }} />
+                        <select
+                          className="ray-input"
+                          style={{ flex: 1, height: 30, fontSize: 12 }}
+                          value={selectedAddCode}
+                          onChange={(e) => setAddCurrencyCode(e.target.value)}
+                        >
+                          {availableToAdd.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.code} — {c.name} ({c.symbol.trim() || c.code})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          className="ray-btn primary"
+                          style={{ height: 30 }}
+                          onClick={() => {
+                            const entry = CURRENCY_CATALOG.find((c) => c.code === selectedAddCode);
+                            if (!entry) return;
+                            saveCurrencies([...currencies, { code: entry.code, name: entry.name, symbol: entry.symbol }]);
+                            flash(`Added ${entry.code}`);
+                          }}
+                        >
+                          <Plus size={13} /> Add Currency
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="ray-settings-row" style={{ padding: '9px 14px', gap: 8, flexWrap: 'wrap' }}>
+                      <input
+                        className="ray-input"
+                        style={{ width: 84, height: 28, fontSize: 12, textTransform: 'uppercase' }}
+                        placeholder="Code (SOL)"
+                        maxLength={8}
+                        value={customCurCode}
+                        onChange={(e) => setCustomCurCode(e.target.value.toUpperCase())}
+                      />
+                      <input
+                        className="ray-input"
+                        style={{ width: 82, height: 28, fontSize: 12 }}
+                        placeholder="Symbol"
+                        maxLength={6}
+                        value={customCurSymbol}
+                        onChange={(e) => setCustomCurSymbol(e.target.value)}
+                      />
+                      <input
+                        className="ray-input"
+                        style={{ flex: 1, minWidth: 110, height: 28, fontSize: 12 }}
+                        placeholder="Name (optional)"
+                        value={customCurName}
+                        onChange={(e) => setCustomCurName(e.target.value)}
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        className="ray-input"
+                        style={{ width: 118, height: 28, fontSize: 12 }}
+                        placeholder="Per 1 USD"
+                        value={customCurRate}
+                        onChange={(e) => setCustomCurRate(e.target.value)}
+                      />
+                      <button
+                        className="ray-btn"
+                        style={{ height: 28 }}
+                        onClick={() => {
+                          const code = customCurCode.trim().toUpperCase();
+                          const rate = parseFloat(customCurRate.trim());
+                          if (!code || !/^[A-Z]{2,8}$/.test(code)) {
+                            flash('Enter a 2–8 letter currency code');
+                            return;
+                          }
+                          if (!Number.isFinite(rate) || rate <= 0) {
+                            flash('Enter a valid rate per 1 USD');
+                            return;
+                          }
+                          if (currencies.some((c) => c.code === code)) {
+                            flash(`${code} is already in the list`);
+                            return;
+                          }
+                          saveCurrencies([
+                            ...currencies,
+                            {
+                              code,
+                              name: customCurName.trim() || code,
+                              symbol: customCurSymbol.trim() || `${code} `,
+                              customRate: rate,
+                            },
+                          ]);
+                          setCustomCurCode('');
+                          setCustomCurSymbol('');
+                          setCustomCurName('');
+                          setCustomCurRate('');
+                          flash(`Added custom currency ${code}`);
+                        }}
+                      >
+                        <Plus size={13} /> Add Custom
+                      </button>
+                    </div>
+                  </div>
+                  {commandsForPage((c) => c.category === 'Calculator')}
+                </>
+              );
+            })()}
             {nav === 'developer' && commandsForPage((c) => c.category === 'Color Picker' || c.category === 'System Utilities' || c.category === 'Developer Utilities')}
             {nav === 'navigation' && (
               <>

@@ -413,6 +413,19 @@ export interface GoogleDriveIndexStatus {
   detectedDrives: GoogleDriveRoot[];
 }
 
+export interface CurrencyConfig {
+  code: string;
+  name: string;
+  symbol: string;
+  customRate?: number;
+}
+
+export interface CurrencyRatesResponse {
+  rates: Record<string, number>;
+  updatedAt: number;
+  source: 'live' | 'cached' | 'offline';
+}
+
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
 const pending = new Map<string, Pending>();
 const listeners = new Map<string, Set<(payload: any) => void>>();
@@ -578,6 +591,7 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
     case 'scripts.list': return [] as T;
     case 'color.history': return [{ id: 1, hex: '#FF6363', rgb: 'rgb(255, 99, 99)', hsl: 'hsl(0, 100%, 69%)', createdAt: Date.now() }] as T;
     case 'calc.history': return [] as T;
+    case 'calc.currencyRates': return { rates: {}, updatedAt: 0, source: 'offline' } as T;
     case 'focus.sessions': return [] as T;
     case 'update.check':
     case 'update.status':

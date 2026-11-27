@@ -6,10 +6,10 @@ import {
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
 } from 'lucide-react';
 import {
-  AppInfo, BootstrapData, callBridge, CommandOverride, CustomExtension, CustomTheme, FileIndexStatus, FrecencyEntry,
+  AppInfo, BootstrapData, callBridge, CommandOverride, CurrencyRatesResponse, CustomExtension, CustomTheme, FileIndexStatus, FrecencyEntry,
   GoogleDriveIndexStatus, NoteItem, onBridgeEvent, QuicklinkItem, ScriptCommand, ScriptRunResult, SnippetItem, UpdateCheckInfo,
 } from '../lib/bridge';
-import { evaluateCalculator } from '../lib/calculator';
+import { evaluateCalculator, parseCurrenciesSetting } from '../lib/calculator';
 import { frecencyBoost, fuzzyMatch } from '../lib/fuzzy';
 import { applyThemeToDocument, resolveEffectiveThemeId } from '../lib/themes';
 import { BuiltinRoute, PERSONAL_COMMANDS, PersonalCommandDef, WINDOW_LAYOUTS } from '../data/commands';
@@ -172,6 +172,7 @@ export const LauncherApp: React.FC = () => {
   const [newAppsBanner, setNewAppsBanner] = useState<AppInfo[]>([]);
   const [fileIndex, setFileIndex] = useState<FileIndexStatus | null>(null);
   const [gdriveIndex, setGdriveIndex] = useState<GoogleDriveIndexStatus | null>(null);
+  const [currencyRates, setCurrencyRates] = useState<CurrencyRatesResponse | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const inlineArgRef = useRef<HTMLInputElement>(null);
@@ -223,6 +224,9 @@ export const LauncherApp: React.FC = () => {
     }).catch(() => {});
     callBridge<GoogleDriveIndexStatus>('gdrive.status').then((st) => {
       if (st) setGdriveIndex(st);
+    }).catch(() => {});
+    callBridge<CurrencyRatesResponse>('calc.currencyRates').then((res) => {
+      if (res) setCurrencyRates(res);
     }).catch(() => {});
   }, []);
 
@@ -308,6 +312,9 @@ export const LauncherApp: React.FC = () => {
     const unsub12 = onBridgeEvent<GoogleDriveIndexStatus>('gdrive:indexProgress', (st) => {
       if (st) setGdriveIndex(st);
     });
+    const unsub13 = onBridgeEvent<CurrencyRatesResponse>('currency:ratesUpdated', (res) => {
+      if (res) setCurrencyRates(res);
+    });
     return () => {
       unsub1();
       unsub2();
@@ -321,6 +328,7 @@ export const LauncherApp: React.FC = () => {
       unsub10();
       unsub11();
       unsub12();
+      unsub13();
     };
   }, [refreshData]);
 
@@ -586,9 +594,23 @@ export const LauncherApp: React.FC = () => {
     [gdriveIndex?.detectedDrives, recordUse, showToast, settings.compactMode]
   );
 
+  const configuredCurrencies = useMemo(
+    () => parseCurrenciesSetting(settings.calculatorCurrencies),
+    [settings.calculatorCurrencies]
+  );
+
   const calcResult = useMemo(
-    () => (route === 'root' ? evaluateCalculator(query, settings.timeFormat === '12h' ? '12h' : '24h') : null),
-    [route, query, settings.timeFormat]
+    () =>
+      route === 'root'
+        ? evaluateCalculator(query, settings.timeFormat === '12h' ? '12h' : '24h', {
+            currencies: configuredCurrencies,
+            defaultTarget: settings.defaultCurrency,
+            liveRates: currencyRates?.rates,
+            ratesUpdatedAt: currencyRates?.updatedAt,
+            ratesSource: currencyRates?.source,
+          })
+        : null,
+    [route, query, settings.timeFormat, configuredCurrencies, settings.defaultCurrency, currencyRates]
   );
 
   const rootItems = useMemo<RootRow[]>(() => {
@@ -1098,7 +1120,7 @@ export const LauncherApp: React.FC = () => {
   const activeActions = useMemo<ActionItem[]>(() => {
     if (route !== 'root') return subviewActions;
     if (calcResult && selectedIndex === 0) {
-      return [
+      const calcActs: ActionItem[] = [
         {
           id: 'calc-copy',
           title: `Copy Answer (${calcResult.answer})`,
@@ -1116,6 +1138,29 @@ export const LauncherApp: React.FC = () => {
           onSelect: () => callBridge('clipboard.pasteText', { text: calcResult.copyValue }),
         },
       ];
+      if (calcResult.kind === 'Currency') {
+        calcActs.push(
+          {
+            id: 'calc-refresh-rates',
+            title: 'Refresh Exchange Rates',
+            shortcut: ['Ctrl', 'R'],
+            onSelect: async () => {
+              const res = await callBridge<CurrencyRatesResponse>('calc.currencyRates', { force: true });
+              if (res) setCurrencyRates(res);
+              showToast(res?.source === 'live' ? 'Live exchange rates updated' : 'Using offline/cached rates');
+            },
+          },
+          {
+            id: 'calc-manage-currencies',
+            title: 'Manage Currencies in Settings...',
+            onSelect: () => {
+              callBridge('window.hide');
+              callBridge('window.openSettings', { tab: 'calculator' });
+            },
+          }
+        );
+      }
+      return calcActs;
     }
     if (!currentRootRow) return [];
     return [
@@ -1529,7 +1574,9 @@ export const LauncherApp: React.FC = () => {
             <div className="ray-scroll">
               {calcResult && (
                 <>
-                  <div className="ray-section-title">Calculator</div>
+                  <div className="ray-section-title">
+                    {calcResult.kind === 'Currency' ? 'Currency Converter' : 'Calculator'}
+                  </div>
                   <div
                     ref={(el) => { rowRefs.current[0] = el; }}
                     className={`ray-calc-card ${selectedIndex === 0 ? 'is-selected' : ''}`}
@@ -1559,6 +1606,31 @@ export const LauncherApp: React.FC = () => {
                       <span className="ray-calc-kind">{calcResult.rightMeta || calcResult.subtext || 'Copy Answer ↵'}</span>
                     </div>
                   </div>
+                  {calcResult.alternatives && calcResult.alternatives.length > 0 && (
+                    <div className="ray-calc-alts">
+                      {calcResult.alternatives.map((alt) => (
+                        <button
+                          key={alt.code}
+                          type="button"
+                          className="ray-calc-alt-chip"
+                          title={`Click to copy ${alt.label}`}
+                          onClick={async () => {
+                            await callBridge('clipboard.copyText', { text: alt.copyValue });
+                            await callBridge('calc.addHistory', {
+                              expression: calcResult.expression,
+                              result: alt.label,
+                              kind: 'Currency',
+                            });
+                            showToast(`Copied ${alt.label}`);
+                            searchRef.current?.focus();
+                          }}
+                        >
+                          <span>{alt.code}</span>
+                          <strong>{alt.label}</strong>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
 

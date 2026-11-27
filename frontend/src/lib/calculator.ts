@@ -1,3 +1,5 @@
+import type { CurrencyConfig } from './bridge';
+
 export interface CalcResult {
   expression: string;
   answer: string;
@@ -7,21 +9,146 @@ export interface CalcResult {
   leftMeta?: string;
   rightMeta?: string;
   leftSegments?: { text: string; muted?: boolean }[];
+  alternatives?: { code: string; label: string; copyValue: string }[];
 }
 
-const CURRENCY_PER_USD: Record<string, { rate: number; symbol: string }> = {
-  USD: { rate: 1, symbol: '$' },
-  EUR: { rate: 0.92, symbol: '€' },
-  GBP: { rate: 0.79, symbol: '£' },
-  ILS: { rate: 3.68, symbol: '₪' },
-  JPY: { rate: 153.5, symbol: '¥' },
-  CAD: { rate: 1.4, symbol: 'CA$' },
-  AUD: { rate: 1.54, symbol: 'A$' },
-  CHF: { rate: 0.88, symbol: 'CHF ' },
-  INR: { rate: 84.4, symbol: '₹' },
-  CNY: { rate: 7.24, symbol: '¥' },
-  BTC: { rate: 0.0000105, symbol: '₿' },
-};
+export interface CurrencyCatalogEntry {
+  code: string;
+  name: string;
+  symbol: string;
+  fallbackRate: number; // per 1 USD
+  aliases?: string[];
+}
+
+export interface CurrencyContext {
+  currencies: CurrencyConfig[];
+  defaultTarget?: string;
+  liveRates?: Record<string, number>;
+  ratesUpdatedAt?: number;
+  ratesSource?: 'live' | 'cached' | 'offline';
+}
+
+export const CURRENCY_CATALOG: CurrencyCatalogEntry[] = [
+  { code: 'USD', name: 'US Dollar', symbol: '$', fallbackRate: 1, aliases: ['dollar', 'dollars', 'us$', 'buck', 'bucks'] },
+  { code: 'ILS', name: 'Israeli New Shekel', symbol: '₪', fallbackRate: 3.68, aliases: ['shekel', 'shekels', 'nis', 'sheqel', 'sheqels'] },
+  { code: 'EUR', name: 'Euro', symbol: '€', fallbackRate: 0.92, aliases: ['euro', 'euros'] },
+  { code: 'GBP', name: 'British Pound', symbol: '£', fallbackRate: 0.79, aliases: ['pound', 'pounds', 'sterling'] },
+  { code: 'JPY', name: 'Japanese Yen', symbol: '¥', fallbackRate: 153.5, aliases: ['yen'] },
+  { code: 'CAD', name: 'Canadian Dollar', symbol: 'CA$', fallbackRate: 1.4 },
+  { code: 'AUD', name: 'Australian Dollar', symbol: 'A$', fallbackRate: 1.54 },
+  { code: 'CHF', name: 'Swiss Franc', symbol: 'CHF ', fallbackRate: 0.88, aliases: ['franc', 'francs'] },
+  { code: 'CNY', name: 'Chinese Yuan', symbol: 'CN¥', fallbackRate: 7.24, aliases: ['yuan', 'rmb'] },
+  { code: 'INR', name: 'Indian Rupee', symbol: '₹', fallbackRate: 84.4, aliases: ['rupee', 'rupees'] },
+  { code: 'KRW', name: 'South Korean Won', symbol: '₩', fallbackRate: 1395, aliases: ['won'] },
+  { code: 'BRL', name: 'Brazilian Real', symbol: 'R$', fallbackRate: 5.8 },
+  { code: 'MXN', name: 'Mexican Peso', symbol: 'MX$', fallbackRate: 20.3 },
+  { code: 'SEK', name: 'Swedish Krona', symbol: 'kr', fallbackRate: 10.9, aliases: ['krona'] },
+  { code: 'NOK', name: 'Norwegian Krone', symbol: 'NOK ', fallbackRate: 11.0, aliases: ['krone'] },
+  { code: 'DKK', name: 'Danish Krone', symbol: 'DKK ', fallbackRate: 6.86 },
+  { code: 'PLN', name: 'Polish Zloty', symbol: 'zł', fallbackRate: 4.08, aliases: ['zloty'] },
+  { code: 'CZK', name: 'Czech Koruna', symbol: 'Kč', fallbackRate: 23.9 },
+  { code: 'HUF', name: 'Hungarian Forint', symbol: 'Ft', fallbackRate: 386 },
+  { code: 'TRY', name: 'Turkish Lira', symbol: '₺', fallbackRate: 34.6, aliases: ['lira'] },
+  { code: 'AED', name: 'UAE Dirham', symbol: 'AED ', fallbackRate: 3.6725, aliases: ['dirham'] },
+  { code: 'SAR', name: 'Saudi Riyal', symbol: 'SAR ', fallbackRate: 3.75 },
+  { code: 'SGD', name: 'Singapore Dollar', symbol: 'S$', fallbackRate: 1.34 },
+  { code: 'HKD', name: 'Hong Kong Dollar', symbol: 'HK$', fallbackRate: 7.78 },
+  { code: 'TWD', name: 'New Taiwan Dollar', symbol: 'NT$', fallbackRate: 32.5 },
+  { code: 'THB', name: 'Thai Baht', symbol: '฿', fallbackRate: 34.5, aliases: ['baht'] },
+  { code: 'ZAR', name: 'South African Rand', symbol: 'R', fallbackRate: 18.1, aliases: ['rand'] },
+  { code: 'NZD', name: 'New Zealand Dollar', symbol: 'NZ$', fallbackRate: 1.69 },
+  { code: 'UAH', name: 'Ukrainian Hryvnia', symbol: '₴', fallbackRate: 41.3 },
+  { code: 'ARS', name: 'Argentine Peso', symbol: 'ARS ', fallbackRate: 1005 },
+  { code: 'COP', name: 'Colombian Peso', symbol: 'COP ', fallbackRate: 4400 },
+  { code: 'CLP', name: 'Chilean Peso', symbol: 'CLP ', fallbackRate: 975 },
+  { code: 'PHP', name: 'Philippine Peso', symbol: '₱', fallbackRate: 58.9 },
+  { code: 'IDR', name: 'Indonesian Rupiah', symbol: 'Rp', fallbackRate: 15900 },
+  { code: 'MYR', name: 'Malaysian Ringgit', symbol: 'RM', fallbackRate: 4.46 },
+  { code: 'VND', name: 'Vietnamese Dong', symbol: '₫', fallbackRate: 25400 },
+  { code: 'EGP', name: 'Egyptian Pound', symbol: 'E£', fallbackRate: 49.6 },
+  { code: 'RON', name: 'Romanian Leu', symbol: 'lei', fallbackRate: 4.58 },
+  { code: 'BGN', name: 'Bulgarian Lev', symbol: 'лв', fallbackRate: 1.8 },
+  { code: 'ISK', name: 'Icelandic Krona', symbol: 'ISK ', fallbackRate: 138 },
+  { code: 'BTC', name: 'Bitcoin', symbol: '₿', fallbackRate: 0.0000105, aliases: ['bitcoin', 'sats'] },
+  { code: 'ETH', name: 'Ethereum', symbol: 'Ξ', fallbackRate: 0.0003, aliases: ['ether', 'ethereum'] },
+];
+
+const CATALOG_MAP = new Map<string, CurrencyCatalogEntry>(
+  CURRENCY_CATALOG.map((c) => [c.code, c])
+);
+
+export const DEFAULT_CURRENCIES: CurrencyConfig[] = ['USD', 'ILS', 'EUR', 'GBP'].map((code) => {
+  const c = CATALOG_MAP.get(code)!;
+  return { code: c.code, name: c.name, symbol: c.symbol };
+});
+
+export function parseCurrenciesSetting(raw?: string): CurrencyConfig[] {
+  if (!raw) return DEFAULT_CURRENCIES;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const cleaned: CurrencyConfig[] = [];
+      const seen = new Set<string>();
+      for (const item of parsed) {
+        if (!item || typeof item.code !== 'string') continue;
+        const code = item.code.trim().toUpperCase();
+        if (!code || seen.has(code)) continue;
+        seen.add(code);
+        const cat = CATALOG_MAP.get(code);
+        cleaned.push({
+          code,
+          name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : (cat?.name ?? code),
+          symbol: typeof item.symbol === 'string' && item.symbol.trim() ? item.symbol : (cat?.symbol ?? `${code} `),
+          customRate: typeof item.customRate === 'number' && Number.isFinite(item.customRate) && item.customRate > 0 ? item.customRate : undefined,
+        });
+      }
+      if (cleaned.length > 0) return cleaned;
+    }
+  } catch { }
+  return DEFAULT_CURRENCIES;
+}
+
+export function getEffectiveRate(
+  code: string,
+  ctx?: CurrencyContext
+): { rate: number; isCustom: boolean; isLive: boolean } | null {
+  const upper = code.trim().toUpperCase();
+  const userEntry = ctx?.currencies.find((c) => c.code === upper);
+  if (userEntry?.customRate && userEntry.customRate > 0) {
+    return { rate: userEntry.customRate, isCustom: true, isLive: false };
+  }
+  const live = ctx?.liveRates?.[upper];
+  if (typeof live === 'number' && Number.isFinite(live) && live > 0) {
+    return { rate: live, isCustom: false, isLive: true };
+  }
+  const cat = CATALOG_MAP.get(upper);
+  if (cat) {
+    return { rate: cat.fallbackRate, isCustom: false, isLive: false };
+  }
+  return null;
+}
+
+export function formatCurrencyAmount(
+  amount: number,
+  symbol: string,
+  code: string
+): { display: string; copyValue: string } {
+  const abs = Math.abs(amount);
+  const isCrypto = code === 'BTC' || code === 'ETH';
+  let formatted: string;
+  if (abs > 0 && abs < 0.01) {
+    formatted = amount.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: isCrypto ? 8 : 6 });
+  } else if (isCrypto && abs < 10) {
+    formatted = amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+  } else {
+    formatted = amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  const sym = symbol || `${code} `;
+  return {
+    display: `${sym}${formatted}`,
+    copyValue: formatted.replace(/,/g, ''),
+  };
+}
 
 const LENGTH_TO_M: Record<string, number> = {
   mm: 0.001, millimeter: 0.001, millimeters: 0.001,
@@ -122,7 +249,11 @@ const TIMEZONES: Record<string, string> = {
   pdt: 'America/Los_Angeles',
 };
 
-export function evaluateCalculator(raw: string, timeFormat: '12h' | '24h' = '24h'): CalcResult | null {
+export function evaluateCalculator(
+  raw: string,
+  timeFormat: '12h' | '24h' = '24h',
+  currencyCtx?: CurrencyContext
+): CalcResult | null {
   const input = raw.trim();
   if (!input || input.length < 2) return null;
 
@@ -170,8 +301,12 @@ export function evaluateCalculator(raw: string, timeFormat: '12h' | '24h' = '24h
   const dateMath = tryDateMath(input, timeFormat);
   if (dateMath) return dateMath;
 
-  // 4. Unit & Currency conversions: "100 usd to ils", "25 km in miles", "72 f to c"
-  const convMatch = input.match(/^(-?\d+(?:\.\d+)?)\s*([a-zA-Z°$€£₪]+)\s+(?:to|in|as)\s+([a-zA-Z°$€£₪]+)$/i);
+  // 4. Currency conversions ("100 usd to ils", "$100", "250 ils", "50+25 eur in usd")
+  const curConv = tryCurrencyConversion(input, currencyCtx);
+  if (curConv) return curConv;
+
+  // 5. Unit conversions: "25 km in miles", "72 f to c"
+  const convMatch = input.match(/^(-?\d+(?:\.\d+)?)\s*([a-zA-Z°]+)\s+(?:to|in|as)\s+([a-zA-Z°]+)$/i);
   if (convMatch) {
     const val = parseFloat(convMatch[1]);
     const from = convMatch[2].toLowerCase();
@@ -458,17 +593,191 @@ function convertUnits(val: number, fromRaw: string, toRaw: string): Omit<CalcRes
     return { answer: `${formatNum(out)} ${to}`, copyValue: formatNum(out), kind: 'Unit Conversion', rightMeta: 'Base 16px = 1rem' };
   }
 
-  // Currency
-  const aliasCur = (s: string) => s === '$' ? 'USD' : s === '€' ? 'EUR' : s === '£' ? 'GBP' : s === '₪' ? 'ILS' : s.toUpperCase();
-  const cFrom = CURRENCY_PER_USD[aliasCur(from)];
-  const cTo = CURRENCY_PER_USD[aliasCur(to)];
-  if (cFrom && cTo) {
-    const out = (val / cFrom.rate) * cTo.rate;
-    const formatted = out < 0.01 ? out.toFixed(6) : out.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return { answer: `${cTo.symbol}${formatted}`, copyValue: formatted.replace(/,/g, ''), kind: 'Currency', rightMeta: 'Offline reference rate' };
+  return null;
+}
+
+function resolveCurrencyToken(rawToken: string, ctx?: CurrencyContext): CurrencyConfig | null {
+  const tok = rawToken.trim();
+  if (!tok) return null;
+  const low = tok.toLowerCase();
+  if (low === 'in' || low === 'to' || low === 'as') return null;
+
+  const symbolMap: Record<string, string> = {
+    $: 'USD',
+    '€': 'EUR',
+    '£': 'GBP',
+    '₪': 'ILS',
+    '¥': 'JPY',
+    '₹': 'INR',
+    '₿': 'BTC',
+    '₩': 'KRW',
+    '₺': 'TRY',
+    '₴': 'UAH',
+    '₫': 'VND',
+    '₱': 'PHP',
+    '฿': 'THB',
+    'zł': 'PLN',
+    kr: 'SEK',
+  };
+
+  let code: string | null = symbolMap[tok] ?? symbolMap[low] ?? null;
+
+  if (!code && ctx?.currencies) {
+    const bySym = ctx.currencies.find((c) => c.symbol.trim().toLowerCase() === low);
+    if (bySym) code = bySym.code;
   }
 
-  return null;
+  const upper = tok.toUpperCase();
+  if (!code) {
+    if (ctx?.currencies.some((c) => c.code === upper)) code = upper;
+    else if (CATALOG_MAP.has(upper)) code = upper;
+    else if (ctx?.liveRates && upper in ctx.liveRates) code = upper;
+  }
+
+  if (!code) {
+    for (const c of CURRENCY_CATALOG) {
+      if (c.aliases?.includes(low)) {
+        code = c.code;
+        break;
+      }
+    }
+  }
+
+  if (!code) return null;
+  const rateInfo = getEffectiveRate(code, ctx);
+  if (!rateInfo) return null;
+
+  const userEntry = ctx?.currencies.find((c) => c.code === code);
+  const cat = CATALOG_MAP.get(code);
+  return {
+    code,
+    name: userEntry?.name ?? cat?.name ?? code,
+    symbol: userEntry?.symbol ?? cat?.symbol ?? `${code} `,
+    customRate: userEntry?.customRate,
+  };
+}
+
+function parseCurrencyAmount(rawNum: string): number | null {
+  const cleaned = rawNum.replace(/,/g, '').trim();
+  if (!cleaned) return null;
+  if (/^-?\d+(?:\.\d+)?$/.test(cleaned)) {
+    const n = parseFloat(cleaned);
+    return Number.isFinite(n) ? n : null;
+  }
+  const evaluated = evalMathExpression(cleaned);
+  return evaluated !== null && Number.isFinite(evaluated) ? evaluated : null;
+}
+
+function tryCurrencyConversion(input: string, ctx?: CurrencyContext): CalcResult | null {
+  const activeCurrencies = ctx?.currencies?.length ? ctx.currencies : DEFAULT_CURRENCIES;
+  const curSymbols = '$€£₪¥₹₿₩₺₴₫₱฿';
+
+  let amountRaw = '';
+  let fromTok = '';
+  let toTok = '';
+
+  // 1. Explicit pair with connector or space:
+  // "100 usd to ils", "$100 in eur", "100$ -> ils", "50+25 eur ils", "€ 50 to gbp"
+  const pairRegex = new RegExp(
+    `^(?:([${curSymbols}])\\s*([\\d,.+\\-*/()\\s]+?)|([\\d,.+\\-*/()\\s]+?)\\s*([${curSymbols}]|[a-zA-Z]{2,12}))\\s*(?:(?:to|in|as|->|=>|=)\\s+|\\s+)([${curSymbols}]|[a-zA-Z]{2,12})$`,
+    'i'
+  );
+  const pairMatch = input.match(pairRegex);
+  if (pairMatch) {
+    if (pairMatch[1]) {
+      fromTok = pairMatch[1];
+      amountRaw = pairMatch[2];
+    } else {
+      amountRaw = pairMatch[3];
+      fromTok = pairMatch[4];
+    }
+    toTok = pairMatch[5];
+  } else {
+    // 2. Single currency shorthand: "$100", "100$", "€50", "100 usd", "250 nis", "usd 100"
+    const prefixSymMatch = input.match(new RegExp(`^([${curSymbols}])\\s*([\\d,.+\\-*/()\\s]+)$`));
+    if (prefixSymMatch) {
+      fromTok = prefixSymMatch[1];
+      amountRaw = prefixSymMatch[2];
+    } else {
+      const suffixMatch = input.match(new RegExp(`^([\\d,.+\\-*/()\\s]+?)\\s*([${curSymbols}]|[a-zA-Z]{2,12})$`, 'i'));
+      if (suffixMatch) {
+        amountRaw = suffixMatch[1];
+        fromTok = suffixMatch[2];
+      } else {
+        const prefixWordMatch = input.match(/^([a-zA-Z]{2,12})\s+([\d,.+\-*/()\s]+)$/i);
+        if (prefixWordMatch) {
+          fromTok = prefixWordMatch[1];
+          amountRaw = prefixWordMatch[2];
+        }
+      }
+    }
+  }
+
+  if (!amountRaw || !fromTok) return null;
+
+  const amount = parseCurrencyAmount(amountRaw);
+  if (amount === null) return null;
+
+  const fromCur = resolveCurrencyToken(fromTok, ctx);
+  if (!fromCur) return null;
+
+  let toCur: CurrencyConfig | null = null;
+  if (toTok) {
+    toCur = resolveCurrencyToken(toTok, ctx);
+    if (!toCur) return null;
+  } else {
+    const preferredCode = ctx?.defaultTarget?.trim().toUpperCase();
+    const preferred =
+      preferredCode && preferredCode !== fromCur.code
+        ? resolveCurrencyToken(preferredCode, ctx)
+        : null;
+    toCur =
+      preferred ??
+      activeCurrencies.find((c) => c.code !== fromCur.code) ??
+      resolveCurrencyToken(fromCur.code === 'USD' ? 'ILS' : 'USD', ctx);
+    if (!toCur) return null;
+  }
+
+  const fromRate = getEffectiveRate(fromCur.code, ctx);
+  const toRate = getEffectiveRate(toCur.code, ctx);
+  if (!fromRate || !toRate) return null;
+
+  const converted = (amount / fromRate.rate) * toRate.rate;
+  const fromFormatted = formatCurrencyAmount(amount, fromCur.symbol, fromCur.code);
+  const toFormatted = formatCurrencyAmount(converted, toCur.symbol, toCur.code);
+
+  const alternatives: { code: string; label: string; copyValue: string }[] = [];
+  for (const alt of activeCurrencies) {
+    if (alt.code === fromCur.code || alt.code === toCur.code) continue;
+    const altRate = getEffectiveRate(alt.code, ctx);
+    if (!altRate) continue;
+    const altVal = (amount / fromRate.rate) * altRate.rate;
+    const altFmt = formatCurrencyAmount(altVal, alt.symbol, alt.code);
+    alternatives.push({
+      code: alt.code,
+      label: altFmt.display,
+      copyValue: altFmt.copyValue,
+    });
+  }
+
+  const rateSourceLabel =
+    fromRate.isCustom || toRate.isCustom
+      ? 'Custom rate'
+      : ctx?.ratesSource === 'live'
+        ? 'Live rate'
+        : ctx?.ratesSource === 'cached'
+          ? 'Cached rate'
+          : 'Offline rate';
+
+  return {
+    expression: fromFormatted.display,
+    answer: toFormatted.display,
+    copyValue: toFormatted.copyValue,
+    kind: 'Currency',
+    leftMeta: `${fromCur.code} · ${fromCur.name}`,
+    rightMeta: `${toCur.code} · ${rateSourceLabel}`,
+    alternatives,
+  };
 }
 
 function formatNum(n: number): string {

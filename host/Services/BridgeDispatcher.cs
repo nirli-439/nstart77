@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using RaycastPersonal.Models;
 using System.IO;
+using System.Net.Http;
 using System.Text.Json;
 
 namespace RaycastPersonal.Services;
@@ -40,6 +41,8 @@ public sealed class BridgeDispatcher
     private readonly Action<bool> _setTrayVisible;
     private readonly Action<string, object?> _broadcastEvent;
     private readonly Action _quitApp;
+
+    private static readonly HttpClient _ratesHttp = new() { Timeout = TimeSpan.FromSeconds(8) };
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -690,6 +693,13 @@ public sealed class BridgeDispatcher
                 _db.AddCalculatorHistory(GetString(p, "expression") ?? "", GetString(p, "result") ?? "", GetString(p, "kind") ?? "math");
                 return true;
 
+            case "calc.currencyRates":
+                {
+                    var res = await GetCurrencyRatesAsync(GetBool(p, "force", false));
+                    _broadcastEvent("currency:ratesUpdated", res);
+                    return res;
+                }
+
             // Focus Timer
             case "focus.sessions":
                 return _db.GetFocusSessions();
@@ -992,6 +1002,64 @@ public sealed class BridgeDispatcher
             default:
                 throw new InvalidOperationException($"Unknown bridge method: {method}");
         }
+    }
+
+    private async Task<object> GetCurrencyRatesAsync(bool force)
+    {
+        var cachedRates = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        long cachedAt = 0;
+
+        var raw = _db.GetSetting("currencyRatesCache");
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("updatedAt", out var uEl))
+                    cachedAt = uEl.GetInt64();
+                if (doc.RootElement.TryGetProperty("rates", out var rEl) && rEl.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in rEl.EnumerateObject())
+                    {
+                        if (prop.Value.TryGetDouble(out var v) && v > 0)
+                            cachedRates[prop.Name.ToUpperInvariant()] = v;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        bool cacheFresh = !force && cachedRates.Count > 0 && cachedAt > 0 && (nowMs - cachedAt) < 6L * 3600L * 1000L;
+        if (cacheFresh)
+            return new { rates = cachedRates, updatedAt = cachedAt, source = "cached" };
+
+        try
+        {
+            var json = await _ratesHttp.GetStringAsync("https://open.er-api.com/v6/latest/USD");
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("rates", out var ratesEl) && ratesEl.ValueKind == JsonValueKind.Object)
+            {
+                var fresh = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                foreach (var prop in ratesEl.EnumerateObject())
+                {
+                    if (prop.Value.TryGetDouble(out var v) && v > 0)
+                        fresh[prop.Name.ToUpperInvariant()] = v;
+                }
+                if (fresh.Count > 0)
+                {
+                    fresh["USD"] = 1.0;
+                    _db.SetSetting("currencyRatesCache", JsonSerializer.Serialize(new { updatedAt = nowMs, rates = fresh }));
+                    return new { rates = fresh, updatedAt = nowMs, source = "live" };
+                }
+            }
+        }
+        catch { }
+
+        if (cachedRates.Count > 0)
+            return new { rates = cachedRates, updatedAt = cachedAt, source = "cached" };
+
+        return new { rates = cachedRates, updatedAt = 0L, source = "offline" };
     }
 
     private static string GetWindowsAppearance()

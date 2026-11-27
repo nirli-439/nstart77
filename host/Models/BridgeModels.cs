@@ -366,3 +366,20 @@ public sealed class CustomExtensionCommandDto
     public string Command { get; set; } = "";
     public string? Placeholder { get; set; }
 }
+
+public sealed class UpdateCheckDto
+{
+    public string CurrentVersion { get; set; } = "1.0.0";
+    public string LatestVersion { get; set; } = "";
+    public bool UpdateAvailable { get; set; }
+    public string ReleaseName { get; set; } = "";
+    public string ReleaseNotes { get; set; } = "";
+    public string ReleaseUrl { get; set; } = "https://github.com/nirli-439/nstart77/releases";
+    public string PublishedAt { get; set; } = "";
+    public string? AssetName { get; set; }
+    public string? DownloadUrl { get; set; }
+    public long AssetSizeBytes { get; set; }
+    public string? ChecksumsUrl { get; set; }
+    public bool IsSelfContained { get; set; }
+    public string? Error { get; set; }
+}

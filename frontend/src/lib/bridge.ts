@@ -323,6 +323,28 @@ declare global {
   }
 }
 
+export interface UpdateCheckInfo {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  releaseName: string;
+  releaseNotes: string;
+  releaseUrl: string;
+  publishedAt: string;
+  assetName?: string;
+  downloadUrl?: string;
+  assetSizeBytes: number;
+  checksumsUrl?: string;
+  isSelfContained: boolean;
+  error?: string;
+}
+
+export interface UpdateProgressEvent {
+  stage: 'checking' | 'downloading' | 'verifying' | 'extracting' | 'restarting' | 'error';
+  percent: number;
+  message: string;
+}
+
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
 const pending = new Map<string, Pending>();
 const listeners = new Map<string, Set<(payload: any) => void>>();
@@ -441,6 +463,21 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
     case 'color.history': return [{ id: 1, hex: '#FF6363', rgb: 'rgb(255, 99, 99)', hsl: 'hsl(0, 100%, 69%)', createdAt: Date.now() }] as T;
     case 'calc.history': return [] as T;
     case 'focus.sessions': return [] as T;
+    case 'update.check':
+    case 'update.status':
+      return {
+        currentVersion: '1.1.0',
+        latestVersion: '1.1.0',
+        updateAvailable: false,
+        releaseName: 'nstart77 v1.1.0',
+        releaseNotes: '',
+        releaseUrl: 'https://github.com/nirli-439/nstart77/releases',
+        publishedAt: '',
+        assetSizeBytes: 0,
+        isSelfContained: true,
+      } as T;
+    case 'update.install':
+      return { ok: false, message: 'Mock mode' } as T;
     case 'settings.set':
       if (params?.key) mockStore.settings[params.key] = params.value;
       return { requestedLauncherHotkey: 'Alt+Space', activeLauncherHotkey: 'Alt+Space', fallbackUsed: false, notesHotkey: 'Alt+Shift+N', clipboardHotkey: 'Alt+Shift+V' } as T;

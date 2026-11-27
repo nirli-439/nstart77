@@ -38,6 +38,7 @@ public partial class App : Application
     private ExtensionService? _extensions;
     private ScreenCaptureService? _capture;
     private AppControlService? _appControl;
+    private UpdateService? _update;
     private BridgeDispatcher? _dispatcher;
 
     private MainWindow? _mainWindow;
@@ -115,6 +116,7 @@ public partial class App : Application
         _extensions = new ExtensionService(_db);
         _capture = new ScreenCaptureService(_db, _clipboard, _windowManager);
         _appControl = new AppControlService(_db, _apps);
+        _update = new UpdateService();
         _hotkeys = new HotkeyService(_db);
 
         var wv2Data = Path.Combine(_db.DataDirectory, "WebView2");
@@ -123,7 +125,7 @@ public partial class App : Application
 
         _dispatcher = new BridgeDispatcher(
             _db, _hotkeys, _windowManager, _apps, _clipboard, _snippets, _files, _system, _scripts, _colorPicker, _winKey,
-            _chrome, _extensions, _capture, _appControl,
+            _chrome, _extensions, _capture, _appControl, _update,
             getMainHandle: () => _mainWindow != null ? new WindowInteropHelper(_mainWindow).Handle : 0,
             showLauncher: ToggleOrShowLauncher,
             hideLauncher: () =>
@@ -187,6 +189,20 @@ public partial class App : Application
         _hotkeys.Initialize();
 
         SetupTrayIcon();
+
+        // Background GitHub update check 5s after startup
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(5000);
+            try
+            {
+                if (_update == null || (_db?.GetSetting("autoCheckUpdates") ?? "true") != "true") return;
+                var info = await _update.CheckForUpdatesAsync();
+                if (info.UpdateAvailable)
+                    BroadcastEvent("update:available", info);
+            }
+            catch { }
+        });
 
         // Pre-warm main window off-screen briefly or show on startup unless --minimized
         bool minimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
@@ -303,6 +319,7 @@ public partial class App : Application
         menu.Items.Add("Clipboard History", null, (_, _) => ShowLauncherWithRoute("clipboard"));
         menu.Items.Add("Floating Notes", null, (_, _) => _notesWindow?.Toggle());
         menu.Items.Add("Settings & Themes...", null, (_, _) => _settingsWindow?.OpenTab("general"));
+        menu.Items.Add("Check for Updates...", null, (_, _) => _settingsWindow?.OpenTab("about"));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => QuitApp());
 

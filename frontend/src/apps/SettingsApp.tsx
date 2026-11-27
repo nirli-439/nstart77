@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import {
   AppInfo, BootstrapData, callBridge, CommandOverride, CustomTheme, HotkeyStatus, onBridgeEvent,
+  UpdateCheckInfo, UpdateProgressEvent,
 } from '../lib/bridge';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
 import { PERSONAL_COMMANDS, PersonalCommandDef } from '../data/commands';
@@ -198,6 +199,10 @@ export const SettingsApp: React.FC = () => {
   const [cmdFilter, setCmdFilter] = useState('');
   const [newScopePath, setNewScopePath] = useState('');
   const [newFileScopePath, setNewFileScopePath] = useState('');
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
 
   const [studio, setStudio] = useState<CustomTheme>({
     id: 'custom-personal',
@@ -245,6 +250,7 @@ export const SettingsApp: React.FC = () => {
     });
     callBridge<AppInfo[]>('apps.list').then(setApps);
     callBridge<AppInfo[]>('games.list').then(setGames);
+    callBridge<UpdateCheckInfo>('update.status').then((u) => { if (u) setUpdateInfo(u); }).catch(() => {});
 
     const u1 = onBridgeEvent<{ tab: string }>('settings:tab', (p) => {
       if (p?.tab) {
@@ -265,12 +271,20 @@ export const SettingsApp: React.FC = () => {
     const u5 = onBridgeEvent<AppInfo[]>('apps:changed', (list) => {
       if (Array.isArray(list)) setApps(list);
     });
+    const u6 = onBridgeEvent<UpdateCheckInfo>('update:available', (info) => {
+      if (info) setUpdateInfo(info);
+    });
+    const u7 = onBridgeEvent<UpdateProgressEvent>('update:progress', (prog) => {
+      if (prog) setUpdateProgress(prog);
+    });
     return () => {
       u1();
       u2();
       u3();
       u4();
       u5();
+      u6();
+      u7();
     };
   }, []);
 
@@ -489,6 +503,9 @@ export const SettingsApp: React.FC = () => {
                   </Row>
                   <Row title="Show in System Tray" desc="Show quick-access icon in the Windows notification area">
                     <Toggle checked={settings.showInTray !== 'false'} onChange={(v) => updateSetting('showInTray', String(v))} />
+                  </Row>
+                  <Row title="Automatically Check for Updates" desc="Check GitHub Releases (nirli-439/nstart77) shortly after launch">
+                    <Toggle checked={settings.autoCheckUpdates !== 'false'} onChange={(v) => updateSetting('autoCheckUpdates', String(v))} />
                   </Row>
                   <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">
                     <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
@@ -847,22 +864,123 @@ export const SettingsApp: React.FC = () => {
             )}
 
             {nav === 'about' && (
-              <div className="ray-settings-group" style={{ padding: 24 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
-                  <span className="ray-brand-dot" style={{ width: 44, height: 44, borderRadius: 12 }}>
-                    <Sparkles size={20} />
-                  </span>
-                  <div>
-                    <div style={{ fontSize: 17, fontWeight: 700 }}>nstart77 for Windows</div>
-                    <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
-                      Clean-room personal build — 100% local SQLite, zero AI, zero Teams, zero Telemetry
+              <>
+                <div className="ray-settings-group" style={{ padding: 24 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 16 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                      <span className="ray-brand-dot" style={{ width: 44, height: 44, borderRadius: 12 }}>
+                        <Sparkles size={20} />
+                      </span>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 17, fontWeight: 700 }}>nstart77 for Windows</span>
+                          <span className="ray-tag accent">v{updateInfo?.currentVersion ?? '1.1.0'}</span>
+                          {updateInfo && (
+                            <span className="ray-tag">{updateInfo.isSelfContained ? 'Standalone' : '.NET 8'}</span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
+                          Clean-room personal build — 100% local SQLite, zero AI, zero Teams, zero Telemetry
+                        </div>
+                      </div>
                     </div>
                   </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
+                    Includes Root Launcher, Calculator &amp; Natural Timezone Conversions, Clipboard History with WinRT OCR, Snippets, Quicklinks, Window Management (27 layouts), Alt+Tab Task Switcher, AppControl, Applications &amp; Steam/Epic Games, Chrome Browser &amp; In-Page Reader, Screenshots HUD, Color Picker, Kill Process, Script Commands, Pomodoro Focus, Typing Practice, Floating Notes, and Local Extensions.
+                  </div>
                 </div>
-                <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
-                  Includes Root Launcher, Calculator & Natural Timezone Conversions, Clipboard History with WinRT OCR, Snippets, Quicklinks, Window Management (27 layouts), Window Switcher, Applications & Steam/Epic Games, Chrome Bookmarks/History, Google Translate, Screenshots HUD, Color Picker, Kill Process, Script Commands, Pomodoro Focus, Typing Practice, Floating Notes, and Local Extensions.
+
+                <div className="ray-settings-section-title">Software Updates (GitHub Releases)</div>
+                <div className="ray-settings-group">
+                  <Row
+                    title={
+                      updateInfo?.updateAvailable
+                        ? `Update Available: v${updateInfo.latestVersion}`
+                        : updateInfo?.latestVersion
+                          ? `Up to Date (v${updateInfo.currentVersion})`
+                          : `Current Version: v${updateInfo?.currentVersion ?? '1.1.0'}`
+                    }
+                    desc={
+                      updateInfo?.error
+                        ? `Check failed: ${updateInfo.error}`
+                        : updateInfo?.updateAvailable
+                          ? `${updateInfo.assetName ?? 'Windows x64 package'}${updateInfo.assetSizeBytes ? ` · ${(updateInfo.assetSizeBytes / (1024 * 1024)).toFixed(1)} MB` : ''}`
+                          : 'Updates are downloaded cleanly from github.com/nirli-439/nstart77'
+                    }
+                  >
+                    <button
+                      className="ray-btn"
+                      disabled={checkingUpdate || installingUpdate}
+                      onClick={async () => {
+                        setCheckingUpdate(true);
+                        try {
+                          const res = await callBridge<UpdateCheckInfo>('update.check');
+                          setUpdateInfo(res);
+                          if (res.error) flash(res.error);
+                          else if (res.updateAvailable) flash(`Update v${res.latestVersion} available`);
+                          else flash(`Up to date (v${res.currentVersion})`);
+                        } finally {
+                          setCheckingUpdate(false);
+                        }
+                      }}
+                    >
+                      <RotateCcw size={13} /> {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+                    </button>
+                    {updateInfo?.updateAvailable && updateInfo.downloadUrl && (
+                      <button
+                        className="ray-btn primary"
+                        disabled={installingUpdate}
+                        onClick={async () => {
+                          setInstallingUpdate(true);
+                          setUpdateProgress({ stage: 'downloading', percent: 0, message: 'Starting update...' });
+                          try {
+                            const res = await callBridge<{ ok: boolean; message: string }>('update.install');
+                            if (!res?.ok) {
+                              flash(res?.message || 'Update failed');
+                              setInstallingUpdate(false);
+                            } else {
+                              flash(res.message);
+                            }
+                          } catch {
+                            flash('Update failed');
+                            setInstallingUpdate(false);
+                          }
+                        }}
+                      >
+                        <Download size={13} /> {installingUpdate ? 'Installing...' : `Download & Install v${updateInfo.latestVersion}`}
+                      </button>
+                    )}
+                    <button className="ray-btn" onClick={() => callBridge('update.openReleases')}>
+                      <Link2 size={13} /> GitHub Releases
+                    </button>
+                  </Row>
+
+                  {updateProgress && installingUpdate && (
+                    <div style={{ padding: '10px 16px 14px', borderTop: '1px solid var(--border-subtle)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
+                        <span>{updateProgress.message}</span>
+                        <span>{updateProgress.percent}%</span>
+                      </div>
+                      <div style={{ width: '100%', height: 6, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${Math.max(4, updateProgress.percent)}%`,
+                            height: '100%',
+                            background: 'var(--accent)',
+                            transition: 'width 150ms ease',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {updateInfo?.updateAvailable && updateInfo.releaseNotes && (
+                    <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border-subtle)', fontSize: 12, color: 'var(--color-text-secondary)', whiteSpace: 'pre-wrap', maxHeight: 160, overflowY: 'auto' }}>
+                      {updateInfo.releaseNotes.slice(0, 1200)}
+                    </div>
+                  )}
                 </div>
-              </div>
+              </>
             )}
 
             {nav === 'applications' && (

@@ -22,6 +22,7 @@ public sealed class BridgeDispatcher
     private readonly ExtensionService _extensions;
     private readonly ScreenCaptureService _capture;
     private readonly AppControlService _appControl;
+    private readonly UpdateService _update;
 
     private readonly Func<nint> _getMainHandle;
     private readonly Action _showLauncher;
@@ -60,6 +61,7 @@ public sealed class BridgeDispatcher
         ExtensionService extensions,
         ScreenCaptureService capture,
         AppControlService appControl,
+        UpdateService update,
         Func<nint> getMainHandle,
         Action showLauncher,
         Action hideLauncher,
@@ -89,6 +91,7 @@ public sealed class BridgeDispatcher
         _extensions = extensions;
         _capture = capture;
         _appControl = appControl;
+        _update = update;
         _getMainHandle = getMainHandle;
         _showLauncher = showLauncher;
         _hideLauncher = hideLauncher;
@@ -757,6 +760,41 @@ public sealed class BridgeDispatcher
                     var status = GetString(p, "status") ?? "nstart77";
                     System.Windows.Application.Current.Dispatcher.Invoke(() => _setTrayStatus(status));
                     return true;
+                }
+
+            // GitHub Updates
+            case "update.check":
+                return await _update.CheckForUpdatesAsync();
+
+            case "update.status":
+                return _update.LastCheck ?? new UpdateCheckDto
+                {
+                    CurrentVersion = _update.CurrentVersion,
+                    IsSelfContained = _update.IsSelfContained,
+                    ReleaseUrl = UpdateService.ReleasesUrl
+                };
+
+            case "update.install":
+                {
+                    var (ok, message) = await _update.DownloadAndInstallAsync(
+                        () => System.Windows.Application.Current.Dispatcher.BeginInvoke(_quitApp),
+                        _broadcastEvent);
+                    return new { ok, message };
+                }
+
+            case "update.openReleases":
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = UpdateService.ReleasesUrl,
+                        UseShellExecute = true
+                    });
+                    return true;
+                }
+                catch
+                {
+                    return false;
                 }
 
             default:

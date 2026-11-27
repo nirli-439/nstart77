@@ -15,11 +15,17 @@ A 100% local personal Windows launcher, `Alt+Tab` task switcher, window manager,
 - **Clipboard History & Snippets:** Real-time monitor for text, links, colors, images, and file lists (with source app tracking, pin/delete, paste sequential), plus keyword auto-expansion snippets (`{date}`, `{time}`, `{datetime}`, `{clipboard}`, `{uuid}`, `{cursor}`).
 - **Window Management (27 Layouts):** DWM-border-compensated tiling (`Left Half`, `Right Half`, `Almost Maximize`, `Thirds`, `Quarters`, `Next Display`, `Restore`, etc.).
 - **Inline Calculator, Floating Notes, Emoji Picker, Color Eyedropper, Script Commands, Theme Studio & Backups:** All stored locally under `%LOCALAPPDATA%\nstart77\data.db`.
+- **Built-in GitHub Self-Updater:** Automatic & on-demand update checks against GitHub Releases (`Check for Updates` command, tray menu, or **Settings → About**), SHA-256 verification, and one-click update & restart.
 
-## Build & Run
+## Build, Run & Release
 ```powershell
 .\build.ps1
 .\run.ps1
+```
+
+To publish a new GitHub Release (creates standalone + `.NET 8` `win-x64` zips and `SHA256SUMS.txt`):
+```powershell
+.\publish-release.ps1 -Version 1.1.0
 ```
 
 > **Note:** Default launcher hotkey is `Alt+Space` (and solo `Win` key or `Alt+Tab` when enabled). If another app holds `Alt+Space`, **nstart77** automatically falls back to `Ctrl+Alt+Space`. All hotkeys and toggles are configurable in **Settings → General / Keyboard**.

@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import {
   AppInfo, BootstrapData, callBridge, CommandOverride, CustomExtension, CustomTheme, FrecencyEntry,
-  NoteItem, onBridgeEvent, QuicklinkItem, ScriptCommand, ScriptRunResult, SnippetItem,
+  NoteItem, onBridgeEvent, QuicklinkItem, ScriptCommand, ScriptRunResult, SnippetItem, UpdateCheckInfo,
 } from '../lib/bridge';
 import { evaluateCalculator } from '../lib/calculator';
 import { frecencyBoost, fuzzyMatch } from '../lib/fuzzy';
@@ -161,6 +161,7 @@ export const LauncherApp: React.FC = () => {
   const [scripts, setScripts] = useState<ScriptCommand[]>([]);
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
+  const [updateAvailable, setUpdateAvailable] = useState<UpdateCheckInfo | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const inlineArgRef = useRef<HTMLInputElement>(null);
@@ -279,6 +280,9 @@ export const LauncherApp: React.FC = () => {
     const unsub8 = onBridgeEvent<NoteItem[]>('notes:changed', (list) => {
       if (Array.isArray(list)) setNotes(list);
     });
+    const unsub9 = onBridgeEvent<UpdateCheckInfo>('update:available', (info) => {
+      if (info?.updateAvailable) setUpdateAvailable(info);
+    });
     return () => {
       unsub1();
       unsub2();
@@ -288,6 +292,7 @@ export const LauncherApp: React.FC = () => {
       unsub6();
       unsub7();
       unsub8();
+      unsub9();
     };
   }, [refreshData]);
 
@@ -486,6 +491,20 @@ export const LauncherApp: React.FC = () => {
             setSettings((prev) => ({ ...prev, compactMode: next }));
             await callBridge('settings.set', { key: 'compactMode', value: next });
             showToast(next === 'true' ? 'Compact Mode enabled' : 'Expanded Mode enabled');
+          }
+          break;
+        case 'check-updates':
+          {
+            showToast('Checking GitHub for updates...');
+            const res = await callBridge<UpdateCheckInfo>('update.check');
+            if (res?.updateAvailable) {
+              setUpdateAvailable(res);
+              await callBridge('window.openSettings', { tab: 'about' });
+            } else if (res?.error) {
+              showToast(`Update check failed: ${res.error}`);
+            } else {
+              showToast(`nstart77 v${res?.currentVersion ?? '1.1.0'} is up to date`);
+            }
           }
           break;
         case 'quit':
@@ -1314,6 +1333,33 @@ export const LauncherApp: React.FC = () => {
                 onClick={() => callBridge('window.openSettings', { tab: 'general' })}
               >
                 Rebind
+              </button>
+            </div>
+          )}
+
+          {updateAvailable?.updateAvailable && route === 'root' && query === '' && (
+            <div
+              style={{
+                margin: '6px 10px 2px',
+                padding: '6px 10px',
+                borderRadius: 7,
+                background: 'rgba(59, 130, 246, 0.14)',
+                border: '1px solid rgba(59, 130, 246, 0.35)',
+                color: 'var(--color-text-primary)',
+                fontSize: 11.5,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <span>Update available: <strong>v{updateAvailable.latestVersion}</strong></span>
+              <button
+                className="ray-btn primary"
+                style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+                onClick={() => callBridge('window.openSettings', { tab: 'about' })}
+              >
+                Install Update
               </button>
             </div>
           )}

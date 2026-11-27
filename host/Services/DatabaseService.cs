@@ -237,6 +237,7 @@ public sealed class DatabaseService
             ["clipboardRetentionDays"] = "30",
             ["clipboardMaxItems"] = "500",
             ["clipboardExcludedApps"] = "KeePass,1Password,Bitwarden",
+            ["autoCheckUpdates"] = "true",
             ["windowGap"] = "8",
             ["almostMaximizeRatio"] = "0.9",
             ["notesOpacity"] = "0.96",

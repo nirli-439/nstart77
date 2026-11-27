@@ -55,6 +55,7 @@ export interface PersonalCommandDef {
     | 'word-count'
     | 'reload-apps'
     | 'toggle-compact'
+    | 'check-updates'
     | 'quit';
   hasInlineArg?: boolean;
   inlinePlaceholder?: string;
@@ -147,6 +148,7 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:themes', title: 'Theme Studio', subtitle: 'Customize colors, opacity, corner radius and themes', category: 'nstart77', icon: 'paintbrush', keywords: ['appearance', 'dark', 'light', 'colors'], specialAction: 'open-themes' },
   { id: 'cmd:toggle-compact', title: 'Toggle Compact Mode', subtitle: 'Switch launcher between Compact bar and Expanded list', category: 'nstart77', icon: 'layout-grid', keywords: ['compact', 'expanded', 'window mode'], specialAction: 'toggle-compact' },
   { id: 'util:reload-apps', title: 'Reload Applications & Games', subtitle: 'Rescan installed Windows apps and Steam/Epic games', category: 'nstart77', icon: 'refresh-cw', keywords: ['refresh', 'rescan', 'apps', 'games'], specialAction: 'reload-apps' },
+  { id: 'cmd:check-updates', title: 'Check for Updates', subtitle: 'Check GitHub Releases for a newer version of nstart77', category: 'nstart77', icon: 'refresh-cw', keywords: ['update', 'upgrade', 'github', 'version', 'release'], specialAction: 'check-updates' },
   { id: 'cmd:quit', title: 'Quit nstart77', subtitle: 'Exit the background launcher and tray process', category: 'nstart77', icon: 'power', specialAction: 'quit' },
 
   // Developer & Personal Clipboard Utilities (100% Local)

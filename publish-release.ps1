@@ -11,15 +11,16 @@ $tag = "v$Version"
 $stage = Join-Path $env:TEMP "nstart77-release-$Version"
 
 Write-Host "Updating version to $Version in csproj & package.json..." -ForegroundColor Cyan
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $csprojPath = Join-Path $root 'host\nstart77.csproj'
 $csproj = Get-Content $csprojPath -Raw
 $csproj = [regex]::Replace($csproj, '<Version>[^<]+</Version>', "<Version>$Version</Version>")
-Set-Content -Path $csprojPath -Value $csproj -Encoding utf8
+[System.IO.File]::WriteAllText($csprojPath, $csproj, $utf8NoBom)
 
 $pkgPath = Join-Path $root 'frontend\package.json'
 $pkg = Get-Content $pkgPath -Raw
 $pkg = [regex]::Replace($pkg, '"version":\s*"[^"]+"', "`"version`": `"$Version`"")
-Set-Content -Path $pkgPath -Value $pkg -Encoding utf8
+[System.IO.File]::WriteAllText($pkgPath, $pkg, $utf8NoBom)
 
 Write-Host "Building React frontend..." -ForegroundColor Cyan
 Push-Location (Join-Path $root 'frontend')

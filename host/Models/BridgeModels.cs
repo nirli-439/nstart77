@@ -468,5 +468,6 @@ public sealed class GeminiDesktopStatusDto
     public string? DetectedStcShortcut { get; set; }
     public bool ShortcutConflictsWithLauncher { get; set; }
     public string TriggerMode { get; set; } = "auto";
+    public bool NewChat { get; set; } = true;
     public bool AutoSubmit { get; set; } = true;
 }

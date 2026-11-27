@@ -64,9 +64,12 @@ internal static class Win32Native
 
     public const uint MONITOR_DEFAULTTONEAREST = 2;
 
+    public const uint INPUT_MOUSE = 0;
     public const uint INPUT_KEYBOARD = 1;
     public const uint KEYEVENTF_KEYUP = 0x0002;
     public const uint KEYEVENTF_UNICODE = 0x0004;
+    public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
+    public const uint MOUSEEVENTF_LEFTUP = 0x0004;
 
     public const ushort VK_BACK = 0x08;
     public const ushort VK_TAB = 0x09;
@@ -267,6 +270,12 @@ internal static class Win32Native
     public static extern bool GetCursorPos(out POINT lpPoint);
 
     [DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int X, int Y);
+
+    [DllImport("user32.dll")]
+    public static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
+    [DllImport("user32.dll")]
     public static extern nint MonitorFromWindow(nint hwnd, uint dwFlags);
 
     [DllImport("user32.dll")]
@@ -449,8 +458,63 @@ internal static class Win32Native
         SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>());
     }
 
+    public static async Task SendKeyComboReliableAsync(ushort[] modifiers, ushort vk)
+    {
+        int size = Marshal.SizeOf<INPUT>();
+        foreach (var mod in modifiers)
+        {
+            var down = new[] { MakeKey(mod, false) };
+            SendInput(1, down, size);
+            await Task.Delay(18);
+        }
+
+        var keyDown = new[] { MakeKey(vk, false) };
+        SendInput(1, keyDown, size);
+        await Task.Delay(32);
+
+        var keyUp = new[] { MakeKey(vk, true) };
+        SendInput(1, keyUp, size);
+        await Task.Delay(18);
+
+        for (int i = modifiers.Length - 1; i >= 0; i--)
+        {
+            var up = new[] { MakeKey(modifiers[i], true) };
+            SendInput(1, up, size);
+            await Task.Delay(12);
+        }
+    }
+
+    public static void ClickScreenPointAndRestore(int x, int y)
+    {
+        GetCursorPos(out var prev);
+        try
+        {
+            SetCursorPos(x, y);
+            int size = Marshal.SizeOf<INPUT>();
+            var inputs = new[]
+            {
+                new INPUT
+                {
+                    type = INPUT_MOUSE,
+                    u = new INPUTUNION { mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN } }
+                },
+                new INPUT
+                {
+                    type = INPUT_MOUSE,
+                    u = new INPUTUNION { mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP } }
+                }
+            };
+            SendInput((uint)inputs.Length, inputs, size);
+        }
+        finally
+        {
+            SetCursorPos(prev.X, prev.Y);
+        }
+    }
+
     private static INPUT MakeKey(ushort vk, bool keyUp)
     {
+        ushort scan = (ushort)MapVirtualKey(vk, 0);
         return new INPUT
         {
             type = INPUT_KEYBOARD,
@@ -459,7 +523,7 @@ internal static class Win32Native
                 ki = new KEYBDINPUT
                 {
                     wVk = vk,
-                    wScan = 0,
+                    wScan = scan,
                     dwFlags = keyUp ? KEYEVENTF_KEYUP : 0,
                     time = 0,
                     dwExtraInfo = 0

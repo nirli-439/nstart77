@@ -2070,6 +2070,15 @@ export const SettingsApp: React.FC = () => {
                     />
                   </Row>
                   <Row
+                    title="Start New Chat Automatically"
+                    desc="Opens a fresh chat (Ctrl+Shift+O) in Gemini Desktop before pasting your prompt"
+                  >
+                    <Toggle
+                      checked={settings.geminiNewChat !== 'false'}
+                      onChange={(v) => updateSetting('geminiNewChat', String(v))}
+                    />
+                  </Row>
+                  <Row
                     title="Auto-Submit Prompt"
                     desc="Press Enter automatically after pasting your prompt into the Gemini Desktop popup"
                   >

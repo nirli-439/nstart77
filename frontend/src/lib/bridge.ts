@@ -434,6 +434,7 @@ export interface GeminiDesktopStatus {
   detectedStcShortcut?: string;
   shortcutConflictsWithLauncher: boolean;
   triggerMode: 'auto' | 'launch' | 'shortcut' | string;
+  newChat?: boolean;
   autoSubmit: boolean;
 }
 

@@ -1840,7 +1840,17 @@ export const LauncherApp: React.FC = () => {
 
       {/* Main Content */}
       {!isCompact && (
-        <div className="ray-body">
+        <div
+          className="ray-body"
+          onContextMenu={(e) => {
+            const target = e.target as HTMLElement;
+            if (target.closest('input, textarea')) return;
+            if (activeActions.length > 0) {
+              e.preventDefault();
+              setActionPanelOpen(true);
+            }
+          }}
+        >
           {conflictBanner && settings.replaceStartMenu === 'false' && route === 'root' && query === '' && (
             <div
               style={{
@@ -2026,6 +2036,11 @@ export const LauncherApp: React.FC = () => {
                     ref={(el) => { rowRefs.current[0] = el; }}
                     className={`ray-calc-card ${selectedIndex === 0 ? 'is-selected' : ''}`}
                     onMouseMove={(e) => selectOnHover(e, 0, selectedIndex, setSelectedIndex)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setSelectedIndex(0);
+                      setActionPanelOpen(true);
+                    }}
                     onClick={() => {
                       setSelectedIndex(0);
                       searchRef.current?.focus();
@@ -2092,6 +2107,11 @@ export const LauncherApp: React.FC = () => {
                       ref={(el) => { rowRefs.current[flatIdx] = el; }}
                       className={`ray-row ${flatIdx === selectedIndex ? 'is-selected' : ''}`}
                       onMouseMove={(e) => selectOnHover(e, flatIdx, selectedIndex, setSelectedIndex)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setSelectedIndex(flatIdx);
+                        setActionPanelOpen(true);
+                      }}
                       onClick={() => {
                         setSelectedIndex(flatIdx);
                         searchRef.current?.focus();

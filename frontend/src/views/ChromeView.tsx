@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import {
   AppWindow, Bookmark, Clock, Copy, Download, ExternalLink, FileText, FolderOpen,
   Globe, Hash, Link2, Puzzle, RefreshCw, Shield, Star, X,
@@ -184,6 +185,7 @@ export const ChromeView: React.FC<Props> = ({
   }, [totalCount, selectedIndex, setSelectedIndex]);
 
   useEffect(() => {
+    if (isHoverSelection()) return;
     rowRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
@@ -543,6 +545,7 @@ export const ChromeView: React.FC<Props> = ({
                     key={item.id}
                     ref={(el) => { rowRefs.current[flatIdx] = el; }}
                     className={`ray-row ${flatIdx === selectedIndex ? 'is-selected' : ''}`}
+                    onMouseMove={(e) => selectOnHover(e, flatIdx, selectedIndex, setSelectedIndex)}
                     onClick={() => setSelectedIndex(flatIdx)}
                     onDoubleClick={() => {
                       if (item.kind === 'link' && item.url) callBridge('chrome.open', { url: item.url });
@@ -648,6 +651,7 @@ export const ChromeView: React.FC<Props> = ({
                   key={`${e.kind}-${e.windowHandle ?? ''}-${e.tabIndex ?? ''}-${e.profile}-${e.url}-${flatIdx}`}
                   ref={(el) => { rowRefs.current[flatIdx] = el; }}
                   className={`ray-row ${flatIdx === selectedIndex ? 'is-selected' : ''}`}
+                  onMouseMove={(e) => selectOnHover(e, flatIdx, selectedIndex, setSelectedIndex)}
                   onClick={() => setSelectedIndex(flatIdx)}
                   onDoubleClick={() => activateEntry(e)}
                 >

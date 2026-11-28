@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, FolderOpen, Play, RefreshCw, Terminal } from 'lucide-react';
 import { callBridge, ScriptCommand, ScriptRunResult } from '../lib/bridge';
+import { selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
 
 interface Props {
@@ -186,6 +187,7 @@ export const ScriptCommandsView: React.FC<Props> = ({
         <div
           key={s.id}
           className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+          onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
           onClick={() => setSelectedIndex(idx)}
           onDoubleClick={() => {
             if (s.arguments.length > 0) {

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { WINDOW_LAYOUTS } from '../data/commands';
+import { selectOnHover } from '../lib/hoverSelect';
 import { WindowLayoutThumb } from '../components/Keycap';
 import { callBridge, CommandOverride } from '../lib/bridge';
 import type { ActionItem } from '../components/ActionPanel';
@@ -66,6 +67,7 @@ export const WindowManagementView: React.FC<Props> = ({
           <div
             key={w.id}
             className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+            onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
             onClick={() => setSelectedIndex(idx)}
             onDoubleClick={() => runLayout(w.id, w.title)}
           >

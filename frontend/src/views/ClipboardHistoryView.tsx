@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AtSign, Clipboard, Copy, CornerDownLeft, ExternalLink, File, FileText, Globe, Pin, Trash2 } from 'lucide-react';
 import { callBridge, ClipboardItem, onBridgeEvent } from '../lib/bridge';
+import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
 
 interface Props {
@@ -96,6 +97,7 @@ export const ClipboardHistoryView: React.FC<Props> = ({
   }, [filtered.length, selectedIndex, setSelectedIndex]);
 
   useEffect(() => {
+    if (isHoverSelection()) return;
     rowRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
@@ -238,6 +240,7 @@ export const ClipboardHistoryView: React.FC<Props> = ({
                   key={it.id}
                   ref={(el) => { rowRefs.current[idx] = el; }}
                   className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+                  onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
                   onClick={() => setSelectedIndex(idx)}
                   onDoubleClick={() => callBridge('clipboard.paste', { id: it.id })}
                 >

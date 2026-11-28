@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import { Copy, EyeOff, File, Folder, FolderOpen, RefreshCw, Terminal } from 'lucide-react';
 import { callBridge, FileIndexStatus, FilePreview, FileSearchResult, onBridgeEvent } from '../lib/bridge';
 import type { ActionItem } from '../components/ActionPanel';
@@ -64,6 +65,7 @@ export const FileSearchView: React.FC<Props> = ({
   }, [runSearch]);
 
   useEffect(() => {
+    if (isHoverSelection()) return;
     rowRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
@@ -252,6 +254,7 @@ export const FileSearchView: React.FC<Props> = ({
                 key={f.path}
                 ref={(el) => { rowRefs.current[idx] = el; }}
                 className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+                onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
                 onClick={() => setSelectedIndex(idx)}
                 onDoubleClick={() => callBridge('files.open', { path: f.path })}
               >

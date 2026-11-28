@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AppWindow, Camera, Crop, FolderOpen, Monitor } from 'lucide-react';
 import { callBridge, CaptureResult } from '../lib/bridge';
+import { selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
 
 interface Props {
@@ -107,6 +108,7 @@ export const ScreenCaptureView: React.FC<Props> = ({
         <div
           key={m.id}
           className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+          onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
           onClick={() => setSelectedIndex(idx)}
           onDoubleClick={async () => {
             await callBridge(m.method);
@@ -135,6 +137,7 @@ export const ScreenCaptureView: React.FC<Props> = ({
               <div
                 key={c.path}
                 className={`ray-row ${flatIdx === selectedIndex ? 'is-selected' : ''}`}
+                onMouseMove={(e) => selectOnHover(e, flatIdx, selectedIndex, setSelectedIndex)}
                 onClick={() => setSelectedIndex(flatIdx)}
                 onDoubleClick={() => callBridge('files.open', { path: c.path })}
               >

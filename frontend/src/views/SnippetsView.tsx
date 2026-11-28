@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, CornerDownLeft, Edit3, Plus, Scissors, Trash2 } from 'lucide-react';
 import { callBridge, SnippetItem } from '../lib/bridge';
+import { selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
 
 interface Props {
@@ -167,6 +168,7 @@ export const SnippetsView: React.FC<Props> = ({
           <div
             key={s.id}
             className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+            onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
             onClick={() => setSelectedIndex(idx)}
             onDoubleClick={() => pasteSnippet(s)}
           >

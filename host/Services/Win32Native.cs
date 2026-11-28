@@ -761,6 +761,48 @@ internal static class Win32Native
         pid = 5
     };
 
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    private static extern uint MsiGetShortcutTargetW(
+        string szShortcutTarget,
+        StringBuilder szProductCode,
+        StringBuilder szFeatureId,
+        StringBuilder szComponentCode);
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    private static extern int MsiGetComponentPathW(
+        string szProduct,
+        string szComponent,
+        StringBuilder lpPathBuf,
+        ref int pcchBuf);
+
+    private static bool TryResolveMsiShortcut(string lnkPath, out string? resolvedTarget)
+    {
+        resolvedTarget = null;
+        try
+        {
+            var product = new StringBuilder(64);
+            var feature = new StringBuilder(64);
+            var component = new StringBuilder(64);
+            if (MsiGetShortcutTargetW(lnkPath, product, feature, component) != 0)
+                return false;
+
+            var pathBuf = new StringBuilder(1024);
+            int len = pathBuf.Capacity;
+            int state = MsiGetComponentPathW(product.ToString(), component.ToString(), pathBuf, ref len);
+            if ((state == 3 || state == 4 || state == 5) && pathBuf.Length > 0)
+            {
+                var candidate = pathBuf.ToString().TrimEnd('\0');
+                if (System.IO.File.Exists(candidate))
+                    resolvedTarget = candidate;
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public readonly record struct ShortcutInfo(string TargetPath, string Arguments, string WorkingDirectory, string IconLocation, string? AppUserModelId);
 
     public static ShortcutInfo ResolveShortcut(string lnkPath)
@@ -803,6 +845,20 @@ internal static class Win32Native
                         }
                     }
                 }
+            }
+
+            // MSI advertised shortcuts return a non-runnable icon stub under %SystemRoot%\Installer\ from IShellLink.GetPath.
+            // Resolve the real component executable via MSI APIs, or fall back to launching the .lnk file directly.
+            var installerDir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Installer") + System.IO.Path.DirectorySeparatorChar;
+            bool isMsiAdvertised = TryResolveMsiShortcut(lnkPath, out var msiTarget);
+            if (isMsiAdvertised)
+            {
+                target = !string.IsNullOrWhiteSpace(msiTarget) ? msiTarget : lnkPath;
+            }
+            else if (!string.IsNullOrWhiteSpace(target) &&
+                     target.StartsWith(installerDir, StringComparison.OrdinalIgnoreCase))
+            {
+                target = lnkPath;
             }
         }
         catch { }

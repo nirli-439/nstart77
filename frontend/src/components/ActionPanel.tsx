@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { selectOnHover } from '../lib/hoverSelect';
 import { Shortcut } from './Keycap';
 
 export interface ActionItem {
@@ -76,7 +77,7 @@ export const ActionPanel: React.FC<Props> = ({ open, actions, onClose }) => {
               <div
                 key={a.id}
                 className={`ray-action-item ${idx === selected ? 'is-selected' : ''} ${a.danger ? 'is-danger' : ''}`}
-                onMouseEnter={() => setSelected(idx)}
+                onMouseMove={(e) => selectOnHover(e, idx, selected, setSelected)}
                 onClick={() => {
                   onClose();
                   a.onSelect();

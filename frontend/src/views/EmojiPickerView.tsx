@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import { Copy, CornerDownLeft } from 'lucide-react';
 import { EMOJI_DATA, EmojiEntry, SKIN_TONES } from '../data/emojis';
 import { callBridge } from '../lib/bridge';
@@ -76,6 +77,7 @@ export const EmojiPickerView: React.FC<Props> = ({
   }, [flatEntries.length, selectedIndex, setSelectedIndex]);
 
   useEffect(() => {
+    if (isHoverSelection()) return;
     cellRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
@@ -141,6 +143,7 @@ export const EmojiPickerView: React.FC<Props> = ({
                   ref={(el) => { cellRefs.current[idx] = el; }}
                   className={`ray-emoji-cell ${idx === selectedIndex ? 'is-selected' : ''}`}
                   title={e.name}
+                  onMouseMove={(ev) => selectOnHover(ev, idx, selectedIndex, setSelectedIndex)}
                   onClick={() => setSelectedIndex(idx)}
                   onDoubleClick={async () => {
                     recordRecent(e.name);
@@ -172,6 +175,7 @@ export const EmojiPickerView: React.FC<Props> = ({
                 ref={(el) => { cellRefs.current[flatIdx] = el; }}
                 className={`ray-emoji-cell ${flatIdx === selectedIndex ? 'is-selected' : ''}`}
                 title={e.name}
+                onMouseMove={(ev) => selectOnHover(ev, flatIdx, selectedIndex, setSelectedIndex)}
                 onClick={() => setSelectedIndex(flatIdx)}
                 onDoubleClick={async () => {
                   recordRecent(e.name);

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import {
   Copy, ExternalLink, EyeOff, File, FileSpreadsheet, FileText, Film, Folder, FolderOpen,
   HardDrive, Image, Presentation, RefreshCw,
@@ -100,6 +101,7 @@ export const GoogleDriveView: React.FC<Props> = ({
   }, [query, filterKind, driveFilter, runSearch]);
 
   useEffect(() => {
+    if (isHoverSelection()) return;
     rowRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
@@ -366,6 +368,7 @@ export const GoogleDriveView: React.FC<Props> = ({
                   key={item.path}
                   ref={(el) => { rowRefs.current[idx] = el; }}
                   className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+                  onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
                   onClick={() => setSelectedIndex(idx)}
                   onDoubleClick={() => callBridge('files.open', { path: item.path })}
                 >

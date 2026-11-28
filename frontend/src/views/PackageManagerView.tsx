@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import {
   Copy, Download, ExternalLink, Package, RefreshCw, Shield, Trash2,
 } from 'lucide-react';
@@ -78,6 +79,7 @@ export const PackageManagerView: React.FC<Props> = ({
   }, [query, sourceFilter, runSearch]);
 
   useEffect(() => {
+    if (isHoverSelection()) return;
     rowRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
@@ -312,6 +314,7 @@ export const PackageManagerView: React.FC<Props> = ({
                     key={`${pkg.manager}:${pkg.id}:${idx}`}
                     ref={(el) => { rowRefs.current[idx] = el; }}
                     className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+                    onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
                     onClick={() => setSelectedIndex(idx)}
                     onDoubleClick={() => installPkg(pkg, false)}
                   >

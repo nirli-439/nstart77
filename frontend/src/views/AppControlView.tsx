@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import {
   Activity, AppWindow, Clock, Copy, FolderOpen, Globe, Leaf, Pause, Play,
   RefreshCw, ShieldBan, ShieldCheck, Skull, Trash2, Zap,
@@ -102,6 +103,7 @@ export const AppControlView: React.FC<Props> = ({
   }, [itemCount, selectedIndex, setSelectedIndex]);
 
   useEffect(() => {
+    if (isHoverSelection()) return;
     rowRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
@@ -371,6 +373,7 @@ export const AppControlView: React.FC<Props> = ({
                   key={app.key}
                   ref={(el) => { rowRefs.current[idx] = el; }}
                   className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+                  onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
                   onClick={() => setSelectedIndex(idx)}
                   onDoubleClick={() => app.mainHwnd > 0 && callBridge('wm.focusWindow', { hwnd: app.mainHwnd })}
                 >
@@ -498,6 +501,7 @@ export const AppControlView: React.FC<Props> = ({
                 key={`${ev.timestamp}-${ev.pid}-${idx}`}
                 ref={(el) => { rowRefs.current[idx] = el; }}
                 className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+                onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
                 onClick={() => setSelectedIndex(idx)}
               >
                 <div className="ray-row-icon">
@@ -534,6 +538,7 @@ export const AppControlView: React.FC<Props> = ({
                 key={`${r.id}-${idx}`}
                 ref={(el) => { rowRefs.current[idx] = el; }}
                 className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+                onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
                 onClick={() => setSelectedIndex(idx)}
               >
                 <div className="ray-row-icon">
@@ -564,6 +569,7 @@ export const AppControlView: React.FC<Props> = ({
                 key={`${s.location}-${s.name}`}
                 ref={(el) => { rowRefs.current[idx] = el; }}
                 className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+                onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
                 onClick={() => setSelectedIndex(idx)}
               >
                 <div className="ray-row-icon">

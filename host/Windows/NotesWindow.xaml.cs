@@ -46,7 +46,7 @@ public partial class NotesWindow : Window
 
         await WebView.EnsureCoreWebView2Async(_env);
         MainWindow.ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
-        WebView.CoreWebView2.Navigate("https://app.local/index.html#/notes");
+        WebView.CoreWebView2.Navigate(MainWindow.GetAppUrl("/notes"));
     }
 
     public void Toggle(long? noteId = null)

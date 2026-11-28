@@ -1,43 +1,143 @@
-# nstart77
+<p align="center">
+  <img src="docs/images/icon.png" alt="nstart77 app icon" width="96" height="96" />
+</p>
 
-A 100% local personal Windows launcher, `Alt+Tab` task switcher, window manager, clipboard history, and AppControl suite built with **.NET 8 WPF + WebView2 + SQLite** and **React + TypeScript + Vite**. Zero AI clutter, zero Teams/sharing/cloud accounts — strictly fast personal productivity.
+<h1 align="center">nstart77</h1>
 
-## Stack
-- **Native Windows Host:** `.NET 8 WPF` + `Microsoft.Web.WebView2` + `Microsoft.Data.Sqlite` + Win32 P/Invoke (`RegisterHotKey`, `WH_KEYBOARD_LL`, `AddClipboardFormatListener`, `DwmGetWindowAttribute`/`SetWindowPos`, `GetExtendedTcpTable`, UI Automation, `SendInput`)
-- **UI Frontend:** `React 18` + `TypeScript` + `Vite` + `Lucide Icons`
+<p align="center">
+  <strong>A fast, 100% local command launcher, Alt+Tab task switcher, window manager, clipboard history &amp; AppControl suite for Windows.</strong>
+</p>
 
-## Features
-- **Root Launcher & `Ctrl+1..9` Quick Launch:** Fuzzy search with highlighted matches, pinned items, frecency ranking, installed Windows apps (Start Menu + UWP/MSIX via `IApplicationActivationManager` with alpha icons, Run as Admin, Uninstall), Steam/Epic game discovery, and fallback searches.
-- **Task Switcher (`Alt+Tab` / `Alt+Shift+Tab`):** Replaces Windows `Alt+Tab` with visual window cycling, **`Alt+1..9`** direct jump to any open window, Pin Always on Top, Minimize, Close, Snap, Kill Process, or inspect in AppControl.
-- **AppControl:** Live process monitor (CPU, RAM, TCP connections via `GetExtendedTcpTable`), Suspend/Resume (`NtSuspendProcess`/`NtResumeProcess`), Windows 11 Efficiency Mode (EcoQoS), priority control, Windows Firewall outbound block rules, live process events + optional read-only `app_data.db` integration, and Startup Manager.
-- **Chrome Browser + In-Page Reader:** Search open Chrome tabs (focus or close), Top Sites, History, Bookmarks, Downloads, Extensions, and read live page headings/text/links via UI Automation.
-- **Screen Capture HUD:** Region / Fullscreen / Window capture with floating preview and clipboard copy.
-- **Clipboard History & Snippets:** Real-time monitor for text, links, colors, images, and file lists (with source app tracking, pin/delete, paste sequential), plus keyword auto-expansion snippets (`{date}`, `{time}`, `{datetime}`, `{clipboard}`, `{uuid}`, `{cursor}`).
-- **Window Management (27 Layouts):** DWM-border-compensated tiling (`Left Half`, `Right Half`, `Almost Maximize`, `Thirds`, `Quarters`, `Next Display`, `Restore`, etc.).
-- **Inline Calculator, Floating Notes, Emoji Picker, Color Eyedropper, Script Commands, Theme Studio & Backups:** All stored locally under `%LOCALAPPDATA%\nstart77\data.db`.
-- **Built-in GitHub Self-Updater:** Automatic & on-demand update checks against GitHub Releases (`Check for Updates` command, tray menu, or **Settings → About**), SHA-256 verification, and one-click update & restart.
-- **Full Home Folder File Indexer:** Background crawler indexes `%USERPROFILE%` (Home folder) + custom scopes to a local cache (`file_index.tsv`) with live indexing progress in File Search, Settings, and the launcher bar.
-- **Winget & Chocolatey Package Installer:** Search software on Winget, Microsoft Store, and Chocolatey (automatic root-search fallback when an app isn't installed locally) with one-click install, upgrade, uninstall, and elevated install.
-- **Custom Shortcuts & Key Remapper:** Remap any single key or shortcut globally in **Settings → Keyboard** (`CapsLock → Switch Input Language` enabled by default; `Shift+CapsLock` toggles real CapsLock).
-- **Live Update & New-App Notifications:** Automatic periodic GitHub update notifications and real-time `FileSystemWatcher` detection when new runnable software shortcuts arrive on the device.
-- **Google Drive Synced Search:** Auto-detects mounted Google Drive for Desktop drives and mirrored/custom sync folders, indexes metadata in the background without hydrating cloud-only files, filters by account/type, and opens `.gdoc`/`.gsheet`/`.gslides` web links.
+<p align="center">
+  <a href="https://github.com/nirli-439/nstart77/releases/latest">
+    <img src="https://img.shields.io/github/v/release/nirli-439/nstart77?style=for-the-badge&color=FF6363" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10 / 11" />
+  <img src="https://img.shields.io/badge/.NET%208%20WPF-WebView2-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 8 WPF + WebView2" />
+  <img src="https://img.shields.io/badge/React%2018-TypeScript-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 18 + TypeScript" />
+  <img src="https://img.shields.io/badge/100%25%20Local-SQLite-34D399?style=for-the-badge&logo=sqlite&logoColor=white" alt="100% Local SQLite" />
+</p>
 
-## Install, Build & Release
+<p align="center">
+  <img src="docs/images/hero-launcher.jpg" alt="nstart77 Main Launcher and Inline Currency Converter" width="100%" />
+</p>
 
-### Windows Installer (End Users)
-Download **`nstart77-v1.7.0-Setup.exe`** from [GitHub Releases](https://github.com/nirli-439/nstart77/releases) to install cleanly with Start Menu & Desktop shortcuts, Windows boot autorun (minimized in tray), and Windows Installed Apps uninstaller registration.
+---
 
-### From Source
+## Why nstart77?
+
+**nstart77** brings a Raycast-inspired, keyboard-first productivity workflow natively to Windows — built with **.NET 8 WPF + WebView2 + SQLite** and **React + TypeScript**. Everything runs locally on your machine with zero cloud accounts, zero telemetry, and instant startup from the system tray.
+
+---
+
+## Examples of What You Can Do
+
+| Try typing / pressing… | What happens |
+| :--- | :--- |
+| `Alt+Space` (or `Win`) | Opens the launcher instantly anywhere in Windows |
+| `vscode` → `Enter` (or `Ctrl+1..9`) | Fuzzy-launches installed apps, MSI shortcuts, UWP/Store apps, and Steam/Epic games |
+| `$100` or `100 usd to ils` | Converts live currencies inline and copies the result with `Enter` |
+| `(1920 * 0.75) + 48` or `time in tokyo` | Evaluates math, percentages, unit conversions, and world timezones right in the search bar |
+| `g explain windows handles` | Sends a quick prompt straight to the Gemini Desktop popup |
+| `Alt+Tab` → `Alt+1..9` | Visual task switcher with instant jump, Pin Always on Top, Snap, Close, or Kill Process |
+| `Alt+Shift+V` | Opens **Clipboard History** (text, images, links, colors, files) with instant preview & sequential paste |
+| `Alt+Shift+N` | Opens **Floating Notes** scratchpad stored locally in SQLite |
+| `Search Files` / `Search Google Drive` | Searches indexed Home folder files and mounted Google Drives (`Ctrl+I` ignores a folder) |
+| `vlc` (when not installed) | Automatically offers **Winget & Chocolatey** results for one-click install or upgrade |
+| `CapsLock` | Switches input language globally (`Shift+CapsLock` toggles real CapsLock) |
+| Hover any result → `Enter` | Mouse hover updates selection so `Enter` runs the item under your cursor |
+
+---
+
+## Core Modules
+
+<p align="center">
+  <img src="docs/images/features-showcase.jpg" alt="nstart77 Core Modules: Task Switcher, Clipboard History, Window Management, AppControl" width="100%" />
+</p>
+
+### 1. Root Launcher & Quick Launch
+- **Fuzzy Search & Frecency Ranking:** Finds Start Menu apps (including MSI advertised shortcuts), UWP/MSIX Store apps with crisp alpha icons, Steam/Epic games, commands, snippets, quicklinks, scripts, and notes.
+- **`Ctrl+1..9` Instant Launch:** Jump straight to any of the top 9 results without pressing arrows.
+- **Action Panel (`Ctrl+K`):** Run as Administrator, Reveal in Explorer, Pin to Top, Configure Alias/Hotkey, or Uninstall directly from the launcher.
+
+### 2. Visual Task Switcher (`Alt+Tab`)
+- Replaces Windows `Alt+Tab` with a searchable, visual window switcher.
+- Press **`Alt+1..9`** to focus any open window directly, or pin Always on Top, minimize, snap, close, kill process, or inspect the app in **AppControl**.
+
+### 3. Clipboard History & Snippets
+- Real-time clipboard monitor for **text, images, links, hex colors, and file lists** with source-app tracking, pinning, OCR/preview, and sequential paste.
+- **Keyword Auto-Expansion Snippets** supporting dynamic placeholders like `{date}`, `{time}`, `{datetime}`, `{clipboard}`, `{uuid}`, and `{cursor}`.
+
+### 4. Window Management (27 Layouts)
+- DWM-border-compensated window tiling: *Left Half, Right Half, Center Half, Almost Maximize, Thirds, Quarters, Next Display, Restore*, and more — each bindable to a global hotkey.
+
+### 5. AppControl Suite
+- Live per-app process monitor with CPU, RAM, and active TCP connections (`GetExtendedTcpTable`).
+- **Suspend / Resume** (`NtSuspendProcess` / `NtResumeProcess`), **Windows 11 Efficiency Mode (EcoQoS)**, process priority, **Windows Firewall outbound block rules**, live process events, and Startup Manager.
+
+---
+
+## File Search, Google Drive & Package Manager
+
+<p align="center">
+  <img src="docs/images/search-packages.jpg" alt="nstart77 File Search, Google Drive Search, and Winget / Chocolatey Package Manager" width="100%" />
+</p>
+
+- **Full Home Folder File Indexer:** Background crawler indexes `%USERPROFILE%` + custom scopes to a local cache (`file_index.tsv`) with live progress and instant preview. Press `Ctrl+I` on any result to ignore its folder.
+- **Google Drive Synced Search:** Auto-detects mounted Google Drive for Desktop drives and custom sync folders, indexes metadata without hydrating cloud-only files, filters by account/file type, and opens `.gdoc` / `.gsheet` / `.gslides` web links.
+- **Winget & Chocolatey Installer:** Search Winget, Microsoft Store, and Chocolatey packages (with automatic root-search fallback when an app isn't installed locally) for one-click install, upgrade, uninstall, or elevated install.
+- **Chrome Browser + In-Page Reader:** Search open Chrome tabs (focus or close), Top Sites, History, Bookmarks, Downloads, Extensions, and read live page headings/text/links via Windows UI Automation.
+- **Built-in Utilities:** Screen Capture HUD (Region / Fullscreen / Window), Color Eyedropper, Emoji & Symbols Picker, Dictionary, Google Translate, Script Commands (`.ps1`, `.bat`, `.py`, `.js`), Pomodoro Focus Timer, Typing Practice, Theme Studio, and GitHub Self-Updater.
+
+---
+
+## Default Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Alt+Space` *(fallback: `Ctrl+Alt+Space`)* | Toggle nstart77 Launcher |
+| `Ctrl+1` .. `Ctrl+9` | Quick-launch result #1–#9 |
+| `Ctrl+K` | Open Action Panel for selected item |
+| `Ctrl+,` | Open Settings |
+| `Alt+Tab` / `Alt+Shift+Tab` | Open Task Switcher (`Alt+1..9` to jump) |
+| `Alt+Shift+V` | Open Clipboard History |
+| `Alt+Shift+N` | Open Floating Notes |
+| `CapsLock` / `Shift+CapsLock` | Switch input language / Real CapsLock |
+
+> All hotkeys, key remaps, compact mode, themes, currencies, and ignored folders are configurable in **Settings (`Ctrl+,`)**.
+
+---
+
+## Installation
+
+### Windows Installer (Recommended)
+1. Download **`nstart77-v1.12.0-Setup.exe`** from [GitHub Releases](https://github.com/nirli-439/nstart77/releases/latest).
+2. Run the installer — it sets up Start Menu & Desktop shortcuts, optional Windows startup (minimized to tray), and standard Windows Apps & Features uninstaller registration.
+3. Future updates can be installed in one click via **Check for Updates** or **Settings → About** (with SHA-256 verification).
+
+### Build & Install from Source
+Requires **.NET 8 SDK**, **Node.js 18+**, and **WebView2 Runtime** (pre-installed on Windows 11).
+
 ```powershell
+# Build frontend + .NET 8 WPF host
 .\build.ps1
+
+# Run directly from build output
 .\run.ps1
-# Or install locally to %LOCALAPPDATA%\Programs\nstart77 with Start Menu, Desktop & autorun:
+
+# Or install cleanly to %LOCALAPPDATA%\Programs\nstart77 with shortcuts & autorun
 .\install.ps1
 ```
 
-To publish a new GitHub Release (creates `Setup.exe` installer, standalone + `.NET 8` `win-x64` zips, and `SHA256SUMS.txt`):
+To package and publish a GitHub Release (`Setup.exe`, standalone + framework-dependent zips, and `SHA256SUMS.txt`):
 ```powershell
-.\publish-release.ps1 -Version 1.7.0
+.\publish-release.ps1 -Version 1.12.0
 ```
 
-> **Note:** Default launcher hotkey is `Alt+Space` (and solo `Win` key or `Alt+Tab` when enabled). If another app holds `Alt+Space`, **nstart77** automatically falls back to `Ctrl+Alt+Space`. All hotkeys and toggles are configurable in **Settings → General / Keyboard**.
+---
+
+## Architecture
+
+- **Native Windows Host:** `.NET 8 WPF` + `Microsoft.Web.WebView2` + `Microsoft.Data.Sqlite` + Win32 P/Invoke (`RegisterHotKey`, `WH_KEYBOARD_LL`, `AddClipboardFormatListener`, `DwmGetWindowAttribute` / `SetWindowPos`, `GetExtendedTcpTable`, `MsiGetShortcutTargetW`, UI Automation, `SendInput`).
+- **Frontend UI:** `React 18` + `TypeScript` + `Vite` + `Lucide Icons`.
+- **Local Data:** Stored locally in `%LOCALAPPDATA%\nstart77\data.db`.

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Link2, Plus, Trash2, Edit3, Copy } from 'lucide-react';
 import { callBridge, QuicklinkItem } from '../lib/bridge';
+import { selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
 
 interface Props {
@@ -189,6 +190,7 @@ export const QuicklinksView: React.FC<Props> = ({
         <div
           key={q.id}
           className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+          onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
           onClick={() => setSelectedIndex(idx)}
           onDoubleClick={() => openLink(q)}
         >

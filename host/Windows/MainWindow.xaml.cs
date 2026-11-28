@@ -53,7 +53,7 @@ public partial class MainWindow : Window
         LoadingText.Text = "Loading interface...";
         ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
         WebView.CoreWebView2.NavigationCompleted += (_, _) => RevealWebView();
-        WebView.CoreWebView2.Navigate("https://app.local/index.html#/");
+        WebView.CoreWebView2.Navigate(GetAppUrl("/"));
 
         _ = Task.Run(async () =>
         {
@@ -90,6 +90,13 @@ public partial class MainWindow : Window
         Hide();
         Opacity = 1;
         ShowActivated = true;
+    }
+
+    public static string GetAppUrl(string hashRoute)
+    {
+        var indexPath = Path.Combine(AppContext.BaseDirectory, "wwwroot", "index.html");
+        var ver = File.Exists(indexPath) ? File.GetLastWriteTimeUtc(indexPath).Ticks.ToString() : "1";
+        return $"https://app.local/index.html?v={ver}#{hashRoute}";
     }
 
     public static void ConfigureWebView(CoreWebView2 core, DatabaseService db, BridgeDispatcher dispatcher)

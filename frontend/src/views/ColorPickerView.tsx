@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, Pipette } from 'lucide-react';
 import { callBridge, ColorHistoryItem } from '../lib/bridge';
+import { selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
 
 interface Props {
@@ -113,6 +114,7 @@ export const ColorPickerView: React.FC<Props> = ({
           <div
             key={c.id}
             className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+            onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
             onClick={() => setSelectedIndex(idx)}
             onDoubleClick={async () => {
               await callBridge('clipboard.copyText', { text: c.hex });

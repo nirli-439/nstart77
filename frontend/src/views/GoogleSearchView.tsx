@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, ExternalLink, Search } from 'lucide-react';
 import { callBridge } from '../lib/bridge';
+import { selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
 
 interface Props {
@@ -88,6 +89,7 @@ export const GoogleSearchView: React.FC<Props> = ({
             <div
               key={`${s}-${idx}`}
               className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+              onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
               onClick={() => setSelectedIndex(idx)}
               onDoubleClick={() => callBridge('quicklinks.open', { url: `https://www.google.com/search?q=${encodeURIComponent(s)}` })}
             >

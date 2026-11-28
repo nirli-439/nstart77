@@ -11,6 +11,7 @@ import {
 } from '../lib/bridge';
 import { evaluateCalculator, parseCurrenciesSetting } from '../lib/calculator';
 import { frecencyBoost, fuzzyMatch } from '../lib/fuzzy';
+import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import { applyThemeToDocument, resolveEffectiveThemeId } from '../lib/themes';
 import { BuiltinRoute, PERSONAL_COMMANDS, PersonalCommandDef, WINDOW_LAYOUTS } from '../data/commands';
 import { ActionItem, ActionPanel } from '../components/ActionPanel';
@@ -1244,6 +1245,7 @@ export const LauncherApp: React.FC = () => {
   }, [query, route]);
 
   useEffect(() => {
+    if (route !== 'root' || isHoverSelection()) return;
     const el = rowRefs.current[selectedIndex];
     el?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
@@ -1742,6 +1744,7 @@ export const LauncherApp: React.FC = () => {
                   <div
                     ref={(el) => { rowRefs.current[0] = el; }}
                     className={`ray-calc-card ${selectedIndex === 0 ? 'is-selected' : ''}`}
+                    onMouseMove={(e) => selectOnHover(e, 0, selectedIndex, setSelectedIndex)}
                     onClick={() => {
                       setSelectedIndex(0);
                       searchRef.current?.focus();
@@ -1807,6 +1810,7 @@ export const LauncherApp: React.FC = () => {
                       key={row.id}
                       ref={(el) => { rowRefs.current[flatIdx] = el; }}
                       className={`ray-row ${flatIdx === selectedIndex ? 'is-selected' : ''}`}
+                      onMouseMove={(e) => selectOnHover(e, flatIdx, selectedIndex, setSelectedIndex)}
                       onClick={() => {
                         setSelectedIndex(flatIdx);
                         searchRef.current?.focus();

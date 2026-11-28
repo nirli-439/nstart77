@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { selectOnHover } from '../lib/hoverSelect';
 import {
   Activity, BookOpen, Camera, Check, Clipboard, FolderOpen, FolderSearch, Globe, HardDrive,
   Keyboard, Languages, LayoutGrid, Link2, Package, Pipette, Plus, Scissors, Search, Smile, Terminal, Timer,
@@ -203,6 +204,7 @@ export const ExtensionStoreView: React.FC<Props> = ({
           return (
             <div
               key={ext.id}
+              onMouseMove={(e) => selectOnHover(e, idx, selectedIdx, setSelectedIdx)}
               onClick={() => setSelectedIdx(idx)}
               style={{
                 padding: '12px 13px',

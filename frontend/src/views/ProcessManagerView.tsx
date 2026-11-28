@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, Copy, RefreshCw, Skull } from 'lucide-react';
 import { callBridge, ProcessInfo } from '../lib/bridge';
+import { selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
 
 interface Props {
@@ -92,6 +93,7 @@ export const ProcessManagerView: React.FC<Props> = ({
         <div
           key={p.pid}
           className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
+          onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
           onClick={() => setSelectedIndex(idx)}
         >
           <div className="ray-row-icon"><Activity size={14} /></div>

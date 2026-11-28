@@ -1024,9 +1024,41 @@ export const SettingsApp: React.FC = () => {
                 updateSetting('keyRemaps', JSON.stringify(next));
               };
 
+              const capsRule = remaps.find(
+                (r) => r.id === 'default-capslock-lang' || (r.trigger.toLowerCase() === 'capslock' && r.action === 'switch-language'),
+              );
+              const capsLangEnabled = Boolean(capsRule?.enabled);
+              const toggleCapsLang = (enabled: boolean) => {
+                const exists = remaps.some(
+                  (r) => r.id === 'default-capslock-lang' || (r.trigger.toLowerCase() === 'capslock' && r.action === 'switch-language'),
+                );
+                const next = exists
+                  ? remaps.map((r) =>
+                      r.id === 'default-capslock-lang' || (r.trigger.toLowerCase() === 'capslock' && r.action === 'switch-language')
+                        ? { ...r, enabled }
+                        : r,
+                    )
+                  : [
+                      {
+                        id: 'default-capslock-lang',
+                        trigger: 'CapsLock',
+                        action: 'switch-language' as const,
+                        target: '',
+                        enabled,
+                        description: 'Switch input language (use Shift+CapsLock for real CapsLock)',
+                      },
+                      ...remaps,
+                    ];
+                saveRemaps(next);
+                updateSetting('capsLockPrompted', 'true');
+              };
+
               return (
                 <>
                   <div className="ray-settings-group">
+                    <Row title="CapsLock → Switch Input Language" desc="Use CapsLock to switch keyboard language instantly (Shift+CapsLock toggles real CapsLock)">
+                      <Toggle checked={capsLangEnabled} onChange={toggleCapsLang} />
+                    </Row>
                     <Row title="Replace Start Menu (Win Key)" desc="Intercept solo Windows Key press to toggle nstart77">
                       <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
                     </Row>

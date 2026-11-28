@@ -44,7 +44,7 @@ public sealed class DatabaseService
             Trigger = "CapsLock",
             Action = "switch-language",
             Target = "",
-            Enabled = true,
+            Enabled = false,
             Description = "Switch input language (use Shift+CapsLock for real CapsLock)"
         }
     });

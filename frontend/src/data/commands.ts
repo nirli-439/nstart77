@@ -82,6 +82,7 @@ export interface PersonalCommandDef {
     | 'media-play-pause'
     | 'media-next'
     | 'media-prev'
+    | 'toggle-capslock-lang'
     | 'open-tour'
     | 'quit';
   hasInlineArg?: boolean;
@@ -189,6 +190,7 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:ssh-hosts', title: 'SSH Quick Connect', subtitle: 'Connect to servers from ~/.ssh/config in Windows Terminal', category: 'Developer', icon: 'terminal', extensionId: 'ssh-hosts', keywords: ['ssh', 'server', 'remote', 'terminal', 'vps', 'host'], route: 'ssh-hosts' },
   { id: 'cmd:env-explorer', title: 'Environment Variables & PATH', subtitle: 'Search User/System env vars & detect broken PATH folders', category: 'Developer', icon: 'variable', extensionId: 'env-explorer', keywords: ['env', 'path', 'environment', 'variables', 'broken path'], route: 'env-explorer' },
   { id: 'cmd:text-transform', title: 'Smart Text Transform', subtitle: 'Sort, dedupe, extract URLs/emails/IPs, slugify, strip HTML & paste', category: 'Productivity', icon: 'wand', extensionId: 'text-transform', keywords: ['text', 'sort', 'dedupe', 'unique', 'extract', 'urls', 'emails', 'slug', 'html', 'transform'], route: 'text-transform' },
+  { id: 'cmd:toggle-capslock-lang', title: 'Toggle CapsLock Language Switcher', subtitle: 'Enable or disable CapsLock as input language switcher (Shift+CapsLock for real CapsLock)', category: 'Keyboard', icon: 'languages', keywords: ['capslock', 'caps lock', 'language', 'switch', 'keyboard', 'hebrew', 'english', 'remap', 'shortcut'], specialAction: 'toggle-capslock-lang' },
   { id: 'cmd:processes', title: 'Kill Process', subtitle: 'Find and kill running processes sorted by memory usage', category: 'Kill Process', icon: 'activity', extensionId: 'kill-process', keywords: ['process manager', 'task manager', 'kill', 'memory', 'cpu'], route: 'processes' },
 
   // Personal Touches

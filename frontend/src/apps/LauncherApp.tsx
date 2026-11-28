@@ -785,12 +785,31 @@ export const LauncherApp: React.FC = () => {
           await callBridge('media.control', { action: 'prev' });
           showToast('Previous Track');
           break;
+        case 'toggle-capslock-lang':
+          {
+            let remaps: { id: string; trigger: string; action: string; target: string; enabled: boolean; description: string }[] = [];
+            try {
+              const parsed = settings.keyRemaps ? JSON.parse(settings.keyRemaps) : [];
+              if (Array.isArray(parsed)) remaps = parsed;
+            } catch { remaps = []; }
+            const existing = remaps.find((r) => r.id === 'default-capslock-lang' || (r.trigger?.toLowerCase() === 'capslock' && r.action === 'switch-language'));
+            const nextEnabled = !(existing?.enabled ?? false);
+            const nextRemaps = existing
+              ? remaps.map((r) => (r === existing ? { ...r, enabled: nextEnabled } : r))
+              : [{ id: 'default-capslock-lang', trigger: 'CapsLock', action: 'switch-language', target: '', enabled: nextEnabled, description: 'Switch input language (use Shift+CapsLock for real CapsLock)' }, ...remaps];
+            const json = JSON.stringify(nextRemaps);
+            setSettings((prev) => ({ ...prev, keyRemaps: json, capsLockPrompted: 'true' }));
+            await callBridge('settings.set', { key: 'keyRemaps', value: json });
+            await callBridge('settings.set', { key: 'capsLockPrompted', value: 'true' });
+            showToast(nextEnabled ? 'CapsLock now switches input language (Shift+CapsLock for CapsLock)' : 'CapsLock language switcher disabled');
+          }
+          break;
         case 'quit':
           await callBridge('app.quit');
           break;
       }
     },
-    [gdriveIndex?.detectedDrives, recordUse, showToast, settings.compactMode]
+    [gdriveIndex?.detectedDrives, recordUse, showToast, settings.compactMode, settings.keyRemaps]
   );
 
   const configuredCurrencies = useMemo(
@@ -1845,6 +1864,80 @@ export const LauncherApp: React.FC = () => {
               >
                 Rebind
               </button>
+            </div>
+          )}
+
+          {settings.capsLockPrompted !== 'true' && route === 'root' && query === '' && (
+            <div
+              style={{
+                margin: '6px 10px 2px',
+                padding: '7px 10px',
+                borderRadius: 7,
+                background: 'rgba(139, 92, 246, 0.14)',
+                border: '1px solid rgba(139, 92, 246, 0.35)',
+                color: 'var(--color-text-primary)',
+                fontSize: 11.5,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <Languages size={12} style={{ verticalAlign: -2, marginRight: 5, color: '#A78BFA' }} />
+                Use <strong>CapsLock</strong> to switch input language? <span style={{ opacity: 0.72 }}>(Shift+CapsLock for CapsLock)</span>
+              </span>
+              <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                <button
+                  className="ray-btn primary"
+                  style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+                  onClick={async () => {
+                    let remaps: { id: string; trigger: string; action: string; target: string; enabled: boolean; description: string }[] = [];
+                    try {
+                      const parsed = settings.keyRemaps ? JSON.parse(settings.keyRemaps) : [];
+                      if (Array.isArray(parsed)) remaps = parsed;
+                    } catch { remaps = []; }
+                    const exists = remaps.some((r) => r.id === 'default-capslock-lang' || (r.trigger?.toLowerCase() === 'capslock' && r.action === 'switch-language'));
+                    const nextRemaps = exists
+                      ? remaps.map((r) =>
+                          r.id === 'default-capslock-lang' || (r.trigger?.toLowerCase() === 'capslock' && r.action === 'switch-language')
+                            ? { ...r, enabled: true }
+                            : r,
+                        )
+                      : [{ id: 'default-capslock-lang', trigger: 'CapsLock', action: 'switch-language', target: '', enabled: true, description: 'Switch input language (use Shift+CapsLock for real CapsLock)' }, ...remaps];
+                    const json = JSON.stringify(nextRemaps);
+                    setSettings((prev) => ({ ...prev, keyRemaps: json, capsLockPrompted: 'true' }));
+                    await callBridge('settings.set', { key: 'keyRemaps', value: json });
+                    await callBridge('settings.set', { key: 'capsLockPrompted', value: 'true' });
+                    showToast('CapsLock language switcher enabled!');
+                  }}
+                >
+                  Enable
+                </button>
+                <button
+                  className="ray-btn"
+                  style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+                  onClick={async () => {
+                    setSettings((prev) => ({ ...prev, capsLockPrompted: 'true' }));
+                    await callBridge('settings.set', { key: 'capsLockPrompted', value: 'true' });
+                    await callBridge('window.hide');
+                    await callBridge('window.openSettings', { tab: 'keyboard' });
+                  }}
+                >
+                  Customize
+                </button>
+                <button
+                  className="ray-btn"
+                  style={{ height: 22, width: 22, padding: 0, fontSize: 12 }}
+                  title="Keep normal CapsLock"
+                  onClick={async () => {
+                    setSettings((prev) => ({ ...prev, capsLockPrompted: 'true' }));
+                    await callBridge('settings.set', { key: 'capsLockPrompted', value: 'true' });
+                  }}
+                >
+                  ×
+                </button>
+              </div>
             </div>
           )}
 

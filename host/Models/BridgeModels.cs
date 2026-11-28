@@ -269,6 +269,8 @@ public sealed class CustomExtensionDto
     public string Author { get; set; } = "Personal";
     public string Category { get; set; } = "Utilities";
     public string Icon { get; set; } = "terminal";
+    public string? Version { get; set; }
+    public string? Homepage { get; set; }
     public string FolderPath { get; set; } = "";
     public List<CustomExtensionCommandDto> Commands { get; set; } = new();
 }
@@ -362,9 +364,39 @@ public sealed class CustomExtensionCommandDto
     public string Id { get; set; } = "";
     public string Title { get; set; } = "";
     public string Subtitle { get; set; } = "";
-    public string Kind { get; set; } = "script"; // script | url | http
+    public string Kind { get; set; } = "script"; // script | shell | url | http
+    public string Mode { get; set; } = "toast"; // toast | copy | output | list
     public string Command { get; set; } = "";
     public string? Placeholder { get; set; }
+    public List<string>? Keywords { get; set; }
+}
+
+public sealed class NetworkPortDto
+{
+    public string Protocol { get; set; } = "TCP";
+    public string LocalAddress { get; set; } = "";
+    public int LocalPort { get; set; }
+    public string State { get; set; } = "";
+    public int Pid { get; set; }
+    public string ProcessName { get; set; } = "";
+}
+
+public sealed class NetworkInterfaceDto
+{
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string Ipv4 { get; set; } = "";
+    public string Mac { get; set; } = "";
+}
+
+public sealed class WindowsServiceDto
+{
+    public string Name { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string StartType { get; set; } = "";
 }
 
 public sealed class UpdateCheckDto

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Command, Cpu, Crop, ExternalLink, EyeOff,
-  FolderSearch, Gamepad2, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Package, Paintbrush,
-  Pipette, Power, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
+  Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Clock, Code2, Command, Cpu, Crop, ExternalLink, EyeOff,
+  FolderSearch, Gamepad2, GitBranch, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Network, Package, Paintbrush,
+  Pipette, Power, RefreshCw, RotateCcw, Scissors, Search, Server, Settings, Sliders, Smile,
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
 } from 'lucide-react';
 import {
@@ -39,6 +39,12 @@ import { ChromeView } from '../views/ChromeView';
 import { GoogleDriveView } from '../views/GoogleDriveView';
 import { ScreenCaptureView } from '../views/ScreenCaptureView';
 import { PackageManagerView } from '../views/PackageManagerView';
+import { NetworkPortsView } from '../views/NetworkPortsView';
+import { DevToolsView } from '../views/DevToolsView';
+import { GitHubSearchView } from '../views/GitHubSearchView';
+import { WorldClockView } from '../views/WorldClockView';
+import { WindowsServicesView } from '../views/WindowsServicesView';
+import { ActivePluginSession, PluginRunnerView } from '../views/PluginRunnerView';
 
 interface RootRow {
   id: string;
@@ -144,6 +150,11 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'keyboard': return <Keyboard size={15} />;
     case 'sparkles': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#A855F7,#7E22CE)' }}><Sparkles size={12} /></span>;
     case 'gemini': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(135deg,#4285F4,#8B5CF6,#EC4899)' }}><Sparkles size={12} /></span>;
+    case 'network': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#10B981,#047857)' }}><Network size={12} /></span>;
+    case 'code': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#F59E0B,#B45309)' }}><Code2 size={12} /></span>;
+    case 'github': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#18181B)', border: '1px solid rgba(255,255,255,0.16)' }}><GitBranch size={12} /></span>;
+    case 'clock': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#38BDF8,#0284C7)' }}><Clock size={12} /></span>;
+    case 'server': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#6366F1,#4338CA)' }}><Server size={12} /></span>;
     case 'settings': return <Settings size={15} />;
     case 'paintbrush': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#C084FC,#7C3AED)' }}><Paintbrush size={12} /></span>;
     case 'power': return <Power size={15} style={{ color: 'var(--red)' }} />;
@@ -182,6 +193,7 @@ export const LauncherApp: React.FC = () => {
   const [switcherTrigger, setSwitcherTrigger] = useState<{ seq: number; mode: 'default' | 'next' | 'prev' }>({ seq: 0, mode: 'default' });
   const [emojiCategory, setEmojiCategory] = useState('all');
   const [emojiStatus, setEmojiStatus] = useState('Emoji & Symbols');
+  const [activePlugin, setActivePlugin] = useState<ActivePluginSession | null>(null);
 
   // Inline argument prompt (Tab or Enter on parameterized command/quicklink)
   const [inlinePrompt, setInlinePrompt] = useState<{ title: string; placeholder: string; onSubmit: (val: string) => void } | null>(null);
@@ -1030,22 +1042,39 @@ export const LauncherApp: React.FC = () => {
       }
     }
 
-    // 6. Local Custom Extensions (from %LOCALAPPDATA%\RaycastPersonal\extensions)
+    // 6. Local Custom Extensions (from %LOCALAPPDATA%\nstart77\extensions)
     for (const ext of localExtensions) {
       if (extensionStates[ext.id] === false) continue;
       for (const c of ext.commands) {
-        const m = q ? fuzzyMatch(q, c.title, [ext.name, ext.category, c.subtitle]) : { score: 0, indices: [] };
+        const m = q ? fuzzyMatch(q, c.title, [ext.name, ext.category, c.subtitle, ...(c.keywords ?? [])]) : { score: 0, indices: [] };
         if (!m) continue;
+        const runPlugin = async (argVal: string) => {
+          if (c.mode === 'output' || c.mode === 'list') {
+            setActivePlugin({ extension: ext, command: c, argument: argVal });
+            setRoute('plugin-runner');
+            setQuery('');
+            setSelectedIndex(0);
+            return;
+          }
+          const res = await callBridge<ScriptRunResult>('extensions.runCustom', { folderPath: ext.folderPath, command: c, argument: argVal });
+          const text = (res.stdout || res.stderr || 'Done').trim();
+          if (c.mode === 'copy' && res.stdout?.trim()) {
+            await callBridge('clipboard.copyText', { text: res.stdout.trim() });
+            showToast(`Copied: ${res.stdout.trim().slice(0, 48)}`);
+          } else {
+            showToast(text.split('\n')[0] || 'Done');
+          }
+        };
         all.push({
           id: `ext:${ext.id}:${c.id}`,
           title: c.title,
-          subtitle: ext.name,
+          subtitle: c.subtitle || ext.name,
           section: q ? 'Results' : ext.name,
-          tag: 'Extension',
+          tag: c.mode === 'list' ? 'Plugin List' : 'Extension',
           indices: m.indices,
           score: m.score + 20,
           icon: <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg, #10B981, #047857)' }}><Terminal size={12} /></span>,
-          primaryLabel: 'Run Extension Command',
+          primaryLabel: c.mode === 'list' ? 'Open Plugin List' : c.mode === 'output' ? 'Run & View Output' : 'Run Extension Command',
           hasInlineArg: Boolean(c.placeholder),
           inlinePlaceholder: c.placeholder,
           onExecute: async (arg) => {
@@ -1054,17 +1083,15 @@ export const LauncherApp: React.FC = () => {
                 title: c.title,
                 placeholder: c.placeholder,
                 onSubmit: async (val) => {
-                  const res = await callBridge<ScriptRunResult>('extensions.runCustom', { folderPath: ext.folderPath, command: c, argument: val });
                   setInlinePrompt(null);
                   setQuery('');
-                  showToast((res.stdout || res.stderr || 'Done').trim().split('\n')[0]);
+                  await runPlugin(val);
                 },
               });
               setTimeout(() => inlineArgRef.current?.focus(), 20);
               return;
             }
-            const res = await callBridge<ScriptRunResult>('extensions.runCustom', { folderPath: ext.folderPath, command: c, argument: arg ?? '' });
-            showToast((res.stdout || res.stderr || 'Done').trim().split('\n')[0]);
+            await runPlugin(arg ?? '');
           },
         });
       }
@@ -1470,6 +1497,12 @@ export const LauncherApp: React.FC = () => {
     'calc-history': 'Calculator History',
     'focus-timer': 'Pomodoro Timer',
     'typing-practice': 'Typing Practice',
+    'network-ports': 'Network & Ports Inspector',
+    'dev-tools': 'Developer Tools',
+    github: 'GitHub Search',
+    'world-clock': 'World Clock',
+    services: 'Windows Services',
+    'plugin-runner': activePlugin ? `${activePlugin.extension.name} — ${activePlugin.command.title}` : 'Plugin Output',
   };
 
   const placeholderText =
@@ -1844,6 +1877,8 @@ export const LauncherApp: React.FC = () => {
           {route === 'store' && (
             <ExtensionStoreView
               query={query}
+              selectedIndex={selectedIndex}
+              setSelectedIndex={setSelectedIndex}
               extensionStates={extensionStates}
               localExtensions={localExtensions}
               onRefreshExtensions={refreshData}
@@ -1974,6 +2009,38 @@ export const LauncherApp: React.FC = () => {
           )}
           {route === 'typing-practice' && (
             <TypingPracticeView setActions={setSubviewActions} />
+          )}
+          {route === 'network-ports' && (
+            <NetworkPortsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'dev-tools' && (
+            <DevToolsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'github' && (
+            <GitHubSearchView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'world-clock' && (
+            <WorldClockView
+              query={query}
+              selectedIndex={selectedIndex}
+              setSelectedIndex={setSelectedIndex}
+              setActions={setSubviewActions}
+              showToast={showToast}
+              timeFormat={settings.timeFormat === '12h' ? '12h' : '24h'}
+            />
+          )}
+          {route === 'services' && (
+            <WindowsServicesView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'plugin-runner' && (
+            <PluginRunnerView
+              session={activePlugin}
+              query={query}
+              selectedIndex={selectedIndex}
+              setSelectedIndex={setSelectedIndex}
+              setActions={setSubviewActions}
+              showToast={showToast}
+            />
           )}
         </div>
       )}

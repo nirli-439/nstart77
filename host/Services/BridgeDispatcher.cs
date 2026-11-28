@@ -782,12 +782,34 @@ public sealed class BridgeDispatcher
 
             case "extensions.createSample":
                 {
-                    var dir = _extensions.CreateSampleExtension();
-                    _files.OpenPath(dir);
+                    var template = GetString(p, "template");
+                    var openFolder = GetBool(p, "openFolder", true);
+                    var dir = _extensions.CreateSampleExtension(template);
+                    if (openFolder) _files.OpenPath(dir);
                     var states = _extensions.GetInstallStates();
                     var local = _extensions.ListLocalExtensions();
                     _broadcastEvent("extensions:changed", new { states, local });
                     return new { dir, states, local };
+                }
+
+            case "extensions.installFromUrl":
+                {
+                    var url = GetString(p, "url") ?? "";
+                    var (ok, message, ext) = await _extensions.InstallFromUrlAsync(url);
+                    var states = _extensions.GetInstallStates();
+                    var local = _extensions.ListLocalExtensions();
+                    if (ok) _broadcastEvent("extensions:changed", new { states, local });
+                    return new { ok, message, extension = ext, states, local };
+                }
+
+            case "extensions.deleteLocal":
+                {
+                    var id = GetString(p, "id") ?? "";
+                    var ok = _extensions.DeleteLocalExtension(id);
+                    var states = _extensions.GetInstallStates();
+                    var local = _extensions.ListLocalExtensions();
+                    if (ok) _broadcastEvent("extensions:changed", new { states, local });
+                    return new { ok, states, local };
                 }
 
             case "extensions.openFolder":
@@ -799,7 +821,37 @@ public sealed class BridgeDispatcher
                     var cmd = Deserialize<CustomExtensionCommandDto>(p?.TryGetProperty("command", out var cEl) == true ? cEl : null);
                     var arg = GetString(p, "argument");
                     if (cmd == null) throw new InvalidOperationException("Invalid custom command");
-                    return await _extensions.RunCustomCommandAsync(folder, cmd, arg);
+                    string clip = "";
+                    try
+                    {
+                        clip = System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                            System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : "");
+                    }
+                    catch { }
+                    return await _extensions.RunCustomCommandAsync(folder, cmd, arg, clip);
+                }
+
+            // Network & Ports Inspector
+            case "network.overview":
+                return await Task.Run(() =>
+                {
+                    var (ports, interfaces) = NetworkAndServicesHelper.GetNetworkOverview();
+                    return new { ports, interfaces };
+                });
+
+            case "network.publicIp":
+                return await NetworkAndServicesHelper.GetPublicIpAsync();
+
+            // Windows Services Manager
+            case "services.list":
+                return await NetworkAndServicesHelper.ListWindowsServicesAsync();
+
+            case "services.control":
+                {
+                    var name = GetString(p, "name") ?? "";
+                    var action = GetString(p, "action") ?? "";
+                    var (ok, message) = await Task.Run(() => NetworkAndServicesHelper.ControlWindowsService(name, action));
+                    return new { ok, message };
                 }
 
             // Google Chrome Extension

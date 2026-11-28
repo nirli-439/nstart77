@@ -284,9 +284,11 @@ export interface CustomExtensionCommand {
   id: string;
   title: string;
   subtitle: string;
-  kind: 'script' | 'url' | 'http';
+  kind: 'script' | 'shell' | 'url' | 'http';
+  mode?: 'toast' | 'copy' | 'output' | 'list';
   command: string;
   placeholder?: string;
+  keywords?: string[];
 }
 
 export interface CustomExtension {
@@ -296,8 +298,35 @@ export interface CustomExtension {
   author: string;
   category: string;
   icon: string;
+  version?: string;
+  homepage?: string;
   folderPath: string;
   commands: CustomExtensionCommand[];
+}
+
+export interface NetworkPortInfo {
+  protocol: string;
+  localAddress: string;
+  localPort: number;
+  state: string;
+  pid: number;
+  processName: string;
+}
+
+export interface NetworkInterfaceInfo {
+  name: string;
+  description: string;
+  type: string;
+  status: string;
+  ipv4: string;
+  mac: string;
+}
+
+export interface WindowsServiceInfo {
+  name: string;
+  displayName: string;
+  status: string;
+  startType: string;
 }
 
 export interface BootstrapData {

@@ -20,7 +20,13 @@ export type BuiltinRoute =
   | 'color-picker'
   | 'calc-history'
   | 'focus-timer'
-  | 'typing-practice';
+  | 'typing-practice'
+  | 'plugin-runner'
+  | 'network-ports'
+  | 'dev-tools'
+  | 'github'
+  | 'world-clock'
+  | 'services';
 
 export interface PersonalCommandDef {
   id: string;
@@ -158,6 +164,11 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:color-history', title: 'Color History', subtitle: 'Browse previously picked colors', category: 'Color Picker', icon: 'palette', extensionId: 'color-picker', keywords: ['hex', 'swatch'], route: 'color-picker' },
   { id: 'cmd:calc-history', title: 'Calculator History', subtitle: 'View recent equations and unit conversions', category: 'Calculator', icon: 'calculator', keywords: ['math', 'convert'], route: 'calc-history' },
   { id: 'cmd:scripts', title: 'Script Commands', subtitle: 'Run local PowerShell, Python, Node and Batch scripts', category: 'Script Commands', icon: 'terminal', extensionId: 'script-commands', keywords: ['bash', 'ps1', 'automation'], route: 'scripts' },
+  { id: 'cmd:network-ports', title: 'Network & Ports Inspector', subtitle: 'Inspect listening TCP/UDP ports, copy local/public IP, or kill a port process', category: 'Developer', icon: 'network', extensionId: 'network-ports', keywords: ['port', 'localhost', 'tcp', 'udp', 'ip', 'network', 'wifi', 'netstat'], route: 'network-ports' },
+  { id: 'cmd:dev-tools', title: 'Developer Tools', subtitle: 'JSON formatter, JWT decoder, SHA-256 hashes, timestamps, Base64, case converter & generators', category: 'Developer', icon: 'code', extensionId: 'dev-tools', keywords: ['json', 'jwt', 'hash', 'sha256', 'timestamp', 'unix', 'base64', 'url', 'uuid', 'password', 'case', 'dev'], route: 'dev-tools' },
+  { id: 'cmd:github-search', title: 'Search GitHub Repositories', subtitle: 'Live GitHub repo search with stars, Issues/PRs and git clone copy', category: 'Developer', icon: 'github', extensionId: 'github-search', keywords: ['github', 'git', 'repo', 'repository', 'clone', 'open source'], route: 'github' },
+  { id: 'cmd:world-clock', title: 'World Clock', subtitle: 'Live multi-city world clock with day/night indicators and one-press copy', category: 'Productivity', icon: 'clock', extensionId: 'world-clock', keywords: ['clock', 'time', 'timezone', 'world', 'utc', 'city'], route: 'world-clock' },
+  { id: 'cmd:windows-services', title: 'Windows Services', subtitle: 'Search, start, stop, and restart Windows Services', category: 'System', icon: 'server', extensionId: 'windows-services', keywords: ['services', 'windows service', 'daemon', 'restart', 'start', 'stop'], route: 'services' },
   { id: 'cmd:processes', title: 'Kill Process', subtitle: 'Find and kill running processes sorted by memory usage', category: 'Kill Process', icon: 'activity', extensionId: 'kill-process', keywords: ['process manager', 'task manager', 'kill', 'memory', 'cpu'], route: 'processes' },
 
   // Personal Touches

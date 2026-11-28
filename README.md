@@ -88,6 +88,49 @@
 - **Winget & Chocolatey Installer:** Search Winget, Microsoft Store, and Chocolatey packages (with automatic root-search fallback when an app isn't installed locally) for one-click install, upgrade, uninstall, or elevated install.
 - **Chrome Browser + In-Page Reader:** Search open Chrome tabs (focus or close), Top Sites, History, Bookmarks, Downloads, Extensions, and read live page headings/text/links via Windows UI Automation.
 - **Built-in Utilities:** Screen Capture HUD (Region / Fullscreen / Window), Color Eyedropper, Emoji & Symbols Picker, Dictionary, Google Translate, Script Commands (`.ps1`, `.bat`, `.py`, `.js`), Pomodoro Focus Timer, Typing Practice, Theme Studio, and GitHub Self-Updater.
+- **New Built-in Extensions (`v1.13.0`):**
+  - **Network & Ports Inspector:** Scan live listening TCP/UDP ports, open `http://localhost:<port>`, kill the process owning any port (`Ctrl+X`), and copy Local/Public IP in one press.
+  - **Developer Tools:** Split-pane JSON Pretty/Minify, JWT Decoder (header, payload & expiration status), SHA-256 / SHA-1 / SHA-512 hashes, Unix Timestamp ↔ Date, Base64/URL encode/decode, Case converters (`camelCase`, `snake_case`, `kebab-case`, `PascalCase`), and UUID/Password generators — automatically reading your clipboard or search query.
+  - **GitHub Search:** Search GitHub repositories live with stars & language badges, open Issues/PRs, or copy `git clone` with `Ctrl+C`.
+  - **World Clock:** Live multi-city world clock with day/night indicators and one-press time / ISO-8601 copy.
+  - **Windows Services:** Search, Start, Stop, and Restart Windows Services with UAC elevation support.
+
+---
+
+## Plugin & Extension Ecosystem
+
+Open **Store** inside `nstart77` to enable/disable built-in extensions, install **one-click Starter Packs** (*Dev Utilities*, *Web Search Pack*, *Windows Power Tools*), or **Install from GitHub / URL** (`owner/repo`, `extension.json` URL, or `.zip` archive).
+
+Custom plugins live in `%LOCALAPPDATA%\nstart77\extensions\<your-plugin>\extension.json` and support:
+- **Command Kinds:** `script` (`.ps1`, `.py`, `.js`, `.bat`), `shell` (inline PowerShell), `http`, and `url`
+- **Output Modes:** `toast`, `copy` (copies stdout to clipboard), `output` (full formatted output viewer with JSON pretty-print & re-run), and `list` (dynamic JSON array rendered as a native searchable launcher list!)
+- **Dynamic Placeholders:** `{query}` (inline prompt) and `{clipboard}` (current clipboard text)
+
+```json
+{
+  "id": "my-custom-plugin",
+  "name": "My Custom Plugin",
+  "version": "1.0.0",
+  "category": "Developer",
+  "icon": "terminal",
+  "commands": [
+    {
+      "id": "public-ip",
+      "title": "Copy Public IP",
+      "kind": "http",
+      "mode": "copy",
+      "command": "https://api.ipify.org"
+    },
+    {
+      "id": "env-browser",
+      "title": "Browse Environment Variables",
+      "kind": "shell",
+      "mode": "list",
+      "command": "Get-ChildItem Env: | ForEach-Object { [PSCustomObject]@{ title=$_.Name; subtitle=$_.Value; tag='ENV'; copy=$_.Value } } | ConvertTo-Json -Compress"
+    }
+  ]
+}
+```
 
 ---
 

@@ -164,7 +164,7 @@ Custom plugins live in `%LOCALAPPDATA%\nstart77\extensions\<your-plugin>\extensi
 ## Installation
 
 ### Windows Installer (Recommended)
-1. Download **`nstart77-v1.12.0-Setup.exe`** from [GitHub Releases](https://github.com/nirli-439/nstart77/releases/latest).
+1. Download **`nstart77-v1.15.0-Setup.exe`** from [GitHub Releases](https://github.com/nirli-439/nstart77/releases/latest).
 2. Run the installer — it sets up Start Menu & Desktop shortcuts, optional Windows startup (minimized to tray), and standard Windows Apps & Features uninstaller registration.
 3. Future updates can be installed in one click via **Check for Updates** or **Settings → About** (with SHA-256 verification).
 
@@ -184,7 +184,7 @@ Requires **.NET 8 SDK**, **Node.js 18+**, and **WebView2 Runtime** (pre-installe
 
 To package and publish a GitHub Release (`Setup.exe`, standalone + framework-dependent zips, and `SHA256SUMS.txt`):
 ```powershell
-.\publish-release.ps1 -Version 1.12.0
+.\publish-release.ps1 -Version 1.15.0
 ```
 
 ---

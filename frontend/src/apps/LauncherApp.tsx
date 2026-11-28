@@ -1840,7 +1840,7 @@ export const LauncherApp: React.FC = () => {
       {/* Main Content */}
       {!isCompact && (
         <div className="ray-body">
-          {conflictBanner && route === 'root' && query === '' && (
+          {conflictBanner && settings.replaceStartMenu === 'false' && route === 'root' && query === '' && (
             <div
               style={{
                 margin: '6px 10px 2px',

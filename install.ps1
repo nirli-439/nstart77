@@ -106,7 +106,7 @@ Set-ItemProperty -Path $uninstKey -Name 'NoModify' -Value 1 -Type DWord
 Set-ItemProperty -Path $uninstKey -Name 'NoRepair' -Value 1 -Type DWord
 
 if (-not $NoLaunch) {
-    Start-Process -FilePath $exe -WorkingDirectory $InstallDir
+    Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$exe`""
 }
 
 Write-Host "Installed nstart77 ($ver) cleanly to $InstallDir" -ForegroundColor Green

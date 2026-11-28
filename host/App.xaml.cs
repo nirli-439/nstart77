@@ -270,8 +270,13 @@ public partial class App : Application
         });
         _updatePollTimer = new System.Threading.Timer(_ => _ = CheckForUpdatesAndNotifyAsync(), null, TimeSpan.FromHours(4), TimeSpan.FromHours(4));
 
-        // Start minimized in the tray and pre-warm WebView2 + data invisibly so it pops "ready to use"
-        _mainWindow.PrewarmOffscreen();
+        // Start minimized in the tray only when launched with --minimized (e.g. Windows boot autorun) or smoke-test;
+        // otherwise open the launcher immediately so manual launches visibly appear.
+        bool startMinimized = IsTempSmokeRun() || e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
+        if (startMinimized)
+            _mainWindow.PrewarmOffscreen();
+        else
+            ShowLauncherWithRoute(null);
         }
         catch (Exception ex)
         {
@@ -354,7 +359,7 @@ public partial class App : Application
     private void ToggleLauncher()
     {
         if (_mainWindow == null) return;
-        if (_mainWindow.IsVisible)
+        if (_mainWindow.IsVisible && !_mainWindow.IsPrewarming)
             _mainWindow.HideLauncher();
         else
             ShowLauncherWithRoute(null);

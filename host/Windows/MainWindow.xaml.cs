@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private DateTime _lastShownUtc = DateTime.MinValue;
 
     public bool IsPrewarmed { get; private set; }
+    public bool IsPrewarming => _isPrewarming;
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 

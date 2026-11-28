@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { selectOnHover } from '../lib/hoverSelect';
 import {
-  Activity, BookOpen, Camera, Check, Clipboard, Clock, Code2, Cpu, Download, FolderGit2, FolderOpen, FolderSearch, GitBranch, Globe, HardDrive,
-  Keyboard, Languages, LayoutGrid, Link2, Network, Package, Pipette, Plus, Scissors, Search, Server, Smile, Terminal, Timer, Trash2, Wrench,
+  Activity, BookOpen, Box, Camera, Check, Clipboard, Clock, Code2, Cpu, Download, FolderGit2, FolderOpen, FolderSearch, GitBranch, Globe, HardDrive,
+  Keyboard, Languages, LayoutGrid, Link2, Network, Package, Pipette, Plus, Scissors, Search, Server, Smile, Terminal, Timer, Trash2, Variable, Wand2, Wrench,
 } from 'lucide-react';
 import { STORE_EXTENSIONS, StoreExtensionDef } from '../data/extensions';
 import { BuiltinRoute } from '../data/commands';
@@ -48,6 +48,9 @@ function renderStoreIcon(name: string) {
     case 'server': return <Server size={15} />;
     case 'projects': return <FolderGit2 size={15} />;
     case 'cpu': return <Cpu size={15} />;
+    case 'box': return <Box size={15} />;
+    case 'variable': return <Variable size={15} />;
+    case 'wand': return <Wand2 size={15} />;
     default: return <Terminal size={15} />;
   }
 }

@@ -118,6 +118,14 @@ public sealed class BridgeDispatcher
         _setTrayStatus = setTrayStatus;
         _setTrayVisible = setTrayVisible;
         _broadcastEvent = broadcastEvent;
+        _extensions.ExtensionsChanged += () =>
+        {
+            _broadcastEvent("extensions:changed", new
+            {
+                states = _extensions.GetInstallStates(),
+                local = _extensions.ListLocalExtensions()
+            });
+        };
         _quitApp = quitApp;
         _onLauncherReady = onLauncherReady;
     }
@@ -885,6 +893,57 @@ public sealed class BridgeDispatcher
 
             case "shell.run":
                 return await PowerFeaturesHelper.RunQuickShellAsync(GetString(p, "command") ?? "");
+
+            // Docker & WSL Manager
+            case "docker.list":
+                {
+                    var (containers, error) = await DevOpsHelper.ListDockerContainersAsync();
+                    var distros = await DevOpsHelper.ListWslDistrosAsync();
+                    return new { containers, error, distros };
+                }
+
+            case "docker.control":
+                {
+                    var id = GetString(p, "id") ?? "";
+                    var action = GetString(p, "action") ?? "";
+                    var (ok, message) = await DevOpsHelper.ControlDockerContainerAsync(id, action);
+                    if (ok && action == "shell") System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return new { ok, message };
+                }
+
+            case "wsl.control":
+                {
+                    var name = GetString(p, "name") ?? "";
+                    var action = GetString(p, "action") ?? "open";
+                    var ok = await Task.Run(() => DevOpsHelper.ControlWsl(name, action));
+                    if (ok && action == "open") System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            // SSH Quick Connect
+            case "ssh.list":
+                return await Task.Run(() => DevOpsHelper.ListSshHosts());
+
+            case "ssh.connect":
+                {
+                    var alias = GetString(p, "alias") ?? "";
+                    var ok = DevOpsHelper.ConnectSsh(alias);
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            case "ssh.openConfig":
+                {
+                    var sshDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh");
+                    Directory.CreateDirectory(sshDir);
+                    var cfg = Path.Combine(sshDir, "config");
+                    if (!File.Exists(cfg)) File.WriteAllText(cfg, "# SSH Config — Add Host entries here\n# Host my-server\n#   HostName 192.168.1.10\n#   User root\n");
+                    return _files.OpenPath(cfg);
+                }
+
+            // Environment Variables & PATH Explorer
+            case "env.list":
+                return await Task.Run(() => DevOpsHelper.ListEnvironmentVariables());
 
             // Google Chrome Extension
             case "chrome.search":

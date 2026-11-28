@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Clock, Code2, Command, Cpu, Crop, ExternalLink, EyeOff,
+  Activity, ArrowLeft, ArrowRight, BookOpen, Box, Calculator, Camera, Clipboard, Clock, Code2, Command, Cpu, Crop, ExternalLink, EyeOff,
   FolderGit2, FolderSearch, Gamepad2, GitBranch, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Network, Package, Paintbrush,
   Pipette, Play, Power, RefreshCw, RotateCcw, Scissors, Search, Server, Settings, SkipBack, SkipForward, Sliders, Smile,
-  Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
+  Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Variable, Volume1, Volume2, VolumeX, Wand2, AppWindow,
 } from 'lucide-react';
 import {
   AppInfo, BootstrapData, callBridge, CommandOverride, CurrencyRatesResponse, CustomExtension, CustomTheme, FileIndexStatus, FrecencyEntry,
@@ -48,6 +48,10 @@ import { ActivePluginSession, PluginRunnerView } from '../views/PluginRunnerView
 import { ProjectsView } from '../views/ProjectsView';
 import { SystemDashboardView } from '../views/SystemDashboardView';
 import { formatTimerClock, parseTimerExpression, QuickTimerItem, QuickTimersView } from '../views/QuickTimersView';
+import { DockerWslView } from '../views/DockerWslView';
+import { SshHostsView } from '../views/SshHostsView';
+import { EnvExplorerView } from '../views/EnvExplorerView';
+import { TextTransformView } from '../views/TextTransformView';
 
 interface RootRow {
   id: string;
@@ -162,6 +166,9 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'play': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#EC4899,#9D174D)' }}><Play size={12} /></span>;
     case 'skip-forward': return <SkipForward size={15} />;
     case 'skip-back': return <SkipBack size={15} />;
+    case 'box': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#0284C7,#1E3A8A)' }}><Box size={12} /></span>;
+    case 'variable': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#8B5CF6,#5B21B6)' }}><Variable size={12} /></span>;
+    case 'wand': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#EC4899,#BE185D)' }}><Wand2 size={12} /></span>;
     case 'settings': return <Settings size={15} />;
     case 'paintbrush': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#C084FC,#7C3AED)' }}><Paintbrush size={12} /></span>;
     case 'power': return <Power size={15} style={{ color: 'var(--red)' }} />;
@@ -1645,6 +1652,10 @@ export const LauncherApp: React.FC = () => {
     projects: 'VS Code & Git Projects',
     'system-dashboard': 'System Dashboard & Media',
     'quick-timers': 'Quick Timers',
+    'docker-wsl': 'Docker & WSL Manager',
+    'ssh-hosts': 'SSH Quick Connect',
+    'env-explorer': 'Environment Variables & PATH',
+    'text-transform': 'Smart Text Transform',
     'plugin-runner': activePlugin ? `${activePlugin.extension.name} — ${activePlugin.command.title}` : 'Plugin Output',
   };
 
@@ -2192,6 +2203,18 @@ export const LauncherApp: React.FC = () => {
               setSelectedIndex={setSelectedIndex}
               setActions={setSubviewActions}
             />
+          )}
+          {route === 'docker-wsl' && (
+            <DockerWslView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'ssh-hosts' && (
+            <SshHostsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'env-explorer' && (
+            <EnvExplorerView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'text-transform' && (
+            <TextTransformView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
           )}
           {route === 'plugin-runner' && (
             <PluginRunnerView

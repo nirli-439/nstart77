@@ -19,12 +19,42 @@ public sealed class ExtensionService
     }
 
     public string ExtensionsDirectory { get; }
+    private FileSystemWatcher? _watcher;
+    private System.Threading.Timer? _debounce;
+    public event Action? ExtensionsChanged;
 
     public ExtensionService(DatabaseService db)
     {
         _db = db;
         ExtensionsDirectory = Path.Combine(_db.DataDirectory, "extensions");
         Directory.CreateDirectory(ExtensionsDirectory);
+        StartHotReloadWatcher();
+    }
+
+    private void StartHotReloadWatcher()
+    {
+        try
+        {
+            _watcher = new FileSystemWatcher(ExtensionsDirectory)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
+                EnableRaisingEvents = true
+            };
+            FileSystemEventHandler onChange = (_, _) =>
+            {
+                _debounce?.Dispose();
+                _debounce = new System.Threading.Timer(_ =>
+                {
+                    try { ExtensionsChanged?.Invoke(); } catch { }
+                }, null, 350, Timeout.Infinite);
+            };
+            _watcher.Created += onChange;
+            _watcher.Changed += onChange;
+            _watcher.Deleted += onChange;
+            _watcher.Renamed += (s, e) => onChange(s, e);
+        }
+        catch { }
     }
 
     public Dictionary<string, bool> GetInstallStates() => _db.GetExtensionInstallStates();

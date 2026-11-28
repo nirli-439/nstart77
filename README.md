@@ -99,7 +99,11 @@
   - **VS Code & Git Projects Switcher:** Auto-discovers recent VS Code, Cursor & Windsurf workspaces plus local Git repositories with active branch badges (`Enter` opens in VS Code, `Ctrl+T` in Windows Terminal, `Ctrl+E` in Explorer).
   - **System Dashboard & Media Controls:** Live RAM, Disk, Battery, and Uptime telemetry plus global `Play/Pause`, `Next Track`, and `Previous Track` commands.
   - **Quick Timers:** Run multiple simultaneous countdown timers (`timer 5m tea`) with a live footer pill and audio chime alert.
-  - **Visual Plugin Builder:** Create custom `shell`, `url`, `http`, or `script` plugins directly inside the **Store** UI — zero JSON editing required.
+  - **Visual Plugin Builder:** Create custom `shell`, `url`, `http`, or `script` plugins directly inside the **Store** UI — zero JSON editing required, with live `FileSystemWatcher` hot-reload on `%LOCALAPPDATA%\nstart77\extensions`.
+  - **Docker & WSL Manager:** Start, stop, restart, or open an interactive shell (`Ctrl+T`) in Docker containers, and launch or terminate WSL Linux distros.
+  - **SSH Quick Connect:** Parses `~/.ssh/config` and launches instant SSH sessions in Windows Terminal (`Enter`) or copies `ssh <host>` (`Ctrl+C`).
+  - **Environment Variables & PATH Explorer:** Search User & System environment variables and detect broken/missing `PATH` directories.
+  - **Smart Text Transform:** Sort, deduplicate, trim, extract URLs/emails/IPs, strip HTML, convert lines to JSON, slugify, and copy or paste directly (`Ctrl+Enter`).
 
 ---
 

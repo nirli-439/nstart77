@@ -357,6 +357,38 @@ export interface SystemDashboardInfo {
   drives: DiskDriveInfo[];
 }
 
+export interface DockerContainerInfo {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  ports: string;
+}
+
+export interface WslDistroInfo {
+  name: string;
+  state: string;
+  version: string;
+  isDefault: boolean;
+}
+
+export interface SshHostInfo {
+  alias: string;
+  hostName: string;
+  user: string;
+  port: string;
+  identityFile: string;
+}
+
+export interface EnvVarInfo {
+  name: string;
+  value: string;
+  scope: string;
+  isPathEntry: boolean;
+  pathExists?: boolean;
+}
+
 export interface BootstrapData {
   settings: Record<string, string>;
   systemAppearance?: 'dark' | 'light';

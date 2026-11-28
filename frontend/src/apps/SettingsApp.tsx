@@ -496,7 +496,7 @@ export const SettingsApp: React.FC = () => {
   const updateSetting = async (key: string, value: string) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
     const res = await callBridge<HotkeyStatus>('settings.set', { key, value });
-    if (res && res.requestedLauncherHotkey) setHotkeyStatus(res);
+    if (res && typeof res.activeLauncherHotkey === 'string') setHotkeyStatus(res);
   };
 
   const upsertOverride = async (id: string, patch: Partial<CommandOverride>) => {
@@ -726,18 +726,35 @@ export const SettingsApp: React.FC = () => {
                     <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
                   </Row>
                   <Row
-                    title="nstart77 Hotkey"
-                    desc={hotkeyStatus?.fallbackUsed ? `Fallback active: ${hotkeyStatus.activeLauncherHotkey}` : 'Global shortcut to toggle the launcher'}
+                    title="Secondary Launcher Hotkey (Optional)"
+                    desc={
+                      !(settings.launcherHotkey ?? 'Alt+Space')
+                        ? 'Disabled — using Win (Start) key only'
+                        : hotkeyStatus?.fallbackUsed
+                          ? `Fallback active: ${hotkeyStatus.activeLauncherHotkey} (clear to use Win key only)`
+                          : 'Optional extra shortcut alongside the Win (Start) key'
+                    }
                   >
-                    <HotkeyInput value={settings.launcherHotkey ?? 'Alt+Space'} onChange={(v) => updateSetting('launcherHotkey', v || 'Alt+Space')} />
-                    <button
-                      className="ray-btn"
-                      title="Reset to Alt+Space"
-                      style={{ width: 28, height: 28, padding: 0 }}
-                      onClick={() => updateSetting('launcherHotkey', 'Alt+Space')}
-                    >
-                      <RotateCcw size={13} />
-                    </button>
+                    <HotkeyInput value={settings.launcherHotkey ?? 'Alt+Space'} onChange={(v) => updateSetting('launcherHotkey', v)} />
+                    {(settings.launcherHotkey ?? 'Alt+Space') ? (
+                      <button
+                        className="ray-btn"
+                        title="Disable secondary hotkey (use Win key only)"
+                        style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
+                        onClick={() => updateSetting('launcherHotkey', '')}
+                      >
+                        Disable
+                      </button>
+                    ) : (
+                      <button
+                        className="ray-btn"
+                        title="Restore Alt+Space"
+                        style={{ width: 28, height: 28, padding: 0 }}
+                        onClick={() => updateSetting('launcherHotkey', 'Alt+Space')}
+                      >
+                        <RotateCcw size={13} />
+                      </button>
+                    )}
                   </Row>
                 </div>
 
@@ -1065,8 +1082,20 @@ export const SettingsApp: React.FC = () => {
                     <Row title="Replace Alt+Tab (Task Switcher)" desc="Hold Alt+Tab to cycle open windows visually with nstart77 Task Switcher">
                       <Toggle checked={settings.replaceAltTab !== 'false'} onChange={(v) => updateSetting('replaceAltTab', String(v))} />
                     </Row>
-                    <Row title="Launcher Hotkey" desc="Global hotkey to open or close the command bar">
-                      <HotkeyInput value={settings.launcherHotkey ?? 'Alt+Space'} onChange={(v) => updateSetting('launcherHotkey', v || 'Alt+Space')} />
+                    <Row
+                      title="Secondary Launcher Hotkey (Optional)"
+                      desc={!(settings.launcherHotkey ?? 'Alt+Space') ? 'Disabled — using Win (Start) key only' : 'Optional extra shortcut alongside the Win (Start) key'}
+                    >
+                      <HotkeyInput value={settings.launcherHotkey ?? 'Alt+Space'} onChange={(v) => updateSetting('launcherHotkey', v)} />
+                      {(settings.launcherHotkey ?? 'Alt+Space') && (
+                        <button
+                          className="ray-btn"
+                          style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
+                          onClick={() => updateSetting('launcherHotkey', '')}
+                        >
+                          Disable
+                        </button>
+                      )}
                     </Row>
                     <Row title="Floating Notes Hotkey" desc="Toggle Floating Notes anywhere">
                       <HotkeyInput value={settings.notesHotkey ?? 'Alt+Shift+N'} onChange={(v) => updateSetting('notesHotkey', v)} />

@@ -48,13 +48,15 @@ public sealed class HotkeyService : IDisposable
         var status = new HotkeyStatusDto
         {
             RequestedLauncherHotkey = requestedLauncher,
-            ActiveLauncherHotkey = requestedLauncher,
+            ActiveLauncherHotkey = string.IsNullOrWhiteSpace(requestedLauncher) ? "None" : requestedLauncher,
             NotesHotkey = notesHotkey,
             ClipboardHotkey = clipboardHotkey,
             FallbackUsed = false
         };
 
-        if (!TryRegister("launcher:toggle", requestedLauncher))
+        if (!string.IsNullOrWhiteSpace(requestedLauncher) &&
+            !string.Equals(requestedLauncher, "None", StringComparison.OrdinalIgnoreCase) &&
+            !TryRegister("launcher:toggle", requestedLauncher))
         {
             // Crucial pitfall handling: if another app (e.g. Raycast 2.14.0) holds Alt+Space, fall back automatically
             var fallback = requestedLauncher.Equals("Ctrl+Alt+Space", StringComparison.OrdinalIgnoreCase)

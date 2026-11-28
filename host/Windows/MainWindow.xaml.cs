@@ -37,7 +37,7 @@ public partial class MainWindow : Window
         Deactivated += (_, _) =>
         {
             if (_isPrewarming || _suppressDeactivateHide || !IsVisible) return;
-            if ((DateTime.UtcNow - _lastShownUtc).TotalMilliseconds < 200) return;
+            if ((DateTime.UtcNow - _lastShownUtc).TotalMilliseconds < 600) return;
             HideLauncher();
         };
     }

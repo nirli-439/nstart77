@@ -725,6 +725,9 @@ export const SettingsApp: React.FC = () => {
                   <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">
                     <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
                   </Row>
+                  <Row title="Replace Snipping Tool (Win+Shift+S & PrtSc)" desc="Use nstart77 Capture HUD with live dimensions, auto-copy, Pin & OCR text extraction">
+                    <Toggle checked={settings.replaceSnippingTool !== 'false'} onChange={(v) => updateSetting('replaceSnippingTool', String(v))} />
+                  </Row>
                   <Row
                     title="Secondary Launcher Hotkey (Optional)"
                     desc={
@@ -1081,6 +1084,9 @@ export const SettingsApp: React.FC = () => {
                     </Row>
                     <Row title="Replace Alt+Tab (Task Switcher)" desc="Hold Alt+Tab to cycle open windows visually with nstart77 Task Switcher">
                       <Toggle checked={settings.replaceAltTab !== 'false'} onChange={(v) => updateSetting('replaceAltTab', String(v))} />
+                    </Row>
+                    <Row title="Replace Snipping Tool (Win+Shift+S & PrtSc)" desc="Intercept Win+Shift+S and PrintScreen with nstart77 Capture HUD + OCR">
+                      <Toggle checked={settings.replaceSnippingTool !== 'false'} onChange={(v) => updateSetting('replaceSnippingTool', String(v))} />
                     </Row>
                     <Row
                       title="Secondary Launcher Hotkey (Optional)"

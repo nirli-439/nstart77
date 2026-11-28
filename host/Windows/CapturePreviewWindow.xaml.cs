@@ -1,4 +1,5 @@
 using RaycastPersonal.Services;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Forms;
@@ -14,7 +15,7 @@ public partial class CapturePreviewWindow : Window
     private readonly ClipboardMonitorService _clipboard;
     private bool _pinned;
 
-    public CapturePreviewWindow(string imagePath, int width, int height, ClipboardMonitorService clipboard)
+    public CapturePreviewWindow(string imagePath, int width, int height, ClipboardMonitorService clipboard, string? statusBadge = null)
     {
         InitializeComponent();
         _imagePath = imagePath;
@@ -29,7 +30,10 @@ public partial class CapturePreviewWindow : Window
         bmp.CacheOption = BitmapCacheOption.OnLoad;
         bmp.UriSource = new Uri(imagePath);
         bmp.EndInit();
+        bmp.Freeze();
         PreviewImg.Source = bmp;
+
+        MetaText.Text = statusBadge ?? $"Copied · {width}×{height}";
     }
 
     private void Drag_MouseDown(object sender, MouseButtonEventArgs e)
@@ -42,6 +46,7 @@ public partial class CapturePreviewWindow : Window
         _pinned = !_pinned;
         Topmost = _pinned;
         PinBtn.Opacity = _pinned ? 1.0 : 0.65;
+        MetaText.Text = _pinned ? "Pinned on top" : "Unpinned";
     }
 
     private void Copy_Click(object sender, RoutedEventArgs e)
@@ -51,6 +56,36 @@ public partial class CapturePreviewWindow : Window
             _clipboard.SuppressNextUpdate();
             Clipboard.SetImage(bs);
             CopyBtn.Content = "Copied!";
+            MetaText.Text = "Image copied";
+        }
+    }
+
+    private async void Ocr_Click(object sender, RoutedEventArgs e)
+    {
+        OcrBtn.IsEnabled = false;
+        OcrBtn.Content = "Reading...";
+        try
+        {
+            var text = await ScreenCaptureService.ExtractOcrTextAsync(_imagePath);
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                Clipboard.SetText(text);
+                OcrBtn.Content = "Copied!";
+                MetaText.Text = $"OCR copied ({text.Length} chars)";
+            }
+            else
+            {
+                OcrBtn.Content = "No Text";
+                MetaText.Text = "No text detected";
+            }
+        }
+        catch
+        {
+            OcrBtn.Content = "OCR Failed";
+        }
+        finally
+        {
+            OcrBtn.IsEnabled = true;
         }
     }
 
@@ -61,6 +96,16 @@ public partial class CapturePreviewWindow : Window
         var dst = Path.Combine(pics, Path.GetFileName(_imagePath));
         File.Copy(_imagePath, dst, overwrite: true);
         SaveBtn.Content = "Saved!";
+        MetaText.Text = "Saved to Pictures\\Screenshots";
+    }
+
+    private void Open_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = _imagePath, UseShellExecute = true });
+        }
+        catch { }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

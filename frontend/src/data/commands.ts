@@ -51,7 +51,7 @@ export interface PersonalCommandDef {
   topmostAction?: boolean;
   systemAction?: string;
   msSettingsUri?: string;
-  captureAction?: 'area' | 'full' | 'window';
+  captureAction?: 'area' | 'full' | 'window' | 'ocr';
   specialAction?:
     | 'open-notes'
     | 'open-settings'
@@ -144,6 +144,7 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:capture-area', title: 'Capture Area', subtitle: 'Drag to capture any screen region with Copy/Save/Pin HUD', category: 'Screen Capture', icon: 'crop', extensionId: 'screen-capture', keywords: ['screenshot', 'snip', 'area', 'region'], captureAction: 'area' },
   { id: 'cmd:capture-full', title: 'Capture Full Screen', subtitle: 'Capture entire primary display with floating preview', category: 'Screen Capture', icon: 'capture', extensionId: 'screen-capture', keywords: ['screenshot', 'full screen'], captureAction: 'full' },
   { id: 'cmd:capture-window', title: 'Capture Active Window', subtitle: 'Capture foreground window with floating preview', category: 'Screen Capture', icon: 'capture', extensionId: 'screen-capture', keywords: ['screenshot', 'window'], captureAction: 'window' },
+  { id: 'cmd:capture-ocr', title: 'Capture Area & Extract Text (OCR)', subtitle: 'Snip any screen region and copy extracted text directly to clipboard', category: 'Screen Capture', icon: 'crop', extensionId: 'screen-capture', keywords: ['ocr', 'text', 'extract', 'snip', 'screenshot', 'copy text', 'snipping tool'], captureAction: 'ocr' },
 
   // Core Views
   { id: 'cmd:clipboard', title: 'Clipboard History', subtitle: 'Search copied text, links, images (with OCR), colors and files', category: 'Clipboard History', icon: 'clipboard', extensionId: 'clipboard-ocr', keywords: ['paste', 'copy', 'history', 'clip', 'ocr'], route: 'clipboard' },

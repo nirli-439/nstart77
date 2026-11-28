@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Forms;
 using System.Windows.Input;
+using System.Windows.Media;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using Point = System.Windows.Point;
@@ -13,13 +14,19 @@ public partial class RegionCaptureOverlay : Window
     private Point _start;
     private bool _dragging;
     private bool _done;
+    private bool _ocrMode;
 
-    public event Action<int, int, int, int>? RegionSelected;
+    public event Action<int, int, int, int, bool>? RegionSelected;
+    public event Action? FullScreenRequested;
+    public event Action? ActiveWindowRequested;
     public event Action? Cancelled;
 
-    public RegionCaptureOverlay()
+    public RegionCaptureOverlay(bool startInOcrMode = false)
     {
         InitializeComponent();
+        _ocrMode = startInOcrMode;
+        UpdateModeVisuals();
+
         var bounds = SystemInformation.VirtualScreen;
         Left = bounds.Left;
         Top = bounds.Top;
@@ -33,9 +40,45 @@ public partial class RegionCaptureOverlay : Window
         KeyDown += OnKey;
     }
 
+    private void UpdateModeVisuals()
+    {
+        if (_ocrMode)
+        {
+            ModeLabel.Text = "📝 OCR Text Capture";
+            ModeLabel.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 185, 129));
+            SelectionBox.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 185, 129));
+        }
+        else
+        {
+            ModeLabel.Text = "✂ Area Capture";
+            ModeLabel.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 99, 99));
+            SelectionBox.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 99, 99));
+        }
+    }
+
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) Cancel();
+        if (e.Key == Key.Escape)
+        {
+            Cancel();
+        }
+        else if (e.Key == Key.O && !_dragging)
+        {
+            _ocrMode = !_ocrMode;
+            UpdateModeVisuals();
+        }
+        else if (e.Key == Key.F && !_dragging && !_done)
+        {
+            _done = true;
+            Close();
+            FullScreenRequested?.Invoke();
+        }
+        else if (e.Key == Key.W && !_dragging && !_done)
+        {
+            _done = true;
+            Close();
+            ActiveWindowRequested?.Invoke();
+        }
     }
 
     private void OnDown(object sender, MouseButtonEventArgs e)
@@ -43,6 +86,7 @@ public partial class RegionCaptureOverlay : Window
         _start = e.GetPosition(this);
         _dragging = true;
         SelectionBox.Visibility = Visibility.Visible;
+        SizeBadge.Visibility = Visibility.Visible;
         HintPill.Visibility = Visibility.Collapsed;
         UpdateBox(_start);
     }
@@ -63,6 +107,10 @@ public partial class RegionCaptureOverlay : Window
         Canvas.SetTop(SelectionBox, y);
         SelectionBox.Width = w;
         SelectionBox.Height = h;
+
+        SizeText.Text = _ocrMode ? $"OCR · {(int)w} × {(int)h}" : $"{(int)w} × {(int)h}";
+        Canvas.SetLeft(SizeBadge, x);
+        Canvas.SetTop(SizeBadge, Math.Max(8, y - 28));
     }
 
     private void OnUp(object sender, MouseButtonEventArgs e)
@@ -83,7 +131,7 @@ public partial class RegionCaptureOverlay : Window
 
         Close();
         if (w >= 6 && h >= 6)
-            RegionSelected?.Invoke(x, y, w, h);
+            RegionSelected?.Invoke(x, y, w, h, _ocrMode);
         else
             Cancelled?.Invoke();
     }

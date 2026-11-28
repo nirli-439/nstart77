@@ -11,19 +11,31 @@
     <Canvas x:Name="OverlayCanvas">
         <Border x:Name="SelectionBox"
                 Visibility="Collapsed"
-                BorderBrush="#FFFFFFFF"
-                BorderThickness="1.5"
+                BorderBrush="#FF6363"
+                BorderThickness="2"
                 Background="#18FFFFFF"
                 CornerRadius="2" />
+        <Border x:Name="SizeBadge"
+                Visibility="Collapsed"
+                Background="#E61C1C20"
+                BorderBrush="#44FFFFFF"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="7,3">
+            <TextBlock x:Name="SizeText" Text="0 × 0" Foreground="#FFFFFF" FontSize="11.5" FontFamily="Consolas" />
+        </Border>
         <Border x:Name="HintPill"
-                Background="#DD1C1C20"
+                Background="#EE18181C"
                 BorderBrush="#33FFFFFF"
                 BorderThickness="1"
-                CornerRadius="8"
-                Padding="12,6"
+                CornerRadius="10"
+                Padding="14,7"
                 Canvas.Left="24"
                 Canvas.Top="24">
-            <TextBlock Text="Drag to capture area · Esc to cancel" Foreground="#FFFFFF" FontSize="12.5" />
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="ModeLabel" Text="✂ Area Capture" Foreground="#FF6363" FontWeight="SemiBold" FontSize="12.5" Margin="0,0,10,0" />
+                <TextBlock Text="Drag to snip  ·  [F] Full Screen  ·  [W] Active Window  ·  [O] OCR Text  ·  [Esc] Cancel" Foreground="#E4E4E7" FontSize="12" />
+            </StackPanel>
         </Border>
     </Canvas>
 </Window>

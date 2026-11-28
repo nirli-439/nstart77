@@ -181,6 +181,11 @@ public partial class App : Application
             _gdrive?.StartIndexing();
         });
         _winKey.StartMenuTriggered += ToggleLauncher;
+        _winKey.SnippingTriggered += () =>
+        {
+            _mainWindow?.HideLauncher();
+            _ = _capture?.CaptureAreaAsync();
+        };
         _winKey.AltTabTriggered += reverse =>
         {
             _mainWindow?.SetSuppressDeactivate(true);

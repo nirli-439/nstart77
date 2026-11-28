@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppWindow, Camera, Crop, FolderOpen, Monitor } from 'lucide-react';
+import { AppWindow, Camera, Copy, Crop, FileText, FolderOpen, Monitor, Trash2 } from 'lucide-react';
 import { callBridge, CaptureResult } from '../lib/bridge';
 import { selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
@@ -31,9 +31,10 @@ export const ScreenCaptureView: React.FC<Props> = ({
 
   const modes = useMemo(
     () => [
-      { id: 'area', title: 'Capture Area', subtitle: 'Drag to select any region with floating Copy/Save/Pin HUD', icon: <Crop size={14} />, method: 'capture.area' },
-      { id: 'full', title: 'Capture Full Screen', subtitle: 'Snap primary monitor and open floating preview card', icon: <Monitor size={14} />, method: 'capture.fullScreen' },
-      { id: 'win', title: 'Capture Active Window', subtitle: 'Snap previous foreground window and open preview card', icon: <AppWindow size={14} />, method: 'capture.activeWindow' },
+      { id: 'area', title: 'Capture Area (Win+Shift+S / PrtSc)', subtitle: 'Drag to snip with live dimensions, auto-copy, Pin & OCR HUD', icon: <Crop size={14} />, method: 'capture.area' },
+      { id: 'ocr', title: 'Capture Area & Extract Text (OCR)', subtitle: 'Drag over any text on screen to copy it straight to clipboard', icon: <FileText size={14} />, method: 'capture.ocrArea' },
+      { id: 'full', title: 'Capture Full Screen', subtitle: 'Snap primary monitor, auto-copy & open floating HUD', icon: <Monitor size={14} />, method: 'capture.fullScreen' },
+      { id: 'win', title: 'Capture Active Window', subtitle: 'Snap previous foreground window & open floating HUD', icon: <AppWindow size={14} />, method: 'capture.activeWindow' },
     ],
     []
   );
@@ -41,7 +42,7 @@ export const ScreenCaptureView: React.FC<Props> = ({
   const filteredModes = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return modes;
-    return modes.filter((m) => m.title.toLowerCase().includes(q));
+    return modes.filter((m) => m.title.toLowerCase().includes(q) || m.subtitle.toLowerCase().includes(q));
   }, [modes, query]);
 
   const filteredCaps = useMemo(() => {
@@ -75,9 +76,30 @@ export const ScreenCaptureView: React.FC<Props> = ({
     } else if (selectedCap) {
       setActions([
         {
+          id: 'copy-img',
+          title: 'Copy Image to Clipboard',
+          shortcut: ['↵'],
+          icon: <Copy size={14} />,
+          onSelect: async () => {
+            await callBridge('capture.copyImage', { path: selectedCap.path });
+            showToast('Screenshot copied to clipboard');
+          },
+        },
+        {
+          id: 'ocr-img',
+          title: 'Extract & Copy Text (OCR)',
+          shortcut: ['Ctrl', 'T'],
+          icon: <FileText size={14} />,
+          onSelect: async () => {
+            showToast('Running OCR...');
+            const text = await callBridge<string>('capture.ocrImage', { path: selectedCap.path });
+            showToast(text ? `Copied ${text.length} chars of OCR text` : 'No text detected in screenshot');
+          },
+        },
+        {
           id: 'open',
           title: 'Open Screenshot',
-          shortcut: ['↵'],
+          shortcut: ['Ctrl', 'O'],
           icon: <FolderOpen size={14} />,
           onSelect: () => callBridge('files.open', { path: selectedCap.path }),
         },
@@ -95,6 +117,18 @@ export const ScreenCaptureView: React.FC<Props> = ({
             showToast('Path Copied');
           },
         },
+        {
+          id: 'delete',
+          title: 'Delete Screenshot',
+          shortcut: ['Ctrl', 'X'],
+          danger: true,
+          icon: <Trash2 size={14} />,
+          onSelect: async () => {
+            await callBridge('capture.delete', { path: selectedCap.path });
+            showToast('Screenshot deleted');
+            await load();
+          },
+        },
       ]);
     } else {
       setActions([]);
@@ -103,7 +137,7 @@ export const ScreenCaptureView: React.FC<Props> = ({
 
   return (
     <div className="ray-scroll">
-      <div className="ray-section-title">Quick Capture</div>
+      <div className="ray-section-title">Snipping Tool Replacement · Quick Capture</div>
       {filteredModes.map((m, idx) => (
         <div
           key={m.id}
@@ -116,7 +150,10 @@ export const ScreenCaptureView: React.FC<Props> = ({
           }}
         >
           <div className="ray-row-icon">
-            <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg, #38BDF8, #0369A1)' }}>
+            <span
+              className="ray-cmd-badge"
+              style={{ background: m.id === 'ocr' ? 'linear-gradient(180deg, #10B981, #047857)' : 'linear-gradient(180deg, #38BDF8, #0369A1)' }}
+            >
               {m.icon}
             </span>
           </div>
@@ -124,7 +161,7 @@ export const ScreenCaptureView: React.FC<Props> = ({
             <span className="ray-row-title">{m.title}</span>
             <span className="ray-row-subtitle">{m.subtitle}</span>
           </div>
-          <span className="ray-type-label">Capture</span>
+          <span className="ray-type-label">{m.id === 'ocr' ? 'OCR' : 'Capture'}</span>
         </div>
       ))}
 
@@ -139,7 +176,10 @@ export const ScreenCaptureView: React.FC<Props> = ({
                 className={`ray-row ${flatIdx === selectedIndex ? 'is-selected' : ''}`}
                 onMouseMove={(e) => selectOnHover(e, flatIdx, selectedIndex, setSelectedIndex)}
                 onClick={() => setSelectedIndex(flatIdx)}
-                onDoubleClick={() => callBridge('files.open', { path: c.path })}
+                onDoubleClick={async () => {
+                  await callBridge('capture.copyImage', { path: c.path });
+                  showToast('Screenshot copied to clipboard');
+                }}
               >
                 <div className="ray-row-icon">
                   <img src={c.previewUrl} alt="" style={{ width: 18, height: 18, borderRadius: 4, objectFit: 'cover' }} />

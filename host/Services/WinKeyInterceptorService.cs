@@ -14,6 +14,7 @@ public sealed class WinKeyInterceptorService : IDisposable
 
     private bool _enabled = true;
     private bool _altTabEnabled = true;
+    private bool _snippingEnabled = true;
     private bool _winDown;
     private uint _winVk;
     private bool _comboUsed;
@@ -41,6 +42,7 @@ public sealed class WinKeyInterceptorService : IDisposable
     public bool IsAltTabActive => _altTabActive;
 
     public event Action? StartMenuTriggered;
+    public event Action? SnippingTriggered;
     public event Action<bool>? AltTabTriggered;
     public event Action<int>? AltTabStepped;
     public event Action<int>? AltTabSelectIndex;
@@ -58,6 +60,7 @@ public sealed class WinKeyInterceptorService : IDisposable
     {
         _enabled = (_db.GetSetting("replaceStartMenu") ?? "true") == "true";
         _altTabEnabled = (_db.GetSetting("replaceAltTab") ?? "true") == "true";
+        _snippingEnabled = (_db.GetSetting("replaceSnippingTool") ?? "true") == "true";
         ReloadRemaps();
         _proc = HookCallback;
         using var curProc = Process.GetCurrentProcess();
@@ -80,6 +83,11 @@ public sealed class WinKeyInterceptorService : IDisposable
     {
         _altTabEnabled = enabled;
         _altTabActive = false;
+    }
+
+    public void SetSnippingEnabled(bool enabled)
+    {
+        _snippingEnabled = enabled;
     }
 
     public void CancelAltTabSession()
@@ -299,6 +307,29 @@ public sealed class WinKeyInterceptorService : IDisposable
                         // Typing a character converts the Alt+Tab overlay cleanly into search mode without auto-committing on Alt release
                         if (isDown && !isModKey)
                             _altTabActive = false;
+                    }
+                }
+
+                // 1b. Replace Windows Snipping Tool (Win+Shift+S or PrintScreen)
+                if (_snippingEnabled && isDown && !_altTabActive)
+                {
+                    bool ctrlDownS = (Win32Native.GetAsyncKeyState(Win32Native.VK_CONTROL) & 0x8000) != 0;
+                    bool altDownS = (info.flags & Win32Native.LLKHF_ALTDOWN) != 0 ||
+                                    (Win32Native.GetAsyncKeyState(Win32Native.VK_MENU) & 0x8000) != 0;
+                    bool shiftDownS = (Win32Native.GetAsyncKeyState(Win32Native.VK_SHIFT) & 0x8000) != 0;
+                    bool winHeldS = (Win32Native.GetAsyncKeyState(Win32Native.VK_LWIN) & 0x8000) != 0 ||
+                                    (Win32Native.GetAsyncKeyState(Win32Native.VK_RWIN) & 0x8000) != 0;
+
+                    bool isPrintScreen = info.vkCode == 0x2C && !ctrlDownS && !altDownS;
+                    bool isWinShiftS = info.vkCode == 0x53 && winHeldS && shiftDownS && !ctrlDownS && !altDownS;
+
+                    if (isPrintScreen || isWinShiftS)
+                    {
+                        if (isWinShiftS) _comboUsed = true;
+                        if (!_swallowedVks.Add(info.vkCode))
+                            return (nint)1;
+                        Application.Current?.Dispatcher.BeginInvoke(() => SnippingTriggered?.Invoke());
+                        return (nint)1;
                     }
                 }
 

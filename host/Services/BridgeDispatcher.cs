@@ -252,6 +252,8 @@ public sealed class BridgeDispatcher
                         _winKey.SetEnabled(val == "true");
                     else if (key == "replaceAltTab")
                         _winKey.SetAltTabEnabled(val == "true");
+                    else if (key == "replaceSnippingTool")
+                        _winKey.SetSnippingEnabled(val != "false");
                     else if (key == "keyRemaps")
                         _winKey.ReloadRemaps();
                     else if (key == "showInTray")
@@ -1007,7 +1009,27 @@ public sealed class BridgeDispatcher
             case "capture.area":
                 System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
                 await Task.Delay(160);
-                return await _capture.CaptureAreaAsync();
+                return await _capture.CaptureAreaAsync(false);
+
+            case "capture.ocrArea":
+                System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                await Task.Delay(160);
+                return await _capture.CaptureAreaAsync(true);
+
+            case "capture.ocrImage":
+                {
+                    var imgPath = GetString(p, "path") ?? "";
+                    var text = await ScreenCaptureService.ExtractOcrTextAsync(imgPath);
+                    if (!string.IsNullOrWhiteSpace(text))
+                        System.Windows.Application.Current.Dispatcher.Invoke(() => System.Windows.Clipboard.SetText(text));
+                    return text;
+                }
+
+            case "capture.copyImage":
+                return _capture.CopyImageToClipboard(GetString(p, "path") ?? "");
+
+            case "capture.delete":
+                return _capture.DeleteCapture(GetString(p, "path") ?? "");
 
             case "capture.list":
                 return await Task.Run(() => _capture.ListCaptures());

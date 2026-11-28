@@ -526,6 +526,7 @@ export const LauncherApp: React.FC = () => {
       }
       if (cmd.captureAction) {
         if (cmd.captureAction === 'area') await callBridge('capture.area');
+        else if (cmd.captureAction === 'ocr') await callBridge('capture.ocrArea');
         else if (cmd.captureAction === 'full') await callBridge('capture.fullScreen');
         else await callBridge('capture.activeWindow');
         return;

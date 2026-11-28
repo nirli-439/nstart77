@@ -76,9 +76,16 @@ export const ScreenCaptureView: React.FC<Props> = ({
     } else if (selectedCap) {
       setActions([
         {
+          id: 'annotate',
+          title: 'Mark Up & Annotate (Pen, Arrow, Text, Redact)',
+          shortcut: ['↵'],
+          icon: <Crop size={14} />,
+          onSelect: () => callBridge('capture.annotate', { path: selectedCap.path }),
+        },
+        {
           id: 'copy-img',
           title: 'Copy Image to Clipboard',
-          shortcut: ['↵'],
+          shortcut: ['Ctrl', 'C'],
           icon: <Copy size={14} />,
           onSelect: async () => {
             await callBridge('capture.copyImage', { path: selectedCap.path });

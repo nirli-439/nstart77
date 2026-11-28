@@ -129,6 +129,18 @@ public sealed class ScreenCaptureService
         return dto;
     }
 
+    public bool OpenAnnotator(string fullPath)
+    {
+        if (!File.Exists(fullPath)) return false;
+        System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            var editor = new CaptureAnnotatorWindow(fullPath, _clipboard);
+            editor.Show();
+            editor.Activate();
+        });
+        return true;
+    }
+
     public bool CopyImageToClipboard(string fullPath)
     {
         if (!File.Exists(fullPath)) return false;

@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="nstart77 Capture"
-        Width="350"
-        Height="235"
+        Width="395"
+        Height="240"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -29,10 +29,11 @@
             <Grid Grid.Row="1">
                 <Button x:Name="PinBtn" Content="📌" Width="28" Height="28" HorizontalAlignment="Left" Background="#24FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Click="Pin_Click" Cursor="Hand" ToolTip="Pin on Screen (Always on Top)" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Button x:Name="CopyBtn" Content="Copy" Padding="10,4" Height="28" Margin="0,0,5,0" Background="#30FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Click="Copy_Click" Cursor="Hand" FontSize="11.5" />
-                    <Button x:Name="OcrBtn" Content="OCR Text" Padding="10,4" Height="28" Margin="0,0,5,0" Background="#3310B981" Foreground="#6EE7B7" BorderThickness="0" Click="Ocr_Click" Cursor="Hand" FontSize="11.5" ToolTip="Extract &amp; copy text from screenshot" />
-                    <Button x:Name="SaveBtn" Content="Save" Padding="10,4" Height="28" Margin="0,0,5,0" Background="#24FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Click="Save_Click" Cursor="Hand" FontSize="11.5" />
-                    <Button x:Name="OpenBtn" Content="Open" Padding="9,4" Height="28" Background="#24FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Click="Open_Click" Cursor="Hand" FontSize="11.5" />
+                    <Button x:Name="MarkBtn" Content="✏ Mark" Padding="10,4" Height="28" Margin="0,0,5,0" Background="#44FF6363" Foreground="#FFFFFF" BorderThickness="0" Click="Mark_Click" Cursor="Hand" FontSize="11.5" ToolTip="Draw, arrow, highlight, text &amp; redact" />
+                    <Button x:Name="CopyBtn" Content="Copy" Padding="9,4" Height="28" Margin="0,0,5,0" Background="#30FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Click="Copy_Click" Cursor="Hand" FontSize="11.5" />
+                    <Button x:Name="OcrBtn" Content="OCR" Padding="9,4" Height="28" Margin="0,0,5,0" Background="#3310B981" Foreground="#6EE7B7" BorderThickness="0" Click="Ocr_Click" Cursor="Hand" FontSize="11.5" ToolTip="Extract &amp; copy text from screenshot" />
+                    <Button x:Name="SaveBtn" Content="Save" Padding="9,4" Height="28" Margin="0,0,5,0" Background="#24FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Click="Save_Click" Cursor="Hand" FontSize="11.5" />
+                    <Button x:Name="OpenBtn" Content="Open" Padding="8,4" Height="28" Background="#24FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Click="Open_Click" Cursor="Hand" FontSize="11.5" />
                 </StackPanel>
                 <Button Content="✕" Width="28" Height="28" HorizontalAlignment="Right" Background="#24FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Click="Close_Click" Cursor="Hand" ToolTip="Dismiss" />
             </Grid>

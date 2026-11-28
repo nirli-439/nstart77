@@ -99,6 +99,14 @@ public partial class CapturePreviewWindow : Window
         MetaText.Text = "Saved to Pictures\\Screenshots";
     }
 
+    private void Mark_Click(object sender, RoutedEventArgs e)
+    {
+        var editor = new CaptureAnnotatorWindow(_imagePath, _clipboard);
+        Close();
+        editor.Show();
+        editor.Activate();
+    }
+
     private void Open_Click(object sender, RoutedEventArgs e)
     {
         try

@@ -1028,6 +1028,10 @@ public sealed class BridgeDispatcher
             case "capture.copyImage":
                 return _capture.CopyImageToClipboard(GetString(p, "path") ?? "");
 
+            case "capture.annotate":
+                System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                return _capture.OpenAnnotator(GetString(p, "path") ?? "");
+
             case "capture.delete":
                 return _capture.DeleteCapture(GetString(p, "path") ?? "");
 

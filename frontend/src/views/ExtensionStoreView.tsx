@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { selectOnHover } from '../lib/hoverSelect';
 import {
-  Activity, BookOpen, Camera, Check, Clipboard, Clock, Code2, Download, FolderOpen, FolderSearch, GitBranch, Globe, HardDrive,
-  Keyboard, Languages, LayoutGrid, Link2, Network, Package, Pipette, Plus, Scissors, Search, Server, Smile, Terminal, Timer, Trash2,
+  Activity, BookOpen, Camera, Check, Clipboard, Clock, Code2, Cpu, Download, FolderGit2, FolderOpen, FolderSearch, GitBranch, Globe, HardDrive,
+  Keyboard, Languages, LayoutGrid, Link2, Network, Package, Pipette, Plus, Scissors, Search, Server, Smile, Terminal, Timer, Trash2, Wrench,
 } from 'lucide-react';
 import { STORE_EXTENSIONS, StoreExtensionDef } from '../data/extensions';
 import { BuiltinRoute } from '../data/commands';
@@ -46,6 +46,8 @@ function renderStoreIcon(name: string) {
     case 'github': return <GitBranch size={15} />;
     case 'clock': return <Clock size={15} />;
     case 'server': return <Server size={15} />;
+    case 'projects': return <FolderGit2 size={15} />;
+    case 'cpu': return <Cpu size={15} />;
     default: return <Terminal size={15} />;
   }
 }
@@ -63,8 +65,15 @@ export const ExtensionStoreView: React.FC<Props> = ({
 }) => {
   const [filterTab, setFilterTab] = useState<'all' | 'installed' | 'popular' | 'local'>('all');
   const [installBarOpen, setInstallBarOpen] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
   const [installUrl, setInstallUrl] = useState('');
   const [installing, setInstalling] = useState(false);
+  const [bName, setBName] = useState('');
+  const [bCmdTitle, setBCmdTitle] = useState('');
+  const [bKind, setBKind] = useState<'shell' | 'url' | 'http' | 'script'>('shell');
+  const [bMode, setBMode] = useState<'output' | 'list' | 'copy' | 'toast'>('output');
+  const [bCommand, setBCommand] = useState('');
+  const [bPlaceholder, setBPlaceholder] = useState('');
 
   const isInstalled = (id: string) => extensionStates[id] !== false;
 
@@ -234,11 +243,24 @@ export const ExtensionStoreView: React.FC<Props> = ({
 
         <div style={{ display: 'flex', gap: 6 }}>
           <button
+            className="ray-btn"
+            style={{ height: 26, padding: '0 10px', fontSize: 11.5 }}
+            onClick={() => {
+              setBuilderOpen((o) => !o);
+              setInstallBarOpen(false);
+            }}
+          >
+            <Wrench size={12} /> Build Plugin
+          </button>
+          <button
             className="ray-btn primary"
             style={{ height: 26, padding: '0 10px', fontSize: 11.5 }}
-            onClick={() => setInstallBarOpen((o) => !o)}
+            onClick={() => {
+              setInstallBarOpen((o) => !o);
+              setBuilderOpen(false);
+            }}
           >
-            <Download size={12} /> Install from GitHub / URL
+            <Download size={12} /> GitHub / URL
           </button>
           <button
             className="ray-btn"
@@ -249,6 +271,120 @@ export const ExtensionStoreView: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {/* Visual Plugin Builder */}
+      {builderOpen && (
+        <div
+          style={{
+            marginBottom: 12,
+            padding: 12,
+            borderRadius: 10,
+            background: 'rgba(255,255,255,0.045)',
+            border: '1px solid var(--fg-10)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 600 }}>Visual Plugin Builder — No JSON Required</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+            <input
+              value={bName}
+              onChange={(e) => setBName(e.target.value)}
+              placeholder="Plugin Name (e.g. Docker Quick)"
+              style={{ height: 28, padding: '0 9px', borderRadius: 7, border: '1px solid var(--fg-15)', background: 'rgba(0,0,0,0.28)', color: 'var(--color-text-primary)', fontSize: 12 }}
+            />
+            <input
+              value={bCmdTitle}
+              onChange={(e) => setBCmdTitle(e.target.value)}
+              placeholder="Command Title (e.g. List Running Containers)"
+              style={{ height: 28, padding: '0 9px', borderRadius: 7, border: '1px solid var(--fg-15)', background: 'rgba(0,0,0,0.28)', color: 'var(--color-text-primary)', fontSize: 12 }}
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr', gap: 6 }}>
+            <select
+              value={bKind}
+              onChange={(e) => setBKind(e.target.value as 'shell' | 'url' | 'http' | 'script')}
+              className="ray-header-filter"
+              style={{ height: 28, width: '100%' }}
+            >
+              <option value="shell">Kind: PowerShell (Inline)</option>
+              <option value="url">Kind: Open URL</option>
+              <option value="http">Kind: HTTP GET</option>
+              <option value="script">Kind: Script File</option>
+            </select>
+            <select
+              value={bMode}
+              onChange={(e) => setBMode(e.target.value as 'output' | 'list' | 'copy' | 'toast')}
+              className="ray-header-filter"
+              style={{ height: 28, width: '100%' }}
+            >
+              <option value="output">Mode: Output Viewer</option>
+              <option value="list">Mode: JSON List</option>
+              <option value="copy">Mode: Copy Result</option>
+              <option value="toast">Mode: Quick Toast</option>
+            </select>
+            <input
+              value={bPlaceholder}
+              onChange={(e) => setBPlaceholder(e.target.value)}
+              placeholder="Optional input prompt (for {query})"
+              style={{ height: 28, padding: '0 9px', borderRadius: 7, border: '1px solid var(--fg-15)', background: 'rgba(0,0,0,0.28)', color: 'var(--color-text-primary)', fontSize: 12 }}
+            />
+          </div>
+          <input
+            value={bCommand}
+            onChange={(e) => setBCommand(e.target.value)}
+            placeholder={
+              bKind === 'url'
+                ? 'https://example.com/search?q={query}'
+                : bKind === 'http'
+                  ? 'https://api.ipify.org'
+                  : 'Command (supports {query} and {clipboard})'
+            }
+            style={{ height: 30, padding: '0 9px', borderRadius: 7, border: '1px solid var(--fg-15)', background: 'rgba(0,0,0,0.28)', color: 'var(--color-text-primary)', fontFamily: 'var(--font-mono)', fontSize: 11.5 }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+            <button className="ray-btn" style={{ height: 26, padding: '0 10px', fontSize: 11.5 }} onClick={() => setBuilderOpen(false)}>
+              Cancel
+            </button>
+            <button
+              className="ray-btn primary"
+              style={{ height: 26, padding: '0 12px', fontSize: 11.5 }}
+              disabled={!bName.trim() || !bCmdTitle.trim() || !bCommand.trim()}
+              onClick={async () => {
+                const res = await callBridge<{ ok: boolean; message: string }>('extensions.saveCustom', {
+                  name: bName.trim(),
+                  description: `Custom ${bKind} plugin built in nstart77`,
+                  category: 'Custom',
+                  icon: 'terminal',
+                  commands: [
+                    {
+                      id: 'cmd-1',
+                      title: bCmdTitle.trim(),
+                      subtitle: `${bKind} · ${bMode}`,
+                      kind: bKind,
+                      mode: bMode,
+                      command: bCommand.trim(),
+                      placeholder: bPlaceholder.trim() || undefined,
+                    },
+                  ],
+                });
+                showToast(res?.message || (res?.ok ? 'Plugin saved!' : 'Could not save plugin'));
+                if (res?.ok) {
+                  setBName('');
+                  setBCmdTitle('');
+                  setBCommand('');
+                  setBPlaceholder('');
+                  setBuilderOpen(false);
+                  await onRefreshExtensions();
+                }
+              }}
+            >
+              Save &amp; Install Plugin
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* GitHub / URL Plugin Installer + One-Click Starter Packs */}
       {installBarOpen && (

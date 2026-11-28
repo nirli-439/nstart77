@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowLeft, ArrowRight, BookOpen, Calculator, Camera, Clipboard, Clock, Code2, Command, Cpu, Crop, ExternalLink, EyeOff,
-  FolderSearch, Gamepad2, GitBranch, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Network, Package, Paintbrush,
-  Pipette, Power, RefreshCw, RotateCcw, Scissors, Search, Server, Settings, Sliders, Smile,
+  FolderGit2, FolderSearch, Gamepad2, GitBranch, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Network, Package, Paintbrush,
+  Pipette, Play, Power, RefreshCw, RotateCcw, Scissors, Search, Server, Settings, SkipBack, SkipForward, Sliders, Smile,
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Volume1, Volume2, VolumeX, AppWindow,
 } from 'lucide-react';
 import {
@@ -45,6 +45,9 @@ import { GitHubSearchView } from '../views/GitHubSearchView';
 import { WorldClockView } from '../views/WorldClockView';
 import { WindowsServicesView } from '../views/WindowsServicesView';
 import { ActivePluginSession, PluginRunnerView } from '../views/PluginRunnerView';
+import { ProjectsView } from '../views/ProjectsView';
+import { SystemDashboardView } from '../views/SystemDashboardView';
+import { formatTimerClock, parseTimerExpression, QuickTimerItem, QuickTimersView } from '../views/QuickTimersView';
 
 interface RootRow {
   id: string;
@@ -155,6 +158,10 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'github': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#18181B)', border: '1px solid rgba(255,255,255,0.16)' }}><GitBranch size={12} /></span>;
     case 'clock': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#38BDF8,#0284C7)' }}><Clock size={12} /></span>;
     case 'server': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#6366F1,#4338CA)' }}><Server size={12} /></span>;
+    case 'projects': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#0EA5E9,#0369A1)' }}><FolderGit2 size={12} /></span>;
+    case 'play': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#EC4899,#9D174D)' }}><Play size={12} /></span>;
+    case 'skip-forward': return <SkipForward size={15} />;
+    case 'skip-back': return <SkipBack size={15} />;
     case 'settings': return <Settings size={15} />;
     case 'paintbrush': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#C084FC,#7C3AED)' }}><Paintbrush size={12} /></span>;
     case 'power': return <Power size={15} style={{ color: 'var(--red)' }} />;
@@ -194,6 +201,7 @@ export const LauncherApp: React.FC = () => {
   const [emojiCategory, setEmojiCategory] = useState('all');
   const [emojiStatus, setEmojiStatus] = useState('Emoji & Symbols');
   const [activePlugin, setActivePlugin] = useState<ActivePluginSession | null>(null);
+  const [quickTimers, setQuickTimers] = useState<QuickTimerItem[]>([]);
 
   // Inline argument prompt (Tab or Enter on parameterized command/quicklink)
   const [inlinePrompt, setInlinePrompt] = useState<{ title: string; placeholder: string; onSubmit: (val: string) => void } | null>(null);
@@ -235,6 +243,64 @@ export const LauncherApp: React.FC = () => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2200);
   }, []);
+
+  const playChime = useCallback(() => {
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.18);
+      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.65);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.66);
+    } catch { }
+  }, []);
+
+  const startQuickTimer = useCallback((seconds: number, label: string) => {
+    const id = `tm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setQuickTimers((prev) => [{ id, label, totalSeconds: seconds, remainingSeconds: seconds, running: true }, ...prev]);
+    showToast(`Timer started: ${label} (${formatTimerClock(seconds)})`);
+  }, [showToast]);
+
+  const toggleQuickTimer = useCallback((id: string) => {
+    setQuickTimers((prev) => prev.map((t) => (t.id === id ? { ...t, running: !t.running } : t)));
+  }, []);
+
+  const deleteQuickTimer = useCallback((id: string) => {
+    setQuickTimers((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  useEffect(() => {
+    if (!quickTimers.some((t) => t.running)) return;
+    const id = window.setInterval(() => {
+      setQuickTimers((prev) => {
+        const finished: string[] = [];
+        const next = prev
+          .map((t) => {
+            if (!t.running) return t;
+            const rem = t.remainingSeconds - 1;
+            if (rem <= 0) {
+              finished.push(t.label);
+              return null;
+            }
+            return { ...t, remainingSeconds: rem };
+          })
+          .filter((x): x is QuickTimerItem => x !== null);
+        if (finished.length > 0) {
+          playChime();
+          showToast(`Timer finished: ${finished.join(', ')}`);
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [quickTimers, playChime, showToast]);
 
   const refreshData = useCallback(async () => {
     try {
@@ -700,6 +766,18 @@ export const LauncherApp: React.FC = () => {
             if (res?.message) showToast(res.message);
           }
           break;
+        case 'media-play-pause':
+          await callBridge('media.control', { action: 'play-pause' });
+          showToast('Toggled Media Play / Pause');
+          break;
+        case 'media-next':
+          await callBridge('media.control', { action: 'next' });
+          showToast('Next Track');
+          break;
+        case 'media-prev':
+          await callBridge('media.control', { action: 'prev' });
+          showToast('Previous Track');
+          break;
         case 'quit':
           await callBridge('app.quit');
           break;
@@ -1113,6 +1191,68 @@ export const LauncherApp: React.FC = () => {
 
     // Raycast-style "Use <query> with..." fallback actions when typing
     if (q) {
+      // Instant Shell Runner: prefix with ">" (e.g. "> ipconfig", "> git status")
+      if (q.startsWith('>') && q.slice(1).trim().length > 0) {
+        const shellCmd = q.slice(1).trim();
+        trimmed.unshift({
+          id: 'instant:shell',
+          title: `Run PowerShell: ${shellCmd}`,
+          subtitle: 'Execute command and view output in nstart77',
+          section: 'Suggestions',
+          tag: 'PowerShell',
+          score: 3000,
+          icon: renderCommandIcon('terminal'),
+          primaryLabel: 'Run Command',
+          onExecute: () => {
+            setActivePlugin({
+              extension: { id: 'quick-shell', name: 'Quick Shell', description: '', author: 'System', category: 'Developer', icon: 'terminal', folderPath: '', commands: [] },
+              command: { id: 'run', title: shellCmd, subtitle: 'PowerShell', kind: 'shell', mode: 'output', command: shellCmd },
+              argument: '',
+            });
+            setRoute('plugin-runner');
+            setQuery('');
+            setSelectedIndex(0);
+          },
+          extraActions: [
+            {
+              id: 'shell-copy',
+              title: 'Run & Copy Output to Clipboard',
+              shortcut: ['Ctrl', 'Enter'],
+              onSelect: async () => {
+                const res = await callBridge<ScriptRunResult>('shell.run', { command: shellCmd });
+                const out = (res.stdout || res.stderr || '').trim();
+                if (out) {
+                  await callBridge('clipboard.copyText', { text: out });
+                  showToast(`Copied: ${out.split('\n')[0].slice(0, 48)}`);
+                } else {
+                  showToast(`Exit code ${res.exitCode}`);
+                }
+              },
+            },
+          ],
+        });
+      }
+
+      // Instant Quick Timer: e.g. "timer 5m tea" or "timer 90s"
+      const timerPrefix = q.match(/^timer\s+(.+)$/i);
+      const parsedTimer = timerPrefix ? parseTimerExpression(timerPrefix[1]) : null;
+      if (parsedTimer) {
+        trimmed.unshift({
+          id: 'instant:timer',
+          title: `Start Timer: ${parsedTimer.label} (${formatTimerClock(parsedTimer.seconds)})`,
+          subtitle: 'Runs in background with chime notification',
+          section: 'Suggestions',
+          tag: 'Timer',
+          score: 2800,
+          icon: renderCommandIcon('timer'),
+          primaryLabel: 'Start Timer',
+          onExecute: () => {
+            startQuickTimer(parsedTimer.seconds, parsedTimer.label);
+            setQuery('');
+          },
+        });
+      }
+
       const noLocalMatch = trimmed.length === 0;
       const useSection = `Use "${q}" with...`;
       if (extensionStates['package-manager'] !== false) {
@@ -1502,6 +1642,9 @@ export const LauncherApp: React.FC = () => {
     github: 'GitHub Search',
     'world-clock': 'World Clock',
     services: 'Windows Services',
+    projects: 'VS Code & Git Projects',
+    'system-dashboard': 'System Dashboard & Media',
+    'quick-timers': 'Quick Timers',
     'plugin-runner': activePlugin ? `${activePlugin.extension.name} — ${activePlugin.command.title}` : 'Plugin Output',
   };
 
@@ -2032,6 +2175,24 @@ export const LauncherApp: React.FC = () => {
           {route === 'services' && (
             <WindowsServicesView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
           )}
+          {route === 'projects' && (
+            <ProjectsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'system-dashboard' && (
+            <SystemDashboardView setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'quick-timers' && (
+            <QuickTimersView
+              query={query}
+              timers={quickTimers}
+              onStartTimer={startQuickTimer}
+              onToggleTimer={toggleQuickTimer}
+              onDeleteTimer={deleteQuickTimer}
+              selectedIndex={selectedIndex}
+              setSelectedIndex={setSelectedIndex}
+              setActions={setSubviewActions}
+            />
+          )}
           {route === 'plugin-runner' && (
             <PluginRunnerView
               session={activePlugin}
@@ -2125,6 +2286,22 @@ export const LauncherApp: React.FC = () => {
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {route === 'emoji' ? emojiStatus : route === 'root' ? 'nstart77' : routeTitle[route]}
             </span>
+            {quickTimers.length > 0 && (
+              <button
+                type="button"
+                className="ray-action-trigger"
+                style={{ height: 22, padding: '0 7px', color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: 11 }}
+                title="Active Quick Timer — click to manage"
+                onClick={() => {
+                  setRoute('quick-timers');
+                  setQuery('');
+                  setSelectedIndex(0);
+                }}
+              >
+                <Timer size={12} />
+                <span>{formatTimerClock(quickTimers[0].remainingSeconds)}</span>
+              </button>
+            )}
             <button
               type="button"
               className="ray-action-trigger"

@@ -854,6 +854,38 @@ public sealed class BridgeDispatcher
                     return new { ok, message };
                 }
 
+            case "extensions.saveCustom":
+                {
+                    var ext = Deserialize<CustomExtensionDto>(p);
+                    if (ext == null) return new { ok = false, message = "Invalid plugin payload" };
+                    var (ok, message, saved) = _extensions.SaveCustomExtension(ext);
+                    var states = _extensions.GetInstallStates();
+                    var local = _extensions.ListLocalExtensions();
+                    if (ok) _broadcastEvent("extensions:changed", new { states, local });
+                    return new { ok, message, extension = saved, states, local };
+                }
+
+            case "projects.list":
+                return await Task.Run(() => PowerFeaturesHelper.DiscoverProjects());
+
+            case "projects.open":
+                {
+                    var path = GetString(p, "path") ?? "";
+                    var editor = GetString(p, "editor") ?? "code";
+                    var ok = PowerFeaturesHelper.OpenProject(path, editor);
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            case "system.dashboard":
+                return await Task.Run(() => PowerFeaturesHelper.GetSystemDashboard());
+
+            case "media.control":
+                return PowerFeaturesHelper.SendMediaKey(GetString(p, "action") ?? "play-pause");
+
+            case "shell.run":
+                return await PowerFeaturesHelper.RunQuickShellAsync(GetString(p, "command") ?? "");
+
             // Google Chrome Extension
             case "chrome.search":
                 return await Task.Run(() => _chrome.Search(GetString(p, "query") ?? "", GetString(p, "kind") ?? "all", GetInt(p, "limit", 150)));

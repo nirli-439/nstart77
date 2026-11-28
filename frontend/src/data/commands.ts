@@ -26,7 +26,10 @@ export type BuiltinRoute =
   | 'dev-tools'
   | 'github'
   | 'world-clock'
-  | 'services';
+  | 'services'
+  | 'projects'
+  | 'system-dashboard'
+  | 'quick-timers';
 
 export interface PersonalCommandDef {
   id: string;
@@ -72,6 +75,9 @@ export interface PersonalCommandDef {
     | 'ask-gemini'
     | 'gemini-popup'
     | 'gemini-clipboard'
+    | 'media-play-pause'
+    | 'media-next'
+    | 'media-prev'
     | 'open-tour'
     | 'quit';
   hasInlineArg?: boolean;
@@ -169,6 +175,12 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:github-search', title: 'Search GitHub Repositories', subtitle: 'Live GitHub repo search with stars, Issues/PRs and git clone copy', category: 'Developer', icon: 'github', extensionId: 'github-search', keywords: ['github', 'git', 'repo', 'repository', 'clone', 'open source'], route: 'github' },
   { id: 'cmd:world-clock', title: 'World Clock', subtitle: 'Live multi-city world clock with day/night indicators and one-press copy', category: 'Productivity', icon: 'clock', extensionId: 'world-clock', keywords: ['clock', 'time', 'timezone', 'world', 'utc', 'city'], route: 'world-clock' },
   { id: 'cmd:windows-services', title: 'Windows Services', subtitle: 'Search, start, stop, and restart Windows Services', category: 'System', icon: 'server', extensionId: 'windows-services', keywords: ['services', 'windows service', 'daemon', 'restart', 'start', 'stop'], route: 'services' },
+  { id: 'cmd:projects', title: 'VS Code & Git Projects', subtitle: 'Switch VS Code / Cursor workspaces and local Git repositories', category: 'Developer', icon: 'projects', extensionId: 'vscode-projects', keywords: ['vscode', 'cursor', 'git', 'repo', 'project', 'workspace', 'code'], route: 'projects' },
+  { id: 'cmd:system-dashboard', title: 'System Dashboard & Media', subtitle: 'Live RAM, Disk, Battery, Uptime telemetry & quick media controls', category: 'System', icon: 'cpu', extensionId: 'system-dashboard', keywords: ['system', 'health', 'ram', 'disk', 'battery', 'uptime', 'media', 'dashboard'], route: 'system-dashboard' },
+  { id: 'cmd:quick-timers', title: 'Quick Timers', subtitle: 'Start multiple countdown timers with chime alerts (e.g. 5m tea)', category: 'Productivity', icon: 'timer', extensionId: 'quick-timers', keywords: ['timer', 'countdown', 'alarm', 'stopwatch', 'break'], route: 'quick-timers' },
+  { id: 'cmd:media-play-pause', title: 'Media: Play / Pause', subtitle: 'Toggle playback in Spotify, YouTube or active media player', category: 'Media', icon: 'play', keywords: ['play', 'pause', 'music', 'spotify', 'media'], specialAction: 'media-play-pause' },
+  { id: 'cmd:media-next', title: 'Media: Next Track', subtitle: 'Skip to the next song or video', category: 'Media', icon: 'skip-forward', keywords: ['next', 'skip', 'track', 'music', 'spotify', 'media'], specialAction: 'media-next' },
+  { id: 'cmd:media-prev', title: 'Media: Previous Track', subtitle: 'Jump back to the previous song or video', category: 'Media', icon: 'skip-back', keywords: ['previous', 'prev', 'back', 'track', 'music', 'spotify', 'media'], specialAction: 'media-prev' },
   { id: 'cmd:processes', title: 'Kill Process', subtitle: 'Find and kill running processes sorted by memory usage', category: 'Kill Process', icon: 'activity', extensionId: 'kill-process', keywords: ['process manager', 'task manager', 'kill', 'memory', 'cpu'], route: 'processes' },
 
   // Personal Touches

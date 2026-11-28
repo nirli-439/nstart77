@@ -39,6 +39,8 @@
 | `$100` or `100 usd to ils` | Converts live currencies inline and copies the result with `Enter` |
 | `(1920 * 0.75) + 48` or `time in tokyo` | Evaluates math, percentages, unit conversions, and world timezones right in the search bar |
 | `g explain windows handles` | Sends a quick prompt straight to the Gemini Desktop popup |
+| `> ipconfig` or `> git status` | **Instant Shell Runner** — runs PowerShell inline and shows formatted output (`Ctrl+Enter` copies output) |
+| `timer 5m tea` | Starts a live background countdown timer with chime alert & footer countdown pill |
 | `Alt+Tab` → `Alt+1..9` | Visual task switcher with instant jump, Pin Always on Top, Snap, Close, or Kill Process |
 | `Alt+Shift+V` | Opens **Clipboard History** (text, images, links, colors, files) with instant preview & sequential paste |
 | `Alt+Shift+N` | Opens **Floating Notes** scratchpad stored locally in SQLite |
@@ -94,6 +96,10 @@
   - **GitHub Search:** Search GitHub repositories live with stars & language badges, open Issues/PRs, or copy `git clone` with `Ctrl+C`.
   - **World Clock:** Live multi-city world clock with day/night indicators and one-press time / ISO-8601 copy.
   - **Windows Services:** Search, Start, Stop, and Restart Windows Services with UAC elevation support.
+  - **VS Code & Git Projects Switcher:** Auto-discovers recent VS Code, Cursor & Windsurf workspaces plus local Git repositories with active branch badges (`Enter` opens in VS Code, `Ctrl+T` in Windows Terminal, `Ctrl+E` in Explorer).
+  - **System Dashboard & Media Controls:** Live RAM, Disk, Battery, and Uptime telemetry plus global `Play/Pause`, `Next Track`, and `Previous Track` commands.
+  - **Quick Timers:** Run multiple simultaneous countdown timers (`timer 5m tea`) with a live footer pill and audio chime alert.
+  - **Visual Plugin Builder:** Create custom `shell`, `url`, `http`, or `script` plugins directly inside the **Store** UI — zero JSON editing required.
 
 ---
 

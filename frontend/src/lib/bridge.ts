@@ -329,6 +329,34 @@ export interface WindowsServiceInfo {
   startType: string;
 }
 
+export interface ProjectEntry {
+  name: string;
+  path: string;
+  source: string;
+  branch?: string;
+}
+
+export interface DiskDriveInfo {
+  name: string;
+  label: string;
+  totalGb: number;
+  freeGb: number;
+  usedPercent: number;
+}
+
+export interface SystemDashboardInfo {
+  machineName: string;
+  osVersion: string;
+  cpuCores: number;
+  totalRamGb: number;
+  usedRamGb: number;
+  ramUsedPercent: number;
+  uptime: string;
+  batteryPercent?: number;
+  batteryCharging?: boolean;
+  drives: DiskDriveInfo[];
+}
+
 export interface BootstrapData {
   settings: Record<string, string>;
   systemAppearance?: 'dark' | 'light';

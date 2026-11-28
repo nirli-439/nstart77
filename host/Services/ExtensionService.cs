@@ -74,6 +74,32 @@ public sealed class ExtensionService
         }
     }
 
+    public (bool Ok, string Message, CustomExtensionDto? Extension) SaveCustomExtension(CustomExtensionDto ext)
+    {
+        if (string.IsNullOrWhiteSpace(ext.Name) || ext.Commands == null || ext.Commands.Count == 0)
+            return (false, "Plugin name and at least one command are required.", null);
+
+        if (string.IsNullOrWhiteSpace(ext.Id))
+            ext.Id = "local-" + SanitizeFolderName(ext.Name);
+        else
+            ext.Id = SanitizeFolderName(ext.Id);
+
+        if (string.IsNullOrWhiteSpace(ext.Author)) ext.Author = Environment.UserName;
+        if (string.IsNullOrWhiteSpace(ext.Version)) ext.Version = "1.0.0";
+        if (string.IsNullOrWhiteSpace(ext.Category)) ext.Category = "Custom";
+        if (string.IsNullOrWhiteSpace(ext.Icon)) ext.Icon = "terminal";
+
+        var dir = Path.Combine(ExtensionsDirectory, SanitizeFolderName(ext.Id));
+        Directory.CreateDirectory(dir);
+        ext.FolderPath = dir;
+
+        var manifestPath = Path.Combine(dir, "extension.json");
+        var json = JsonSerializer.Serialize(ext, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        File.WriteAllText(manifestPath, json);
+        SetInstalled(ext.Id, true);
+        return (true, $"Saved & installed plugin \"{ext.Name}\"", ext);
+    }
+
     public async Task<(bool Ok, string Message, CustomExtensionDto? Extension)> InstallFromUrlAsync(string rawInput)
     {
         var input = (rawInput ?? "").Trim();

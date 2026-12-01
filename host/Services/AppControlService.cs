@@ -20,6 +20,7 @@ public sealed class AppControlService : IDisposable
     private readonly HashSet<int> _ecoPids = new();
     private readonly List<AppControlEventDto> _liveEvents = new();
     private readonly System.Threading.Timer _watcherTimer;
+    private int _polling;
 
     private static string ExternalAppControlDb => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -33,7 +34,7 @@ public sealed class AppControlService : IDisposable
         Win32Native.GetSystemTimes(out _, out long k, out long u);
         _prevSysTotal = k + u;
         SeedKnownProcesses();
-        _watcherTimer = new System.Threading.Timer(_ => PollProcessEvents(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+        _watcherTimer = new System.Threading.Timer(_ => PollProcessEvents(), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
     }
 
     private void SeedKnownProcesses()
@@ -43,9 +44,7 @@ public sealed class AppControlService : IDisposable
             try
             {
                 if (p.Id <= 4) continue;
-                string? path = null;
-                try { path = p.MainModule?.FileName; } catch { }
-                _knownProcs[p.Id] = (p.ProcessName, null, path);
+                _knownProcs[p.Id] = (p.ProcessName, null, null);
                 try { _prevProcCpu[p.Id] = p.TotalProcessorTime; } catch { }
             }
             catch { }
@@ -55,14 +54,24 @@ public sealed class AppControlService : IDisposable
 
     private void PollProcessEvents()
     {
+        if (Interlocked.Exchange(ref _polling, 1) != 0) return;
         try
         {
+            HashSet<int> knownSnapshot;
+            lock (_lock) knownSnapshot = new HashSet<int>(_knownProcs.Keys);
+
             var current = new Dictionary<int, (string Name, string? Company, string? Path)>();
             foreach (var p in Process.GetProcesses())
             {
                 try
                 {
                     if (p.Id <= 4) continue;
+                    if (knownSnapshot.Contains(p.Id))
+                    {
+                        // Already tracked — skip expensive MainModule & FileVersionInfo disk reads
+                        current[p.Id] = (p.ProcessName, null, null);
+                        continue;
+                    }
                     string? path = null;
                     string? company = null;
                     try
@@ -118,11 +127,20 @@ public sealed class AppControlService : IDisposable
                     }
                 }
 
-                _knownProcs.Clear();
-                foreach (var kv in current) _knownProcs[kv.Key] = kv.Value;
+                foreach (var kv in current)
+                {
+                    if (!_knownProcs.ContainsKey(kv.Key))
+                        _knownProcs[kv.Key] = kv.Value;
+                }
+                foreach (var dead in _knownProcs.Keys.Where(k => !current.ContainsKey(k)).ToList())
+                    _knownProcs.Remove(dead);
             }
         }
         catch { }
+        finally
+        {
+            Interlocked.Exchange(ref _polling, 0);
+        }
     }
 
     private void AddEventLocked(AppControlEventDto evt)

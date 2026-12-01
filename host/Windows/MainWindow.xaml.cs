@@ -54,6 +54,20 @@ public partial class MainWindow : Window
         LoadingText.Text = "Loading interface...";
         ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
         WebView.CoreWebView2.NavigationCompleted += (_, _) => RevealWebView();
+        WebView.CoreWebView2.ProcessFailed += (_, args) =>
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(_db.DataDirectory, "error.log"),
+                    $"[{DateTime.Now:O}] MainWindow WebView2 ProcessFailed: {args.ProcessFailedKind} ({args.Reason})\n");
+            }
+            catch { }
+            Dispatcher.BeginInvoke(async () =>
+            {
+                await Task.Delay(250);
+                try { WebView.CoreWebView2?.Navigate(GetAppUrl("/")); } catch { }
+            });
+        };
         WebView.CoreWebView2.Navigate(GetAppUrl("/"));
 
         _ = Task.Run(async () =>
@@ -133,6 +147,7 @@ public partial class MainWindow : Window
         Opacity = 1;
         ShowActivated = true;
         _lastShownUtc = DateTime.UtcNow;
+        try { if (WebView.CoreWebView2 != null) WebView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; } catch { }
         PositionOnMonitor();
         Show();
         Activate();
@@ -148,6 +163,7 @@ public partial class MainWindow : Window
         if (!IsVisible) return;
         Hide();
         SendEvent("window:hidden", null);
+        try { if (WebView.CoreWebView2 != null) WebView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; } catch { }
     }
 
     public void SetLauncherHeight(double height)

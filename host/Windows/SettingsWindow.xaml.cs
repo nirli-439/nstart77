@@ -45,6 +45,14 @@ public partial class SettingsWindow : Window
         MainWindow.ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
         WebView.CoreWebView2.NavigationCompleted += (_, _) => RevealWebView();
         var tabQuery = string.IsNullOrEmpty(_pendingTab) ? "" : $"?tab={Uri.EscapeDataString(_pendingTab)}";
+        WebView.CoreWebView2.ProcessFailed += (_, _) =>
+        {
+            Dispatcher.BeginInvoke(async () =>
+            {
+                await Task.Delay(250);
+                try { WebView.CoreWebView2?.Navigate(MainWindow.GetAppUrl($"/settings{tabQuery}")); } catch { }
+            });
+        };
         WebView.CoreWebView2.Navigate(MainWindow.GetAppUrl($"/settings{tabQuery}"));
 
         _ = Task.Run(async () =>

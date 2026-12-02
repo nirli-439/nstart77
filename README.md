@@ -22,6 +22,10 @@
   <img src="docs/images/hero-launcher.jpg" alt="nstart77 Main Launcher and Inline Currency Converter" width="100%" />
 </p>
 
+<p align="center">
+  <img src="docs/images/christmas-update.jpg" alt="nstart77 Christmas Theme, Snowfall Overlay, Capture HUD & Floating Toast Notification" width="100%" />
+</p>
+
 ---
 
 ## Why nstart77?

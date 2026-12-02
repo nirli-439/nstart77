@@ -51,16 +51,25 @@ public partial class SettingsWindow : Window
             _db,
             "SettingsWindow",
             () => MainWindow.GetAppUrl($"/settings{(string.IsNullOrEmpty(_pendingTab) ? "" : $"?tab={Uri.EscapeDataString(_pendingTab)}")}"),
-            onNavigationCompleted: RevealWebView,
-            onProcessFailed: () => _needsReload = true,
+            onNavigationCompleted: ok =>
+            {
+                if (ok) RevealWebView();
+                else ShowLoadingOverlay("Retrying preferences...");
+            },
+            onProcessFailed: () =>
+            {
+                _needsReload = true;
+                ShowLoadingOverlay("Recovering preferences...");
+            },
             onReloaded: () => _needsReload = false);
         WebView.CoreWebView2.Navigate(MainWindow.GetAppUrl($"/settings{tabQuery}"));
+    }
 
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(4000);
-            _ = Dispatcher.BeginInvoke(RevealWebView);
-        });
+    private void ShowLoadingOverlay(string text)
+    {
+        _webViewReady = false;
+        LoadingText.Text = text;
+        LoadingOverlay.Visibility = Visibility.Visible;
     }
 
     private void RevealWebView()
@@ -85,6 +94,7 @@ public partial class SettingsWindow : Window
             if (_needsReload || string.IsNullOrEmpty(src) || src == "about:blank")
             {
                 _needsReload = false;
+                ShowLoadingOverlay("Loading preferences...");
                 var q = string.IsNullOrEmpty(tab) ? "" : $"?tab={Uri.EscapeDataString(tab)}";
                 WebView.CoreWebView2.Navigate(MainWindow.GetAppUrl($"/settings{q}"));
             }

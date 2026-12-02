@@ -59,16 +59,25 @@ public partial class MainWindow : Window
             _db,
             "MainWindow",
             () => GetAppUrl("/"),
-            onNavigationCompleted: RevealWebView,
-            onProcessFailed: () => _needsReload = true,
+            onNavigationCompleted: ok =>
+            {
+                if (ok) RevealWebView();
+                else ShowLoadingOverlay("Retrying interface...");
+            },
+            onProcessFailed: () =>
+            {
+                _needsReload = true;
+                ShowLoadingOverlay("Recovering interface...");
+            },
             onReloaded: () => _needsReload = false);
         WebView.CoreWebView2.Navigate(GetAppUrl("/"));
+    }
 
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(4000);
-            _ = Dispatcher.BeginInvoke(RevealWebView);
-        });
+    private void ShowLoadingOverlay(string text)
+    {
+        _webViewReady = false;
+        LoadingText.Text = text;
+        LoadingOverlay.Visibility = Visibility.Visible;
     }
 
     private void RevealWebView()
@@ -163,13 +172,14 @@ public partial class MainWindow : Window
         DatabaseService db,
         string windowName,
         Func<string> getUrl,
-        Action? onNavigationCompleted = null,
+        Action<bool>? onNavigationCompleted = null,
         Action? onProcessFailed = null,
         Action? onReloaded = null)
     {
         core.NavigationCompleted += (_, args) =>
         {
-            if (!args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+            bool ok = args.IsSuccess || args.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled;
+            if (!ok)
             {
                 try
                 {
@@ -177,8 +187,18 @@ public partial class MainWindow : Window
                         $"[{DateTime.Now:O}] {windowName} NavigationCompleted failed: {args.WebErrorStatus}\n");
                 }
                 catch { }
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () =>
+                {
+                    await Task.Delay(500);
+                    try
+                    {
+                        core.Navigate(getUrl());
+                        onReloaded?.Invoke();
+                    }
+                    catch { }
+                });
             }
-            onNavigationCompleted?.Invoke();
+            onNavigationCompleted?.Invoke(ok);
         };
         core.ProcessFailed += (_, args) =>
         {
@@ -188,9 +208,9 @@ public partial class MainWindow : Window
                     $"[{DateTime.Now:O}] {windowName} WebView2 ProcessFailed: {args.ProcessFailedKind} ({args.Reason})\n");
             }
             catch { }
-            onProcessFailed?.Invoke();
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () =>
             {
+                onProcessFailed?.Invoke();
                 await Task.Delay(250);
                 try
                 {
@@ -215,10 +235,9 @@ public partial class MainWindow : Window
             if (_needsReload || string.IsNullOrEmpty(src) || src == "about:blank")
             {
                 _needsReload = false;
+                ShowLoadingOverlay("Reloading interface...");
                 WebView.CoreWebView2.Navigate(GetAppUrl("/"));
             }
-            if (!_webViewReady)
-                RevealWebView();
             WebView.InvalidateVisual();
         }
         PositionOnMonitor();

@@ -80,8 +80,16 @@ public partial class MainWindow : Window
         LoadingOverlay.Visibility = Visibility.Visible;
     }
 
-    private void RevealWebView()
+    private async void RevealWebView()
     {
+        if (_webViewReady) return;
+        try
+        {
+            if (WebView.CoreWebView2 != null)
+                await WebView.CoreWebView2.ExecuteScriptAsync("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+            await Task.Delay(80);
+        }
+        catch { }
         if (_webViewReady) return;
         _webViewReady = true;
         WebView.Visibility = Visibility.Visible;

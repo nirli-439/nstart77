@@ -16,6 +16,7 @@ import { applyThemeToDocument, resolveEffectiveThemeId } from '../lib/themes';
 import { BuiltinRoute, PERSONAL_COMMANDS, PersonalCommandDef, WINDOW_LAYOUTS } from '../data/commands';
 import { ActionItem, ActionPanel } from '../components/ActionPanel';
 import { ConfettiCanvas } from '../components/ConfettiCanvas';
+import { SnowfallOverlay } from '../components/SnowfallOverlay';
 import { HighlightText, Shortcut, WindowLayoutThumb } from '../components/Keycap';
 import { ClipboardHistoryView } from '../views/ClipboardHistoryView';
 import { SnippetsView } from '../views/SnippetsView';
@@ -197,6 +198,7 @@ export const LauncherApp: React.FC = () => {
   const [subviewActions, setSubviewActions] = useState<ActionItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [confettiKey, setConfettiKey] = useState(0);
+  const [launcherVisible, setLauncherVisible] = useState(true);
 
   // Filter dropdown states for subviews
   const [clipFilter, setClipFilter] = useState('all');
@@ -373,6 +375,7 @@ export const LauncherApp: React.FC = () => {
   useEffect(() => {
     refreshData();
     const unsub1 = onBridgeEvent<{ route?: string }>('window:shown', (p) => {
+      setLauncherVisible(true);
       setActionPanelOpen(false);
       setInlinePrompt(null);
       setInlineArgVal('');
@@ -410,6 +413,7 @@ export const LauncherApp: React.FC = () => {
       }, 20);
     });
     const unsub7 = onBridgeEvent('window:hidden', () => {
+      setLauncherVisible(false);
       setActionPanelOpen(false);
       setInlinePrompt(null);
       setInlineArgVal('');
@@ -1711,6 +1715,7 @@ export const LauncherApp: React.FC = () => {
 
   return (
     <div className={`ray-shell ${isCompact ? 'is-compact' : ''}`}>
+      <SnowfallOverlay active={launcherVisible} />
       <ConfettiCanvas burstKey={confettiKey} />
 
       {/* Top Search Bar (drag empty background to reposition launcher) */}

@@ -1044,40 +1044,122 @@ export const SettingsApp: React.FC = () => {
                 updateSetting('keyRemaps', JSON.stringify(next));
               };
 
-              const capsRule = remaps.find(
-                (r) => r.id === 'default-capslock-lang' || (r.trigger.toLowerCase() === 'capslock' && r.action === 'switch-language'),
-              );
-              const capsLangEnabled = Boolean(capsRule?.enabled);
-              const toggleCapsLang = (enabled: boolean) => {
-                const exists = remaps.some(
-                  (r) => r.id === 'default-capslock-lang' || (r.trigger.toLowerCase() === 'capslock' && r.action === 'switch-language'),
-                );
+              const isCapsRule = (r: KeyRemapRule) =>
+                r.id === 'default-capslock-lang' || r.trigger.trim().toLowerCase() === 'capslock';
+              const capsRule = remaps.find(isCapsRule);
+
+              const getCapsMode = (): string => {
+                if (!capsRule || !capsRule.enabled) return 'default';
+                if (capsRule.action === 'switch-language') return 'switch-language';
+                if (capsRule.action === 'send-shortcut') {
+                  const t = (capsRule.target || '').trim().toLowerCase();
+                  if (t === 'alt+shift') return 'alt-shift';
+                  if (t === 'ctrl+shift') return 'ctrl-shift';
+                  if (t === 'escape' || t === 'esc') return 'escape';
+                  if (t === 'backspace') return 'backspace';
+                  return 'custom';
+                }
+                if (
+                  capsRule.action === 'toggle-launcher' ||
+                  capsRule.action === 'open-clipboard' ||
+                  capsRule.action === 'open-notes' ||
+                  capsRule.action === 'media-play-pause' ||
+                  capsRule.action === 'disable'
+                ) {
+                  return capsRule.action;
+                }
+                return 'custom';
+              };
+
+              const capsMode = getCapsMode();
+
+              const applyCapsRule = (patch: Partial<KeyRemapRule> & { enabled: boolean }) => {
+                const exists = remaps.some(isCapsRule);
+                const baseRule: KeyRemapRule = {
+                  id: 'default-capslock-lang',
+                  trigger: 'CapsLock',
+                  action: patch.action ?? 'switch-language',
+                  target: patch.target ?? '',
+                  enabled: patch.enabled,
+                  description: patch.description ?? 'CapsLock behavior (use Shift+CapsLock for real CapsLock)',
+                };
                 const next = exists
-                  ? remaps.map((r) =>
-                      r.id === 'default-capslock-lang' || (r.trigger.toLowerCase() === 'capslock' && r.action === 'switch-language')
-                        ? { ...r, enabled }
-                        : r,
-                    )
-                  : [
-                      {
-                        id: 'default-capslock-lang',
-                        trigger: 'CapsLock',
-                        action: 'switch-language' as const,
-                        target: '',
-                        enabled,
-                        description: 'Switch input language (use Shift+CapsLock for real CapsLock)',
-                      },
-                      ...remaps,
-                    ];
+                  ? remaps.map((r) => (isCapsRule(r) ? { ...r, ...patch, trigger: 'CapsLock' } : r))
+                  : [baseRule, ...remaps];
                 saveRemaps(next);
                 updateSetting('capsLockPrompted', 'true');
+              };
+
+              const setCapsMode = (mode: string) => {
+                switch (mode) {
+                  case 'default':
+                    applyCapsRule({ enabled: false });
+                    break;
+                  case 'switch-language':
+                    applyCapsRule({ enabled: true, action: 'switch-language', target: '' });
+                    break;
+                  case 'alt-shift':
+                    applyCapsRule({ enabled: true, action: 'send-shortcut', target: 'Alt+Shift' });
+                    break;
+                  case 'ctrl-shift':
+                    applyCapsRule({ enabled: true, action: 'send-shortcut', target: 'Ctrl+Shift' });
+                    break;
+                  case 'escape':
+                    applyCapsRule({ enabled: true, action: 'send-shortcut', target: 'Escape' });
+                    break;
+                  case 'backspace':
+                    applyCapsRule({ enabled: true, action: 'send-shortcut', target: 'Backspace' });
+                    break;
+                  case 'toggle-launcher':
+                  case 'open-clipboard':
+                  case 'open-notes':
+                  case 'media-play-pause':
+                  case 'disable':
+                    applyCapsRule({ enabled: true, action: mode, target: '' });
+                    break;
+                  case 'custom':
+                    applyCapsRule({
+                      enabled: true,
+                      action: 'send-shortcut',
+                      target: capsRule?.action === 'send-shortcut' ? capsRule.target : '',
+                    });
+                    break;
+                }
               };
 
               return (
                 <>
                   <div className="ray-settings-group">
-                    <Row title="CapsLock → Switch Input Language" desc="Use CapsLock to switch keyboard language instantly (Shift+CapsLock toggles real CapsLock)">
-                      <Toggle checked={capsLangEnabled} onChange={toggleCapsLang} />
+                    <Row
+                      title="CapsLock Behavior"
+                      desc="Choose what pressing CapsLock does (Shift+CapsLock always toggles real CapsLock)"
+                    >
+                      <select
+                        className="ray-input"
+                        style={{ width: 220, height: 30, fontSize: 12, padding: '0 10px' }}
+                        value={capsMode}
+                        onChange={(e) => setCapsMode(e.target.value)}
+                      >
+                        <option value="default">Default (Normal CapsLock)</option>
+                        <option value="switch-language">Switch Language (Win+Space)</option>
+                        <option value="alt-shift">Switch Language (Alt+Shift)</option>
+                        <option value="ctrl-shift">Switch Language (Ctrl+Shift)</option>
+                        <option value="escape">Act as Escape</option>
+                        <option value="backspace">Act as Backspace</option>
+                        <option value="toggle-launcher">Toggle nstart77</option>
+                        <option value="open-clipboard">Open Clipboard History</option>
+                        <option value="open-notes">Toggle Floating Notes</option>
+                        <option value="media-play-pause">Play / Pause Media</option>
+                        <option value="disable">Disable CapsLock</option>
+                        <option value="custom">Custom Key / Shortcut...</option>
+                      </select>
+                      {capsMode === 'custom' && (
+                        <RemapKeyInput
+                          value={capsRule?.target ?? ''}
+                          placeholder="Target key..."
+                          onChange={(target) => applyCapsRule({ enabled: true, action: 'send-shortcut', target })}
+                        />
+                      )}
                     </Row>
                     <Row title="Replace Start Menu (Win Key)" desc="Intercept solo Windows Key press to toggle nstart77">
                       <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />

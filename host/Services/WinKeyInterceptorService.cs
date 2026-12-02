@@ -572,7 +572,13 @@ public sealed class WinKeyInterceptorService : IDisposable
             case "rightshift":
                 vk = Win32Native.VK_RSHIFT; exactModifierVk = true; return true;
             case "leftshift":
+            case "shift":
                 vk = Win32Native.VK_LSHIFT; exactModifierVk = true; return true;
+            case "alt":
+                vk = Win32Native.VK_LMENU; exactModifierVk = true; return true;
+            case "ctrl":
+            case "control":
+                vk = Win32Native.VK_LCONTROL; exactModifierVk = true; return true;
         }
 
         var t = token.Trim();

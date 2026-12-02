@@ -11,7 +11,7 @@
         Topmost="True"
         Background="#1C1C1F">
     <Grid>
-        <wv2:WebView2 x:Name="WebView" Visibility="Hidden" DefaultBackgroundColor="#1C1C1F" />
+        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#1C1C1F" />
         <Border x:Name="LoadingOverlay" Background="#1C1C1F" BorderBrush="#2A2A30" BorderThickness="1">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Width="48" Height="48" CornerRadius="12" Background="#FF6363" HorizontalAlignment="Center" Margin="0,0,0,14">

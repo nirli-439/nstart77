@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly CoreWebView2Environment _env;
     private bool _isInitialized;
     private bool _webViewReady;
+    private bool _needsReload;
     private bool _isPrewarming;
     private bool _suppressDeactivateHide;
     private DateTime _lastShownUtc = DateTime.MinValue;
@@ -53,21 +54,14 @@ public partial class MainWindow : Window
         await WebView.EnsureCoreWebView2Async(_env);
         LoadingText.Text = "Loading interface...";
         ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
-        WebView.CoreWebView2.NavigationCompleted += (_, _) => RevealWebView();
-        WebView.CoreWebView2.ProcessFailed += (_, args) =>
-        {
-            try
-            {
-                File.AppendAllText(Path.Combine(_db.DataDirectory, "error.log"),
-                    $"[{DateTime.Now:O}] MainWindow WebView2 ProcessFailed: {args.ProcessFailedKind} ({args.Reason})\n");
-            }
-            catch { }
-            Dispatcher.BeginInvoke(async () =>
-            {
-                await Task.Delay(250);
-                try { WebView.CoreWebView2?.Navigate(GetAppUrl("/")); } catch { }
-            });
-        };
+        AttachWebViewRecovery(
+            WebView.CoreWebView2,
+            _db,
+            "MainWindow",
+            () => GetAppUrl("/"),
+            onNavigationCompleted: RevealWebView,
+            onProcessFailed: () => _needsReload = true,
+            onReloaded: () => _needsReload = false);
         WebView.CoreWebView2.Navigate(GetAppUrl("/"));
 
         _ = Task.Run(async () =>
@@ -148,7 +142,63 @@ public partial class MainWindow : Window
                 var resp = await dispatcher.HandleMessageAsync(args.WebMessageAsJson);
                 core.PostWebMessageAsJson(resp);
             }
+            catch (Exception ex)
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(args.WebMessageAsJson);
+                    if (doc.RootElement.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                    {
+                        var errJson = JsonSerializer.Serialize(new { id = idEl.GetString(), error = new { message = ex.Message } });
+                        core.PostWebMessageAsJson(errJson);
+                    }
+                }
+                catch { }
+            }
+        };
+    }
+
+    internal static void AttachWebViewRecovery(
+        CoreWebView2 core,
+        DatabaseService db,
+        string windowName,
+        Func<string> getUrl,
+        Action? onNavigationCompleted = null,
+        Action? onProcessFailed = null,
+        Action? onReloaded = null)
+    {
+        core.NavigationCompleted += (_, args) =>
+        {
+            if (!args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+            {
+                try
+                {
+                    File.AppendAllText(Path.Combine(db.DataDirectory, "error.log"),
+                        $"[{DateTime.Now:O}] {windowName} NavigationCompleted failed: {args.WebErrorStatus}\n");
+                }
+                catch { }
+            }
+            onNavigationCompleted?.Invoke();
+        };
+        core.ProcessFailed += (_, args) =>
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(db.DataDirectory, "error.log"),
+                    $"[{DateTime.Now:O}] {windowName} WebView2 ProcessFailed: {args.ProcessFailedKind} ({args.Reason})\n");
+            }
             catch { }
+            onProcessFailed?.Invoke();
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () =>
+            {
+                await Task.Delay(250);
+                try
+                {
+                    core.Navigate(getUrl());
+                    onReloaded?.Invoke();
+                }
+                catch { }
+            });
         };
     }
 
@@ -159,8 +209,18 @@ public partial class MainWindow : Window
         ShowActivated = true;
         _lastShownUtc = DateTime.UtcNow;
         SetWebViewMemoryTarget(WebView.CoreWebView2, low: false);
-        if (WebView.CoreWebView2 != null && !_webViewReady)
-            RevealWebView();
+        if (WebView.CoreWebView2 != null)
+        {
+            var src = WebView.CoreWebView2.Source ?? "";
+            if (_needsReload || string.IsNullOrEmpty(src) || src == "about:blank")
+            {
+                _needsReload = false;
+                WebView.CoreWebView2.Navigate(GetAppUrl("/"));
+            }
+            if (!_webViewReady)
+                RevealWebView();
+            WebView.InvalidateVisual();
+        }
         PositionOnMonitor();
         Show();
         Activate();

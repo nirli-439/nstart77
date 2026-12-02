@@ -45,41 +45,15 @@ public partial class SettingsWindow : Window
 
         await WebView.EnsureCoreWebView2Async(_env);
         MainWindow.ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
-        WebView.CoreWebView2.NavigationCompleted += (_, args) =>
-        {
-            if (!args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-            {
-                try
-                {
-                    System.IO.File.AppendAllText(System.IO.Path.Combine(_db.DataDirectory, "error.log"),
-                        $"[{DateTime.Now:O}] SettingsWindow NavigationCompleted failed: {args.WebErrorStatus}\n");
-                }
-                catch { }
-            }
-            RevealWebView();
-        };
         var tabQuery = string.IsNullOrEmpty(_pendingTab) ? "" : $"?tab={Uri.EscapeDataString(_pendingTab)}";
-        WebView.CoreWebView2.ProcessFailed += (_, args) =>
-        {
-            try
-            {
-                System.IO.File.AppendAllText(System.IO.Path.Combine(_db.DataDirectory, "error.log"),
-                    $"[{DateTime.Now:O}] SettingsWindow WebView2 ProcessFailed: {args.ProcessFailedKind} ({args.Reason})\n");
-            }
-            catch { }
-            _needsReload = true;
-            Dispatcher.BeginInvoke(async () =>
-            {
-                await Task.Delay(250);
-                try
-                {
-                    var q = string.IsNullOrEmpty(_pendingTab) ? "" : $"?tab={Uri.EscapeDataString(_pendingTab)}";
-                    WebView.CoreWebView2?.Navigate(MainWindow.GetAppUrl($"/settings{q}"));
-                    _needsReload = false;
-                }
-                catch { }
-            });
-        };
+        MainWindow.AttachWebViewRecovery(
+            WebView.CoreWebView2,
+            _db,
+            "SettingsWindow",
+            () => MainWindow.GetAppUrl($"/settings{(string.IsNullOrEmpty(_pendingTab) ? "" : $"?tab={Uri.EscapeDataString(_pendingTab)}")}"),
+            onNavigationCompleted: RevealWebView,
+            onProcessFailed: () => _needsReload = true,
+            onReloaded: () => _needsReload = false);
         WebView.CoreWebView2.Navigate(MainWindow.GetAppUrl($"/settings{tabQuery}"));
 
         _ = Task.Run(async () =>

@@ -47,14 +47,7 @@ public partial class NotesWindow : Window
 
         await WebView.EnsureCoreWebView2Async(_env);
         MainWindow.ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
-        WebView.CoreWebView2.ProcessFailed += (_, _) =>
-        {
-            Dispatcher.BeginInvoke(async () =>
-            {
-                await Task.Delay(250);
-                try { WebView.CoreWebView2?.Navigate(MainWindow.GetAppUrl("/notes")); } catch { }
-            });
-        };
+        MainWindow.AttachWebViewRecovery(WebView.CoreWebView2, _db, "NotesWindow", () => MainWindow.GetAppUrl("/notes"));
         WebView.CoreWebView2.Navigate(MainWindow.GetAppUrl("/notes"));
     }
 

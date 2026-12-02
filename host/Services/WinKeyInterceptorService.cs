@@ -70,6 +70,17 @@ public sealed class WinKeyInterceptorService : IDisposable
             _proc,
             Win32Native.GetModuleHandle(curMod?.ModuleName),
             0);
+        if (_hookId == 0)
+        {
+            int err = Marshal.GetLastWin32Error();
+            try
+            {
+                System.IO.File.AppendAllText(
+                    System.IO.Path.Combine(_db.DataDirectory, "error.log"),
+                    $"[{DateTime.Now:O}] WinKeyInterceptorService SetWindowsHookEx failed: err={err}\n");
+            }
+            catch { }
+        }
     }
 
     public void SetEnabled(bool enabled)

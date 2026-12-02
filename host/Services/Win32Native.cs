@@ -66,6 +66,7 @@ internal static class Win32Native
 
     public const uint INPUT_MOUSE = 0;
     public const uint INPUT_KEYBOARD = 1;
+    public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     public const uint KEYEVENTF_KEYUP = 0x0002;
     public const uint KEYEVENTF_UNICODE = 0x0004;
     public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
@@ -400,6 +401,12 @@ internal static class Win32Native
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
 
+    public static void SendMaskKeyAndReleaseWin(ushort winVk)
+    {
+        var inputs = new[] { MakeKey(VK_MASK, false), MakeKey(VK_MASK, true), MakeKey(winVk, true) };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+    }
+
     public static void SendKeyStroke(ushort vk, bool ctrl = false)
     {
         var inputs = new List<INPUT>();
@@ -515,6 +522,9 @@ internal static class Win32Native
     private static INPUT MakeKey(ushort vk, bool keyUp)
     {
         ushort scan = (ushort)MapVirtualKey(vk, 0);
+        uint flags = keyUp ? KEYEVENTF_KEYUP : 0;
+        if (vk is VK_LWIN or VK_RWIN)
+            flags |= KEYEVENTF_EXTENDEDKEY;
         return new INPUT
         {
             type = INPUT_KEYBOARD,
@@ -524,7 +534,7 @@ internal static class Win32Native
                 {
                     wVk = vk,
                     wScan = scan,
-                    dwFlags = keyUp ? KEYEVENTF_KEYUP : 0,
+                    dwFlags = flags,
                     time = 0,
                     dwExtraInfo = 0
                 }

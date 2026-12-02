@@ -33,6 +33,7 @@ public partial class NotesWindow : Window
         {
             e.Cancel = true;
             Hide();
+            MainWindow.SetWebViewMemoryTarget(WebView.CoreWebView2, low: true);
         };
     }
 
@@ -61,6 +62,7 @@ public partial class NotesWindow : Window
     {
         if (noteId.HasValue)
         {
+            MainWindow.SetWebViewMemoryTarget(WebView.CoreWebView2, low: false);
             Show();
             Activate();
             var hwnd = new WindowInteropHelper(this).Handle;
@@ -71,9 +73,11 @@ public partial class NotesWindow : Window
         if (IsVisible)
         {
             Hide();
+            MainWindow.SetWebViewMemoryTarget(WebView.CoreWebView2, low: true);
         }
         else
         {
+            MainWindow.SetWebViewMemoryTarget(WebView.CoreWebView2, low: false);
             Show();
             Activate();
             var hwnd = new WindowInteropHelper(this).Handle;
@@ -94,5 +98,9 @@ public partial class NotesWindow : Window
     }
 
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-    private void Close_Click(object sender, RoutedEventArgs e) => Hide();
+    private void Close_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        MainWindow.SetWebViewMemoryTarget(WebView.CoreWebView2, low: true);
+    }
 }

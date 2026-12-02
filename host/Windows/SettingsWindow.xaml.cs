@@ -30,6 +30,7 @@ public partial class SettingsWindow : Window
         {
             e.Cancel = true;
             Hide();
+            MainWindow.SetWebViewMemoryTarget(WebView.CoreWebView2, low: true);
         };
     }
 
@@ -73,6 +74,7 @@ public partial class SettingsWindow : Window
     public void OpenTab(string? tab = null)
     {
         _pendingTab = tab;
+        MainWindow.SetWebViewMemoryTarget(WebView.CoreWebView2, low: false);
         Show();
         Activate();
         var hwnd = new WindowInteropHelper(this).Handle;

@@ -105,6 +105,19 @@ public partial class MainWindow : Window
         Hide();
         Opacity = 1;
         ShowActivated = true;
+        SetWebViewMemoryTarget(WebView.CoreWebView2, low: true);
+    }
+
+    internal static void SetWebViewMemoryTarget(CoreWebView2? core, bool low)
+    {
+        if (core == null) return;
+        try
+        {
+            core.MemoryUsageTargetLevel = low
+                ? CoreWebView2MemoryUsageTargetLevel.Low
+                : CoreWebView2MemoryUsageTargetLevel.Normal;
+        }
+        catch { }
     }
 
     public static string GetAppUrl(string hashRoute)
@@ -147,7 +160,7 @@ public partial class MainWindow : Window
         Opacity = 1;
         ShowActivated = true;
         _lastShownUtc = DateTime.UtcNow;
-        try { if (WebView.CoreWebView2 != null) WebView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; } catch { }
+        SetWebViewMemoryTarget(WebView.CoreWebView2, low: false);
         PositionOnMonitor();
         Show();
         Activate();
@@ -163,7 +176,7 @@ public partial class MainWindow : Window
         if (!IsVisible) return;
         Hide();
         SendEvent("window:hidden", null);
-        try { if (WebView.CoreWebView2 != null) WebView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; } catch { }
+        SetWebViewMemoryTarget(WebView.CoreWebView2, low: true);
     }
 
     public void SetLauncherHeight(double height)

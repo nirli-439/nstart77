@@ -558,7 +558,7 @@ public sealed class FileSearchService
 
             var fi = new FileInfo(path);
             var ext = fi.Extension.ToLowerInvariant();
-            if (ImageExtensions.Contains(ext) && fi.Length <= 15 * 1024 * 1024)
+            if (ImageExtensions.Contains(ext) && fi.Length <= 4 * 1024 * 1024)
             {
                 var bytes = File.ReadAllBytes(path);
                 var mime = ext switch

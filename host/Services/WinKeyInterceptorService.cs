@@ -385,15 +385,18 @@ public sealed class WinKeyInterceptorService : IDisposable
                         else if (isUp && _winDown && info.vkCode == _winVk)
                         {
                             bool trigger = !_comboUsed;
+                            uint releasedWinVk = _winVk;
                             _winDown = false;
                             _winVk = 0;
                             _comboUsed = false;
 
                             if (trigger)
                             {
-                                // Inject an unassigned mask key before Win key-up so Windows suppresses the Start Menu cleanly
-                                Win32Native.SendMaskKey();
+                                // Swallow the original Win key-up and inject VK_MASK strictly before Win key-up
+                                // so Windows suppresses the Start Menu deterministically without a SendInput race.
+                                Win32Native.SendMaskKeyAndReleaseWin((ushort)releasedWinVk);
                                 Application.Current?.Dispatcher.BeginInvoke(() => StartMenuTriggered?.Invoke());
+                                return (nint)1;
                             }
                         }
                     }

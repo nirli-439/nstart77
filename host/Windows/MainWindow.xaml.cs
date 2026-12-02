@@ -105,7 +105,6 @@ public partial class MainWindow : Window
         Hide();
         Opacity = 1;
         ShowActivated = true;
-        SetWebViewMemoryTarget(WebView.CoreWebView2, low: true);
     }
 
     internal static void SetWebViewMemoryTarget(CoreWebView2? core, bool low)
@@ -113,9 +112,8 @@ public partial class MainWindow : Window
         if (core == null) return;
         try
         {
-            core.MemoryUsageTargetLevel = low
-                ? CoreWebView2MemoryUsageTargetLevel.Low
-                : CoreWebView2MemoryUsageTargetLevel.Normal;
+            // Keep Normal memory target so WebView2 never suspends its compositor surface into a blank gray box.
+            core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
         }
         catch { }
     }
@@ -161,6 +159,8 @@ public partial class MainWindow : Window
         ShowActivated = true;
         _lastShownUtc = DateTime.UtcNow;
         SetWebViewMemoryTarget(WebView.CoreWebView2, low: false);
+        if (WebView.CoreWebView2 != null && !_webViewReady)
+            RevealWebView();
         PositionOnMonitor();
         Show();
         Activate();

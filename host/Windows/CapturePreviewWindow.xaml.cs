@@ -55,7 +55,7 @@ public partial class CapturePreviewWindow : Window
         {
             _clipboard.SuppressNextUpdate();
             Clipboard.SetImage(bs);
-            CopyBtn.Content = "Copied!";
+            CopyBtn.Content = "✓ Copied";
             MetaText.Text = "Image copied";
         }
     }
@@ -70,7 +70,7 @@ public partial class CapturePreviewWindow : Window
             if (!string.IsNullOrWhiteSpace(text))
             {
                 Clipboard.SetText(text);
-                OcrBtn.Content = "Copied!";
+                OcrBtn.Content = "✓ Copied";
                 MetaText.Text = $"OCR copied ({text.Length} chars)";
             }
             else
@@ -95,7 +95,7 @@ public partial class CapturePreviewWindow : Window
         Directory.CreateDirectory(pics);
         var dst = Path.Combine(pics, Path.GetFileName(_imagePath));
         File.Copy(_imagePath, dst, overwrite: true);
-        SaveBtn.Content = "Saved!";
+        SaveBtn.Content = "✓ Saved";
         MetaText.Text = "Saved to Pictures\\Screenshots";
     }
 
@@ -114,6 +114,18 @@ public partial class CapturePreviewWindow : Window
             Process.Start(new ProcessStartInfo { FileName = _imagePath, UseShellExecute = true });
         }
         catch { }
+    }
+
+    private void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            PreviewImg.Source = null;
+            if (File.Exists(_imagePath))
+                File.Delete(_imagePath);
+        }
+        catch { }
+        Close();
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

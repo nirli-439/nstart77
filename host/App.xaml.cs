@@ -51,6 +51,7 @@ public partial class App : Application
     private MainWindow? _mainWindow;
     private NotesWindow? _notesWindow;
     private SettingsWindow? _settingsWindow;
+    private NotificationToastWindow? _activeToast;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -516,8 +517,17 @@ public partial class App : Application
             try
             {
                 _lastBalloonAction = clickAction;
-                if (_trayIcon != null && _trayIcon.Visible)
-                    _trayIcon.ShowBalloonTip(7000, title, body, ToolTipIcon.Info);
+                _activeToast?.Dismiss();
+                _activeToast = new NotificationToastWindow(title, body, clickAction, () =>
+                {
+                    if (clickAction == "update")
+                        _settingsWindow?.OpenTab("about");
+                    else if (clickAction == "new-apps")
+                        _settingsWindow?.OpenTab("applications");
+                    else
+                        ShowLauncherWithRoute(null);
+                });
+                _activeToast.Show();
             }
             catch { }
         });

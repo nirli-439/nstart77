@@ -231,7 +231,7 @@ function buildWeatherRow(
   }).join('\n');
   return {
     id: 'smart:weather',
-    title: `${emoji} ${title}`,
+    title,
     subtitle,
     section: SMART_SECTION,
     tag: he ? 'מזג אוויר' : 'Weather',

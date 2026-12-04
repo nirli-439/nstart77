@@ -873,6 +873,12 @@ export const SettingsApp: React.FC = () => {
                       onChange={(v) => updateSetting('showFavoritesInCompact', String(v))}
                     />
                   </Row>
+                  <Row title="Show Suggestions in Compact Mode" desc="List your top suggested and recent actions under the search bar">
+                    <Toggle
+                      checked={settings.compactSuggestions !== 'false'}
+                      onChange={(v) => updateSetting('compactSuggestions', String(v))}
+                    />
+                  </Row>
                 </div>
 
                 <LookAndFeelSettings

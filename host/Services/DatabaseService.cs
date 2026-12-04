@@ -255,6 +255,15 @@ public sealed class DatabaseService
                 alter.ExecuteNonQuery();
             }
             catch { /* column already exists */ }
+
+            // Usage history: comma-separated unix-ms timestamps of the last N uses (for time-of-day suggestions)
+            try
+            {
+                using var alter = conn.CreateCommand();
+                alter.CommandText = "ALTER TABLE frecency ADD COLUMN history TEXT";
+                alter.ExecuteNonQuery();
+            }
+            catch { /* column already exists */ }
         }
     }
 
@@ -845,7 +854,13 @@ public sealed class DatabaseService
             var list = new List<FrecencyEntryDto>();
             using var conn = Open();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT item_id, count, last_used_at FROM frecency ORDER BY count DESC, last_used_at DESC LIMIT 200";
+            // Top items by count, plus the most recently used ones (so the "Recent" section never misses fresh one-off uses)
+            cmd.CommandText = """
+                SELECT item_id, count, last_used_at, history FROM frecency
+                WHERE item_id IN (SELECT item_id FROM frecency ORDER BY count DESC, last_used_at DESC LIMIT 200)
+                   OR item_id IN (SELECT item_id FROM frecency ORDER BY last_used_at DESC LIMIT 30)
+                ORDER BY count DESC, last_used_at DESC
+                """;
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
@@ -853,7 +868,8 @@ public sealed class DatabaseService
                 {
                     ItemId = r.GetString(0),
                     Count = r.GetInt32(1),
-                    LastUsedAt = r.GetInt64(2)
+                    LastUsedAt = r.GetInt64(2),
+                    History = r.IsDBNull(3) ? null : ParseHistory(r.GetString(3))
                 });
             }
             return list;
@@ -866,15 +882,39 @@ public sealed class DatabaseService
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             using var conn = Open();
+            string? prevHistory = null;
+            using (var sel = conn.CreateCommand())
+            {
+                sel.CommandText = "SELECT history FROM frecency WHERE item_id = $id";
+                sel.Parameters.AddWithValue("$id", itemId);
+                var v = sel.ExecuteScalar();
+                if (v is string sv) prevHistory = sv;
+            }
+            var hist = prevHistory is null ? new List<long>() : ParseHistory(prevHistory);
+            hist.Add(now);
+            if (hist.Count > FrecencyHistoryMax) hist.RemoveRange(0, hist.Count - FrecencyHistoryMax);
+            var histStr = string.Join(",", hist);
+
             using var cmd = conn.CreateCommand();
             cmd.CommandText = """
-                INSERT INTO frecency(item_id, count, last_used_at) VALUES($id, 1, $now)
-                ON CONFLICT(item_id) DO UPDATE SET count = frecency.count + 1, last_used_at = excluded.last_used_at
+                INSERT INTO frecency(item_id, count, last_used_at, history) VALUES($id, 1, $now, $hist)
+                ON CONFLICT(item_id) DO UPDATE SET count = frecency.count + 1, last_used_at = excluded.last_used_at, history = excluded.history
                 """;
             cmd.Parameters.AddWithValue("$id", itemId);
             cmd.Parameters.AddWithValue("$now", now);
+            cmd.Parameters.AddWithValue("$hist", histStr);
             cmd.ExecuteNonQuery();
         }
+    }
+
+    private const int FrecencyHistoryMax = 20;
+
+    private static List<long> ParseHistory(string s)
+    {
+        var list = new List<long>();
+        foreach (var part in s.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            if (long.TryParse(part, out var t)) list.Add(t);
+        return list;
     }
 
     public List<CommandOverrideDto> GetCommandOverrides()

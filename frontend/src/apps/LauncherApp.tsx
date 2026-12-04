@@ -67,6 +67,7 @@ import { buildProductivityRows, insertProductivityRows, productivityIcon } from 
 import { AppPacksView } from '../views/AppPacksView';
 import { AiCommandsView } from '../views/AiCommandsView';
 import { buildAiRootRows, runRootAiCommand, setAiSettingsSnapshot } from '../lib/aiRootIntegration';
+import { formatUsedAgo, rankSuggestions, recentUses } from '../lib/suggestions';
 
 interface RootRow {
   id: string;
@@ -84,7 +85,15 @@ interface RootRow {
   extraActions?: ActionItem[];
   hasInlineArg?: boolean;
   inlinePlaceholder?: string;
+  /** Usage hint shown on Suggested/Recent rows (e.g. "Often used around 9:00"). */
+  hint?: string;
 }
+
+/** Rows that don't record their own usage but are worth suggesting later (recorded by runRow). */
+const GENERIC_USAGE_PREFIXES = ['ql:', 'sn:', 'note:', 'script:', 'ssh:', 'project:', 'docker:', 'wsl:', 'ext:'];
+const SUGGESTED_MAX = 6;
+const RECENT_MAX = 5;
+const COMPACT_SUGGESTIONS_MAX = 5;
 
 function matchesActionShortcut(e: KeyboardEvent, shortcut?: string[]): boolean {
   if (!shortcut || shortcut.length === 0) return false;
@@ -214,11 +223,13 @@ export const LauncherApp: React.FC = () => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   const launchBusyRef = useRef(false);
+  const recordUseRef = useRef<(id: string) => void>(() => {});
   /** Runs a root row once: ignores repeat clicks/Enter while it's starting and shows a spinner. */
   const runRow = useCallback(async (row: { id: string; onExecute: () => unknown }) => {
     if (launchBusyRef.current) return;
     launchBusyRef.current = true;
     setLaunchingId(row.id);
+    if (GENERIC_USAGE_PREFIXES.some((p) => row.id.startsWith(p))) recordUseRef.current(row.id);
     try {
       await row.onExecute();
     } catch {
@@ -529,18 +540,21 @@ export const LauncherApp: React.FC = () => {
   // Compact mode height management
   const isCompact = bootPhase === 'ready' && route === 'root' && settings.compactMode === 'true' && query.trim() === '' && !inlinePrompt;
   const showCompactFavs = isCompact && settings.showFavoritesInCompact !== 'false';
-  useEffect(() => {
-    callBridge('window.setHeight', { height: isCompact ? (showCompactFavs ? 114 : 62) : 475 });
-  }, [isCompact, showCompactFavs]);
 
   const recordUse = useCallback((id: string) => {
     callBridge('frecency.record', { itemId: id });
     setFrecency((prev) => {
+      const now = Date.now();
       const existing = prev.find((f) => f.itemId === id);
-      if (existing) return prev.map((f) => (f.itemId === id ? { ...f, count: f.count + 1, lastUsedAt: Date.now() } : f));
-      return [{ itemId: id, count: 1, lastUsedAt: Date.now() }, ...prev];
+      if (existing) {
+        return prev.map((f) => (f.itemId === id
+          ? { ...f, count: f.count + 1, lastUsedAt: now, history: [...(f.history ?? []), now].slice(-20) }
+          : f));
+      }
+      return [{ itemId: id, count: 1, lastUsedAt: now, history: [now] }, ...prev];
     });
   }, []);
+  recordUseRef.current = recordUse;
 
   const executeBuiltin = useCallback(
     async (cmd: PersonalCommandDef, inlineArg?: string) => {
@@ -1139,12 +1153,18 @@ export const LauncherApp: React.FC = () => {
       }
     }
 
+    // Rows normally reachable only via search. With an empty query they go into `pool`,
+    // used solely to resolve Suggested/Recent ids (dropped if no usage history).
+    const pool: RootRow[] = [];
+    const sink = q ? all : pool;
+    const buildPool = !q && frecency.length > 0;
+
     // 3. Quicklinks (only when searching or pinned)
-    if (q) {
+    if (q || buildPool) {
       for (const ql of quicklinks) {
         const m = fuzzyMatch(q, ql.name, [ql.link, 'quicklink']);
         if (!m) continue;
-        all.push({
+        sink.push({
           id: `ql:${ql.id}`,
           title: ql.name,
           subtitle: ql.link,
@@ -1178,18 +1198,18 @@ export const LauncherApp: React.FC = () => {
       }
 
       // 3b. WSL distros ("ubuntu" -> "Open Ubuntu (WSL)")
-      all.push(...buildWslRootRows(q, wslRootDistros, showToast));
+      sink.push(...buildWslRootRows(q || 'wsl', wslRootDistros, showToast));
 
       // 3c. Password vault matches (when unlocked) and "Install <tool>" suggestions
-      if (extensionStates['passwords'] !== false) all.push(...buildPasswordRootRows(pwRoot, showToast, openPasswords, q, askSecret));
-      all.push(...buildToolRootRows(q, reqTools, reqInstall, showToast));
-      all.push(...buildIndexRootRows(q, rootIndex, showToast));
+      if (q && extensionStates['passwords'] !== false) sink.push(...buildPasswordRootRows(pwRoot, showToast, openPasswords, q, askSecret));
+      if (q) sink.push(...buildToolRootRows(q, reqTools, reqInstall, showToast));
+      sink.push(...buildIndexRootRows(q, rootIndex, showToast, !q));
 
       // 4. Snippets in Root Search
       for (const sn of snippets) {
         const m = fuzzyMatch(q, sn.name, [sn.keyword, sn.category]);
         if (!m) continue;
-        all.push({
+        sink.push({
           id: `sn:${sn.id}`,
           title: sn.name,
           subtitle: sn.keyword || sn.content.slice(0, 60),
@@ -1210,7 +1230,7 @@ export const LauncherApp: React.FC = () => {
       for (const sc of scripts) {
         const m = fuzzyMatch(q, sc.title, [sc.packageName, 'script']);
         if (!m) continue;
-        all.push({
+        sink.push({
           id: sc.id,
           title: sc.title,
           subtitle: sc.description || sc.path,
@@ -1231,7 +1251,7 @@ export const LauncherApp: React.FC = () => {
       for (const n of notes) {
         const m = fuzzyMatch(q, n.title || 'Untitled Note', [n.content.slice(0, 120), 'note']);
         if (!m) continue;
-        all.push({
+        sink.push({
           id: `note:${n.id}`,
           title: n.title || 'Untitled Note',
           subtitle: n.content.replace(/\s+/g, ' ').slice(0, 64) || 'Empty note',
@@ -1316,7 +1336,44 @@ export const LauncherApp: React.FC = () => {
       return a.title.localeCompare(b.title);
     });
 
-    const trimmed = all.slice(0, q ? 45 : 35);
+    // Empty query: usage-based "Suggested" (time-of-day aware) and "Recent" sections
+    let ordered = all;
+    if (!q && frecency.length > 0) {
+      const byId = new Map<string, RootRow>();
+      for (const r of pool) byId.set(r.id, r);
+      for (const r of all) byId.set(r.id, r);
+      const pinned = all.filter((r) => r.section === 'Pinned');
+      const taken = new Set(pinned.map((r) => r.id));
+      const suggested: RootRow[] = [];
+      for (const pick of rankSuggestions(frecency)) {
+        if (suggested.length >= SUGGESTED_MAX) break;
+        const r = byId.get(pick.id);
+        if (!r || taken.has(r.id)) continue;
+        taken.add(r.id);
+        suggested.push({ ...r, section: 'Suggested', hint: pick.hint, indices: undefined });
+      }
+      const recent: RootRow[] = [];
+      const now = Date.now();
+      for (const f of recentUses(frecency)) {
+        if (recent.length >= RECENT_MAX) break;
+        const r = byId.get(f.itemId);
+        if (!r || taken.has(r.id)) continue;
+        taken.add(r.id);
+        recent.push({ ...r, section: 'Recent', hint: formatUsedAgo(f.lastUsedAt, now), indices: undefined });
+      }
+      // Former frecency "Suggestions" rows not picked above go back to their natural section
+      const naturalSection = (r: RootRow) =>
+        r.tag === 'Application' ? 'Applications' : r.tag === 'Game' ? 'Games' : r.subtitle || 'Commands';
+      const rest = all
+        .filter((r) => r.section !== 'Pinned' && !taken.has(r.id))
+        .map((r) => (r.section === 'Suggestions' ? { ...r, section: naturalSection(r) } : r));
+      // Compact mode shows the top of the list as a strip, so lead with suggestions there
+      ordered = settings.compactMode === 'true'
+        ? [...suggested, ...recent, ...pinned, ...rest]
+        : [...pinned, ...suggested, ...recent, ...rest];
+    }
+
+    const trimmed = ordered.slice(0, q ? 45 : 35);
 
     // Raycast-style "Use <query> with..." fallback actions when typing
     if (q) {
@@ -1575,7 +1632,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, settings.compactMode, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex]);
 
   // Group root rows FIRST and derive flatRootRows in exact visual top-to-bottom order
   const { groupedRoot, flatRootRows } = useMemo(() => {
@@ -1601,6 +1658,24 @@ export const LauncherApp: React.FC = () => {
 
   // Offset index 0 for calculator card when present
   const totalRootCount = flatRootRows.length + (calcResult ? 1 : 0);
+
+  // Compact mode: instead of collapsing to just the bar, show the top usage suggestions as a short strip.
+  // They lead flatRootRows in compact mode, so selectedIndex / Enter / Ctrl+N keep working unchanged.
+  const compactSuggestRows = useMemo<RootRow[]>(() => {
+    if (!isCompact || settings.compactSuggestions === 'false' || calcResult) return [];
+    const out: RootRow[] = [];
+    for (const r of flatRootRows) {
+      if (out.length >= COMPACT_SUGGESTIONS_MAX || (r.section !== 'Suggested' && r.section !== 'Recent')) break;
+      out.push(r);
+    }
+    return out;
+  }, [isCompact, settings.compactSuggestions, calcResult, flatRootRows]);
+  /** Keyboard navigation bound: in compact mode only the visible strip is navigable. */
+  const navRootCount = isCompact ? compactSuggestRows.length : totalRootCount;
+  useEffect(() => {
+    const strip = compactSuggestRows.length ? compactSuggestRows.length * 30 + 10 : 0;
+    callBridge('window.setHeight', { height: isCompact ? 62 + strip + (showCompactFavs ? 52 : 0) : 475 });
+  }, [isCompact, showCompactFavs, compactSuggestRows.length]);
   useEffect(() => {
     if (route === 'root' && totalRootCount > 0 && selectedIndex >= totalRootCount) setSelectedIndex(totalRootCount - 1);
   }, [route, totalRootCount, selectedIndex]);
@@ -1757,7 +1832,7 @@ export const LauncherApp: React.FC = () => {
 
     if (e.key === 'PageDown') {
       e.preventDefault();
-      if (route === 'root') setSelectedIndex((i) => (totalRootCount ? Math.min(totalRootCount - 1, i + 5) : 0));
+      if (route === 'root') setSelectedIndex((i) => (navRootCount ? Math.min(navRootCount - 1, i + 5) : 0));
       else setSelectedIndex((i) => i + 5);
       return;
     }
@@ -1784,11 +1859,11 @@ export const LauncherApp: React.FC = () => {
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (route === 'root') setSelectedIndex((i) => (totalRootCount ? (i + 1) % totalRootCount : 0));
+      if (route === 'root') setSelectedIndex((i) => (navRootCount ? (i + 1) % navRootCount : 0));
       else setSelectedIndex((i) => i + 1);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (route === 'root') setSelectedIndex((i) => (totalRootCount ? (i - 1 + totalRootCount) % totalRootCount : 0));
+      if (route === 'root') setSelectedIndex((i) => (navRootCount ? (i - 1 + navRootCount) % navRootCount : 0));
       else setSelectedIndex((i) => Math.max(0, i - 1));
     } else if (e.key === 'Tab' && route === 'root' && currentRootRow?.hasInlineArg && !inlinePrompt) {
       e.preventDefault();
@@ -2296,10 +2371,11 @@ export const LauncherApp: React.FC = () => {
                           <HighlightText text={row.title} indices={row.indices} />
                         </span>
                         {row.subtitle && <span className="ray-row-subtitle">{row.subtitle}</span>}
+                        {row.hint && <span className="ray-row-hint">{row.hint}</span>}
                         <RowDetail info={rowDetails.get(row.id)} />
                       </div>
                       <div className="ray-row-accessories">
-                        <RowUsage info={rowDetails.get(row.id)} />
+                        {!row.hint && <RowUsage info={rowDetails.get(row.id)} />}
                         {launchingId === row.id && <span className="ray-row-spinner" title="Launching..." />}
                         {row.alias && <span className="ray-tag">{row.alias}</span>}
                         {row.hotkey && <span className="ray-tag">{row.hotkey}</span>}
@@ -2570,6 +2646,30 @@ export const LauncherApp: React.FC = () => {
           </div>
         );
       })()}
+
+      {/* Compact Mode Suggestions Strip */}
+      {compactSuggestRows.length > 0 && (
+        <div className="ray-compact-suggest">
+          {compactSuggestRows.map((row, idx) => (
+            <div
+              key={row.id}
+              className={`ray-compact-suggest-row ${idx === selectedIndex ? 'is-selected' : ''} ${launchingId === row.id ? 'is-launching' : ''}`}
+              onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
+              onClick={() => {
+                setSelectedIndex(idx);
+                searchRef.current?.focus();
+                runRow(row);
+              }}
+            >
+              <div className="ray-row-icon">{row.icon}</div>
+              <span className="ray-row-title">{row.title}</span>
+              {row.hint && <span className="ray-row-hint">{row.hint}</span>}
+              <span className="ray-compact-suggest-kind">{row.section === 'Recent' ? 'Recent' : row.tag}</span>
+              {idx < 9 && <span className="ray-quick-num">Ctrl+{idx + 1}</span>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Compact Mode Favorites Dock */}
       {showCompactFavs && (

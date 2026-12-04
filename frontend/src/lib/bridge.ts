@@ -66,6 +66,8 @@ export interface FrecencyEntry {
   itemId: string;
   count: number;
   lastUsedAt: number;
+  /** Unix-ms timestamps of the most recent uses (oldest first, capped host-side). */
+  history?: number[];
 }
 
 export interface FileSearchResult {

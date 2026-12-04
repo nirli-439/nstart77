@@ -168,6 +168,8 @@ public partial class App : Application
         _mainWindow = new MainWindow(_dispatcher, _db, env);
         _notesWindow = new NotesWindow(_dispatcher, _db, env);
         _settingsWindow = new SettingsWindow(_dispatcher, _db, env);
+        ProductivityBridge.Current = new ProductivityBridge(_db, _clipboard, BroadcastEvent, () => _mainWindow?.HideLauncher(), env, _dispatcher);
+        try { ProductivityBridge.Current.Widgets.RestoreOnStartup(); } catch (Exception wex) { LogError("RestoreWidgets", wex); }
 
         _clipboard.ItemCaptured += item => BroadcastEvent("clipboard:updated", item);
         _clipboard.Initialize();
@@ -395,6 +397,7 @@ public partial class App : Application
             _mainWindow?.SendEvent(name, payload);
             _notesWindow?.SendEvent(name, payload);
             _settingsWindow?.SendEvent(name, payload);
+            ProductivityBridge.Current?.Widgets.Broadcast(name, payload);
         });
     }
 

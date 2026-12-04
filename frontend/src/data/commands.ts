@@ -31,6 +31,7 @@ export type BuiltinRoute =
   | 'system-dashboard'
   | 'quick-timers'
   | 'docker-wsl'
+  | 'tasks'
   | 'ssh-hosts'
   | 'env-explorer'
   | 'text-transform';
@@ -83,6 +84,10 @@ export interface PersonalCommandDef {
     | 'media-next'
     | 'media-prev'
     | 'toggle-capslock-lang'
+    | 'widget-new-note'
+    | 'widget-tasks'
+    | 'widget-hide-all'
+    | 'widget-show-all'
     | 'open-tour'
     | 'quit';
   hasInlineArg?: boolean;
@@ -191,6 +196,11 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:ssh-hosts', title: 'SSH Quick Connect', subtitle: 'Connect to servers from ~/.ssh/config in Windows Terminal', category: 'Developer', icon: 'terminal', extensionId: 'ssh-hosts', keywords: ['ssh', 'server', 'remote', 'terminal', 'vps', 'host'], route: 'ssh-hosts' },
   { id: 'cmd:env-explorer', title: 'Environment Variables & PATH', subtitle: 'Search User/System env vars & detect broken PATH folders', category: 'Developer', icon: 'variable', extensionId: 'env-explorer', keywords: ['env', 'path', 'environment', 'variables', 'broken path'], route: 'env-explorer' },
   { id: 'cmd:text-transform', title: 'Smart Text Transform', subtitle: 'Sort, dedupe, extract URLs/emails/IPs, slugify, strip HTML & paste', category: 'Productivity', icon: 'wand', extensionId: 'text-transform', keywords: ['text', 'sort', 'dedupe', 'unique', 'extract', 'urls', 'emails', 'slug', 'html', 'transform'], route: 'text-transform' },
+  { id: 'cmd:tasks', title: 'nstart77 Tasks', subtitle: 'Local task list with due dates — or type "task buy milk tomorrow" in search', category: 'Productivity', icon: 'list-todo', extensionId: 'tasks-calendar', keywords: ['todo', 'tasks', 'to-do', 'reminders', 'checklist', 'due'], route: 'tasks' },
+  { id: 'cmd:widget-new-note', title: 'New Sticky Note Widget', subtitle: 'Pin a sticky note to the desktop (saved in Floating Notes)', category: 'Productivity', icon: 'sticky-note', extensionId: 'tasks-calendar', keywords: ['sticky', 'note', 'widget', 'desktop', 'post-it'], specialAction: 'widget-new-note' },
+  { id: 'cmd:widget-tasks', title: 'Show Tasks Widget', subtitle: 'Show your nstart77 tasks as a desktop widget', category: 'Productivity', icon: 'list-todo', extensionId: 'tasks-calendar', keywords: ['tasks', 'todo', 'widget', 'desktop'], specialAction: 'widget-tasks' },
+  { id: 'cmd:widget-hide-all', title: 'Hide All Widgets', subtitle: 'Hide every desktop widget (sticky notes + tasks)', category: 'Productivity', icon: 'eye-off', extensionId: 'tasks-calendar', keywords: ['widgets', 'desktop', 'hide', 'sticky'], specialAction: 'widget-hide-all' },
+  { id: 'cmd:widget-show-all', title: 'Show All Widgets', subtitle: 'Bring back hidden desktop widgets', category: 'Productivity', icon: 'sticky-note', extensionId: 'tasks-calendar', keywords: ['widgets', 'desktop', 'show', 'restore', 'sticky'], specialAction: 'widget-show-all' },
   { id: 'cmd:toggle-capslock-lang', title: 'Toggle CapsLock Language Switcher', subtitle: 'Enable or disable CapsLock as input language switcher (Shift+CapsLock for real CapsLock)', category: 'Keyboard', icon: 'languages', keywords: ['capslock', 'caps lock', 'language', 'switch', 'keyboard', 'hebrew', 'english', 'remap', 'shortcut'], specialAction: 'toggle-capslock-lang' },
   { id: 'cmd:processes', title: 'Kill Process', subtitle: 'Find and kill running processes sorted by memory usage', category: 'Kill Process', icon: 'activity', extensionId: 'kill-process', keywords: ['process manager', 'task manager', 'kill', 'memory', 'cpu'], route: 'processes' },
 

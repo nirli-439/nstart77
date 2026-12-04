@@ -4,6 +4,7 @@ import './styles/raycast.css';
 import { LauncherApp } from './apps/LauncherApp';
 import { NotesApp } from './apps/NotesApp';
 import { SettingsApp } from './apps/SettingsApp';
+import { WidgetApp } from './apps/WidgetApp';
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -78,6 +79,7 @@ function RootRouter() {
   const hash = window.location.hash || '#/';
   if (hash.startsWith('#/notes')) return <NotesApp />;
   if (hash.startsWith('#/settings')) return <SettingsApp />;
+  if (hash.startsWith('#/widget')) return <WidgetApp />;
   return <LauncherApp />;
 }
 

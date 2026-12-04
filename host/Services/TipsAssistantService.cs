@@ -20,9 +20,15 @@ public sealed class TipsAssistantService
     public const string EnabledSettingKey = "tipsAssistant";
     public const string SeenSettingKey = "tipsAssistantSeen";
     public const string VoiceSettingKey = "tipsVoice";
+    public const string SizeSettingKey = "novaSize";              // "normal" (default) | "small"
+    public const string PositionSettingKey = "novaPosition";      // JSON {device, fx, fy}; empty = default corner
+    public const string SnoozeSettingKey = "novaTipsSnoozedUntil"; // unix ms
 
     /// <summary>Raised when the assistant is turned on/off from Nova's own menu (so the app can sync the tray and Settings).</summary>
     public event Action<bool>? EnabledChanged;
+
+    /// <summary>Raised when Nova changes one of its own settings (size, position, voice, snooze) so Settings can refresh.</summary>
+    public event Action<string, string>? SettingChanged;
 
     private static readonly TimeSpan FirstDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(45);
@@ -77,16 +83,27 @@ public sealed class TipsAssistantService
         new("quick-guide", "Quick Guide", "New here? The 5-step Quick Guide walks you through the main features.", Route: "tour"),
     };
 
+    private sealed record NovaNote(string Title, string Body, Action? OnOpen);
+
+    private const int MaxQueuedNotes = 20;
+
     private readonly DatabaseService _db;
     private readonly Action<string?> _openLauncher;
     private readonly Func<bool> _isLauncherVisible;
     private readonly Func<string> _getLauncherHotkey;
     private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _presenceTimer;
     private TipsAssistantWindow? _window;
     private AssistantTip? _currentTip;
-    private Action? _bubbleAction; // primary-button action for a notification bubble (null = tip)
-    private readonly DispatcherTimer _presenceTimer;
     private object? _voice;
+
+    // Notification queue: _queue[0] is on screen while _showingNote. Notes that time out (or arrive while
+    // Nova steps aside for a fullscreen app) end up in _missed and light the badge.
+    private readonly List<NovaNote> _queue = new();
+    private readonly List<NovaNote> _missed = new();
+    private bool _showingNote;
+    private int _batchShown; // how many notes this bubble session has shown (for the "2/3" counter)
+    private bool _hiddenForFullscreen;
 
     public TipsAssistantService(DatabaseService db, Action<string?> openLauncher, Func<bool> isLauncherVisible, Func<string> getLauncherHotkey)
     {
@@ -96,12 +113,13 @@ public sealed class TipsAssistantService
         _getLauncherHotkey = getLauncherHotkey;
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = FirstDelay };
         _timer.Tick += (_, _) => OnTimerTick();
-        // Nova lives on screen permanently; step aside while a fullscreen app is in front.
+        // Nova lives on screen permanently; step aside while a fullscreen app is in front of its monitor.
         _presenceTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
         _presenceTimer.Tick += (_, _) => UpdatePresence();
     }
 
-    public bool VoiceEnabled => (_db.GetSetting(VoiceSettingKey) ?? "true") != "false";
+    /// <summary>Voice is opt-in: off unless <c>tipsVoice</c> is explicitly "true".</summary>
+    public bool VoiceEnabled => _db.GetSetting(VoiceSettingKey) == "true";
 
     public void SetVoiceEnabled(bool enabled)
     {
@@ -109,23 +127,53 @@ public sealed class TipsAssistantService
         if (!enabled) StopSpeaking();
     }
 
+    public bool IsSmall => _db.GetSetting(SizeSettingKey) == "small";
+
+    public DateTime? TipsSnoozedUntil
+    {
+        get
+        {
+            if (long.TryParse(_db.GetSetting(SnoozeSettingKey), out var ms) && ms > 0)
+            {
+                var until = DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime;
+                if (until > DateTime.Now) return until;
+            }
+            return null;
+        }
+    }
+
     private void UpdatePresence()
     {
         if (!IsEnabled) { _presenceTimer.Stop(); return; }
         _window ??= CreateWindow();
-        if (ForegroundCoversMonitor())
+        if (ForegroundCoversMonitor(_window.CurrentMonitor()))
         {
-            if (_window.IsVisible && !_window.IsShowingTip) _window.HideImmediately();
+            if (_window.IsVisible)
+            {
+                // The note on screen (if any) stays queued and comes back when Nova does.
+                _showingNote = false;
+                _currentTip = null;
+                StopSpeaking();
+                _window.HideImmediately();
+            }
+            _hiddenForFullscreen = true;
         }
         else if (!_window.IsVisible)
         {
+            _hiddenForFullscreen = false;
             _window.ShowIdle();
+            if (_queue.Count > 0)
+            {
+                _batchShown = 0;
+                ShowCurrentNote(attention: true);
+            }
+            UpdateBadge();
         }
     }
 
     /// <summary>
-    /// Nova "speaks" a notification: shows it in the speech bubble and reads it aloud (setting <c>tipsVoice</c>).
-    /// Returns false when the assistant is off, so the caller can fall back to a regular toast.
+    /// Nova shows a notification in its speech bubble (queued, one at a time). Reads it aloud only when the
+    /// user opted in (<c>tipsVoice</c>). Returns false when the assistant is off, so the caller can fall back to a toast.
     /// </summary>
     public bool Notify(string title, string body, Action? onOpen = null)
     {
@@ -133,13 +181,77 @@ public sealed class TipsAssistantService
         OnUi(() =>
         {
             _window ??= CreateWindow();
-            _bubbleAction = onOpen ?? (() => _openLauncher(null));
-            _currentTip = null;
-            _window.ShowBubble(title, body, "Open", false);
-            Speak($"{title}. {body}");
+            _queue.Add(new NovaNote(title, body, onOpen));
+            while (_queue.Count > MaxQueuedNotes) _queue.RemoveAt(_showingNote ? 1 : 0);
+
+            // If Nova was hidden, UpdatePresence brings it back and shows the queue itself
+            // (or keeps it hidden while a fullscreen app covers its monitor, leaving the badge for later).
+            var wasVisible = _window.IsVisible;
+            UpdatePresence();
+            if (!wasVisible || !_window.IsVisible) { UpdateBadge(); return; }
+
+            if (_showingNote)
+            {
+                // Keep the current note on screen; refresh its counter and give a small nudge.
+                ShowCurrentNote(attention: true, speak: false);
+            }
+            else
+            {
+                _batchShown = 0;
+                ShowCurrentNote(attention: true);
+            }
         });
         return true;
     }
+
+    private void ShowCurrentNote(bool attention, bool speak = true)
+    {
+        if (_window == null) return;
+        if (_queue.Count == 0)
+        {
+            _showingNote = false;
+            _batchShown = 0;
+            _window.HideBubble();
+            UpdateBadge();
+            return;
+        }
+        var note = _queue[0];
+        if (!_showingNote || speak) _batchShown++;
+        _showingNote = true;
+        _currentTip = null;
+        int total = _batchShown - 1 + _queue.Count;
+        var counter = total > 1 ? $"{_batchShown}/{total}" : null;
+        _window.ShowBubble(note.Title, note.Body, "Open", false, counter, TipsAssistantWindow.NoteDuration, attention);
+        if (speak) Speak($"{note.Title}. {note.Body}");
+        UpdateBadge();
+    }
+
+    /// <summary>Removes the note on screen (read or missed) and shows the next queued one, if any.</summary>
+    private void AdvanceNotes(bool missed)
+    {
+        if (_queue.Count > 0)
+        {
+            if (missed) _missed.Add(_queue[0]);
+            _queue.RemoveAt(0);
+        }
+        StopSpeaking();
+        ShowCurrentNote(attention: false);
+    }
+
+    private int UnreadCount => _missed.Count + (_showingNote ? 0 : _queue.Count);
+
+    private void UpdateBadge() => _window?.SetBadge(UnreadCount);
+
+    /// <summary>Re-shows notifications that were missed (timed out, or arrived during a fullscreen app).</summary>
+    public void ShowMissed() => OnUi(() =>
+    {
+        if (_window == null || _missed.Count == 0) return;
+        _queue.AddRange(_missed);
+        _missed.Clear();
+        if (!_window.IsVisible) { UpdateBadge(); return; }
+        if (!_showingNote) { _batchShown = 0; ShowCurrentNote(attention: false); }
+        else ShowCurrentNote(attention: false, speak: false);
+    });
 
     private void Speak(string text)
     {
@@ -167,7 +279,7 @@ public sealed class TipsAssistantService
 
     public bool IsEnabled => (_db.GetSetting(EnabledSettingKey) ?? "true") != "false";
 
-    public bool IsVisible => _window?.IsShowingTip == true;
+    public bool IsVisible => _window?.IsShowingBubble == true;
 
     /// <summary>Starts the schedule (call once on the UI thread after startup).</summary>
     public void Start()
@@ -188,6 +300,8 @@ public sealed class TipsAssistantService
         totalTips = Tips.Count,
         seenTips = LoadSeen().Count,
         currentTipId = IsVisible ? _currentTip?.Id : null,
+        unread = UnreadCount,
+        snoozedUntil = TipsSnoozedUntil?.ToString("o"),
     };
 
     /// <summary>Persists the setting and applies it (hides the mascot immediately when turned off).</summary>
@@ -217,15 +331,50 @@ public sealed class TipsAssistantService
                 _timer.Stop();
                 _presenceTimer.Stop();
                 StopSpeaking();
+                _showingNote = false;
+                _queue.Clear();
+                _missed.Clear();
+                _window?.SetBadge(0);
                 _window?.HideImmediately();
             }
         });
     }
 
-    /// <summary>Shows the next unseen tip right away (manual request: ignores the schedule and the busy check).</summary>
+    /// <summary>Re-reads <c>novaSize</c> / <c>novaPosition</c> and applies them to the window.</summary>
+    public void ApplyAppearance() => OnUi(() =>
+    {
+        if (_window == null) return;
+        _window.SetSmall(IsSmall);
+        _window.SetSavedPosition(_db.GetSetting(PositionSettingKey));
+    });
+
+    private void SetNovaSetting(string key, string value)
+    {
+        _db.SetSetting(key, value);
+        SettingChanged?.Invoke(key, value);
+    }
+
+    /// <summary>Shows the next unseen tip right away (manual request: ignores the schedule, snooze and the busy check).</summary>
     public void ShowNow() => OnUi(() => ShowNextTip());
 
-    public void Hide() => OnUi(() => _window?.HideTip());
+    public void Hide() => OnUi(HideBubble);
+
+    public void SnoozeTips(TimeSpan duration) => OnUi(() =>
+    {
+        var until = DateTimeOffset.Now.Add(duration).ToUnixTimeMilliseconds();
+        SetNovaSetting(SnoozeSettingKey, until.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (_window?.IsShowingBubble == true && !_showingNote) HideBubble();
+    });
+
+    public void ResumeTips() => OnUi(() => SetNovaSetting(SnoozeSettingKey, ""));
+
+    private void HideBubble()
+    {
+        if (_window == null) return;
+        if (_showingNote) { AdvanceNotes(missed: false); return; }
+        _currentTip = null;
+        _window.HideBubble();
+    }
 
     private void OnTimerTick()
     {
@@ -235,7 +384,14 @@ public sealed class TipsAssistantService
             return;
         }
 
-        if (IsUserBusy() || _isLauncherVisible() || IsVisible)
+        if (TipsSnoozedUntil is { } until)
+        {
+            var left = until - DateTime.Now;
+            _timer.Interval = left > TimeSpan.FromMinutes(1) ? left : TimeSpan.FromMinutes(1);
+            return;
+        }
+
+        if (IsUserBusy() || _isLauncherVisible() || IsVisible || _hiddenForFullscreen)
         {
             _timer.Interval = BusyRetry;
             return;
@@ -247,59 +403,107 @@ public sealed class TipsAssistantService
 
     private void ShowNextTip()
     {
+        _window ??= CreateWindow();
+        if (_showingNote)
+        {
+            // A manual tip request wins over the note on screen; keep the notes for later (badge).
+            _missed.AddRange(_queue);
+            _queue.Clear();
+            _showingNote = false;
+            StopSpeaking();
+        }
+
         var tip = PickNextTip();
         _currentTip = tip;
-        _bubbleAction = null;
         MarkSeen(tip.Id);
-
-        _window ??= CreateWindow();
-        _window.ShowTip(tip.Title, FormatText(tip.Text));
+        _window.ShowBubble(tip.Title, FormatText(tip.Text), "Try it", true, null, TipsAssistantWindow.TipDuration, attention: false);
+        UpdateBadge();
     }
 
     private TipsAssistantWindow CreateWindow()
     {
-        var w = new TipsAssistantWindow { Persistent = true };
+        var w = new TipsAssistantWindow();
+        w.SetSmall(IsSmall);
+        w.SetSavedPosition(_db.GetSetting(PositionSettingKey));
         w.MascotClicked += () =>
         {
-            w.HideTip();
+            if (!_showingNote && w.IsShowingBubble) { _currentTip = null; w.HideBubble(); }
             StopSpeaking();
             _openLauncher(null);
         };
         w.MascotRightClicked += pt => ShowMascotMenu(pt);
+        w.BadgeClicked += ShowMissed;
+        w.PositionCommitted += json => SetNovaSetting(PositionSettingKey, json ?? "");
         w.TryItRequested += () =>
         {
+            if (_showingNote && _queue.Count > 0)
+            {
+                var note = _queue[0];
+                AdvanceNotes(missed: false);
+                (note.OnOpen ?? (() => _openLauncher(null)))();
+                return;
+            }
             var tip = _currentTip;
-            var action = _bubbleAction;
-            _bubbleAction = null;
-            w.HideTip();
-            StopSpeaking();
-            if (action != null) { action(); return; }
+            _currentTip = null;
+            w.HideBubble();
             if (tip == null) return;
             _openLauncher(tip.Route ?? (tip.Query != null ? "query:" + tip.Query : null));
         };
         w.NextRequested += () => ShowNextTip();
-        w.DismissRequested += () => { StopSpeaking(); w.HideTip(); };
+        w.DismissRequested += HideBubble;
+        w.BubbleTimedOut += () =>
+        {
+            if (_showingNote) { AdvanceNotes(missed: true); return; }
+            _currentTip = null;
+            w.HideBubble();
+        };
         return w;
     }
 
     private System.Windows.Forms.ContextMenuStrip? _menu;
 
-    private void ShowMascotMenu(System.Windows.Point screenPt)
+    private void ShowMascotMenu(System.Drawing.Point screenPt)
     {
         _menu?.Dispose();
-        _menu = new System.Windows.Forms.ContextMenuStrip();
-        _menu.Items.Add("Open nstart77", null, (_, _) => _openLauncher(null));
-        _menu.Items.Add("Show a tip", null, (_, _) => ShowNow());
-        var voice = new System.Windows.Forms.ToolStripMenuItem("Read notifications aloud") { Checked = VoiceEnabled };
-        voice.Click += (_, _) => SetVoiceEnabled(!VoiceEnabled);
-        _menu.Items.Add(voice);
-        _menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        _menu.Items.Add("Hide Nova", null, (_, _) =>
+        var menu = NovaMenu.Create();
+        _menu = menu;
+
+        menu.Items.Add(NovaMenu.Item("Open nstart77", () => _openLauncher(null)));
+        if (_missed.Count > 0)
+            menu.Items.Add(NovaMenu.Item(_missed.Count == 1 ? "Show missed notification" : $"Show {_missed.Count} missed notifications", ShowMissed));
+        menu.Items.Add(NovaMenu.Item("Show a tip", ShowNow));
+        if (TipsSnoozedUntil is { } until)
+            menu.Items.Add(NovaMenu.Item($"Resume tips (snoozed until {until:HH:mm})", ResumeTips));
+        else
+            menu.Items.Add(NovaMenu.Item("Snooze tips for 1 hour", () => SnoozeTips(TimeSpan.FromHours(1))));
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+
+        var size = new System.Windows.Forms.ToolStripMenuItem("Size") { Padding = new System.Windows.Forms.Padding(0, 3, 0, 3) };
+        NovaMenu.StyleDropDown(size);
+        var small = IsSmall;
+        size.DropDownItems.Add(NovaMenu.Item("Small", () => SetSize(true), isChecked: small));
+        size.DropDownItems.Add(NovaMenu.Item("Normal", () => SetSize(false), isChecked: !small));
+        menu.Items.Add(size);
+        menu.Items.Add(NovaMenu.Item("Reset position", () => _window?.ResetPosition(), enabled: _window?.HasCustomPosition == true));
+        menu.Items.Add(NovaMenu.Item("Read notifications aloud", () =>
+        {
+            var on = !VoiceEnabled;
+            SetVoiceEnabled(on);
+            SettingChanged?.Invoke(VoiceSettingKey, on ? "true" : "false");
+        }, isChecked: VoiceEnabled));
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add(NovaMenu.Item("Hide Nova", () =>
         {
             SetEnabled(false);
             EnabledChanged?.Invoke(false);
-        });
-        _menu.Show(new System.Drawing.Point((int)screenPt.X, (int)screenPt.Y));
+        }));
+        menu.Show(screenPt);
+    }
+
+    private void SetSize(bool small)
+    {
+        SetNovaSetting(SizeSettingKey, small ? "small" : "normal");
+        _window?.SetSmall(small);
     }
 
     private string FormatText(string text)
@@ -385,8 +589,8 @@ public sealed class TipsAssistantService
         return ForegroundCoversMonitor();
     }
 
-    /// <summary>True when the foreground window (other than the desktop/shell) covers its whole monitor.</summary>
-    private static bool ForegroundCoversMonitor()
+    /// <summary>True when the foreground window (other than the desktop/shell) covers its whole monitor (optionally: only that monitor).</summary>
+    private static bool ForegroundCoversMonitor(nint onlyMonitor = 0)
     {
         try
         {
@@ -400,7 +604,7 @@ public sealed class TipsAssistantService
 
             if (!Win32Native.GetWindowRect(fg, out var rect)) return false;
             var mon = Win32Native.MonitorFromWindow(fg, 2 /* MONITOR_DEFAULTTONEAREST */);
-            if (mon == 0) return false;
+            if (mon == 0 || (onlyMonitor != 0 && mon != onlyMonitor)) return false;
             var mi = new Win32Native.MONITORINFO { cbSize = Marshal.SizeOf<Win32Native.MONITORINFO>() };
             if (!Win32Native.GetMonitorInfo(mon, ref mi)) return false;
 

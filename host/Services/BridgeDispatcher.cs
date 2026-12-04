@@ -257,6 +257,8 @@ public sealed class BridgeDispatcher
                         _winKey.SetEnabled(val == "true");
                     else if (key == TipsAssistantService.EnabledSettingKey)
                         TipsAssistantService.Current?.ApplyEnabled(val != "false");
+                    else if (key is TipsAssistantService.SizeSettingKey or TipsAssistantService.PositionSettingKey)
+                        TipsAssistantService.Current?.ApplyAppearance();
                     else if (key == "replaceAltTab")
                         _winKey.SetAltTabEnabled(val == "true");
                     else if (key == "replaceSnippingTool")

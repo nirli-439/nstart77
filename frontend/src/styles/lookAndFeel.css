@@ -1,0 +1,105 @@
+/* Look & feel overrides driven by lib/lookAndFeel.ts (data-* attributes on <html>). */
+
+/* ---- UI density ---- */
+html[data-density='comfortable'] .ray-row {
+  height: 42px;
+  padding: 0 11px;
+  gap: 11px;
+}
+html[data-density='comfortable'] .ray-row-icon {
+  width: 26px;
+  height: 26px;
+}
+html[data-density='comfortable'] .ray-row-icon img {
+  width: 24px;
+  height: 24px;
+}
+html[data-density='comfortable'] .ray-section-title {
+  padding: 10px 11px 4px;
+}
+
+/* ---- Corner radius (only when the user overrides the theme default) ---- */
+html[data-custom-radius='true'] .ray-row {
+  border-radius: var(--row-radius, 7px);
+}
+
+/* ---- Result row details (ResultRowDetails.tsx) ---- */
+.ray-row-detail {
+  font-size: calc(11.5px * var(--font-scale));
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.ray-row-detail::before {
+  content: '·';
+  margin-right: 6px;
+  opacity: 0.7;
+}
+/* A detail that replaces a generic subtitle ("Application", "Game") hides that subtitle. */
+.ray-row-main:has(.ray-row-detail.is-replacing) .ray-row-subtitle {
+  display: none;
+}
+.ray-row-detail.is-replacing::before {
+  content: none;
+}
+.ray-row-usage {
+  font-size: calc(11px * var(--font-scale));
+  color: var(--color-text-quaternary, var(--fg-20));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ray-row.is-selected .ray-row-usage {
+  color: var(--color-text-tertiary);
+}
+html[data-row-details='off'] .ray-row-detail,
+html[data-row-details='off'] .ray-row-usage {
+  display: none;
+}
+html[data-row-details='off'] .ray-row-main:has(.ray-row-detail.is-replacing) .ray-row-subtitle {
+  display: inline;
+}
+
+/* ---- Boot splash fade-out overlay (BootSplash.tsx); base styles live in index.html ---- */
+.nsplash-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  animation: nsplash-fade-out 240ms ease-out forwards;
+}
+@keyframes nsplash-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ---- Settings: look & feel controls ---- */
+.lf-swatch-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.lf-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 99px;
+  border: 1px solid var(--fg-20);
+  cursor: pointer;
+  padding: 0;
+}
+.lf-swatch.is-active {
+  outline: 2px solid var(--fg-60);
+  outline-offset: 1px;
+}
+.lf-range {
+  width: 150px;
+}
+.lf-textarea {
+  width: 100%;
+  min-height: 110px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  resize: vertical;
+}

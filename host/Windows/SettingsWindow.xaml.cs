@@ -42,6 +42,7 @@ public partial class SettingsWindow : Window
 
         var hwnd = new WindowInteropHelper(this).Handle;
         Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
+        MainWindow.ApplySplashAppearance(this, WebView, LoadingOverlay, _db);
 
         await WebView.EnsureCoreWebView2Async(_env);
         MainWindow.ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
@@ -68,8 +69,8 @@ public partial class SettingsWindow : Window
     private void ShowLoadingOverlay(string text)
     {
         _webViewReady = false;
-        LoadingText.Text = text;
-        LoadingOverlay.Visibility = Visibility.Visible;
+        MainWindow.ApplySplashAppearance(this, WebView, LoadingOverlay, _db);
+        LoadingOverlay.ShowSplash(text);
     }
 
     private async void RevealWebView()
@@ -85,7 +86,7 @@ public partial class SettingsWindow : Window
         if (_webViewReady) return;
         _webViewReady = true;
         WebView.Visibility = Visibility.Visible;
-        LoadingOverlay.Visibility = Visibility.Collapsed;
+        LoadingOverlay.FadeOut();
     }
 
     public void OpenTab(string? tab = null)

@@ -3,6 +3,7 @@ import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import { Copy, EyeOff, File, Folder, FolderOpen, RefreshCw, Terminal } from 'lucide-react';
 import { callBridge, FileIndexStatus, FilePreview, FileSearchResult, onBridgeEvent } from '../lib/bridge';
 import type { ActionItem } from '../components/ActionPanel';
+import { buildAiCliActions, parentFolder, useInstalledAiClis } from '../lib/devLaunch';
 
 interface Props {
   query: string;
@@ -30,6 +31,7 @@ export const FileSearchView: React.FC<Props> = ({
   const [preview, setPreview] = useState<FilePreview | null>(null);
   const [loading, setLoading] = useState(false);
   const [indexStatus, setIndexStatus] = useState<FileIndexStatus | null>(null);
+  const aiClis = useInstalledAiClis();
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
   const wasIndexingRef = useRef(false);
   const queryRef = useRef(query);
@@ -162,6 +164,7 @@ export const FileSearchView: React.FC<Props> = ({
         icon: <Terminal size={14} />,
         onSelect: () => callBridge('files.terminal', { path: current.path }),
       },
+      ...buildAiCliActions(current.isDirectory ? current.path : current.directory || parentFolder(current.path), aiClis, showToast, !current.isDirectory),
       {
         id: 'copy-path',
         title: 'Copy Path',
@@ -183,7 +186,7 @@ export const FileSearchView: React.FC<Props> = ({
       reindexAction,
       manageIgnoredAction,
     ]);
-  }, [current, ignoreSelectedFolder, setActions, showToast]);
+  }, [current, aiClis, ignoreSelectedFolder, setActions, showToast]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>

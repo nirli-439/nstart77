@@ -103,6 +103,8 @@ public sealed class FrecencyEntryDto
     public string ItemId { get; set; } = "";
     public int Count { get; set; }
     public long LastUsedAt { get; set; }
+    /// <summary>Unix-ms timestamps of the most recent uses (oldest first, capped). Null for legacy rows.</summary>
+    public List<long>? History { get; set; }
 }
 
 public sealed class FileSearchResultDto

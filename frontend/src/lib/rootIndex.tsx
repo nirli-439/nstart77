@@ -87,9 +87,10 @@ export function invalidateRootIndex(k: keyof RootIndexData) {
 
 const badge = (bg: string, icon: React.ReactNode) => <span className="ray-cmd-badge" style={{ background: bg }}>{icon}</span>;
 
-export function buildIndexRootRows(q: string, data: RootIndexData, showToast: (msg: string) => void): ExtraRootRow[] {
+/** `matchAll` builds every row (empty query) so usage-based suggestions can resolve their ids. */
+export function buildIndexRootRows(q: string, data: RootIndexData, showToast: (msg: string) => void, matchAll = false): ExtraRootRow[] {
   const query = q.trim();
-  if (query.length < 2) return [];
+  if (query.length < 2 && !matchAll) return [];
   const rows: ExtraRootRow[] = [];
   const copy = async (text: string, label: string) => {
     await callBridge('clipboard.copyText', { text });
@@ -149,7 +150,8 @@ export function buildIndexRootRows(q: string, data: RootIndexData, showToast: (m
     });
   }
 
-  for (const t of data.tasks) {
+  // Tasks' primary action is "Mark as Done": never surface them as usage suggestions.
+  for (const t of matchAll ? [] : data.tasks) {
     const m = fuzzyMatch(query, t.title, ['task', 'todo']);
     if (!m) continue;
     const due = t.dueAt ? new Date(t.dueAt) : null;

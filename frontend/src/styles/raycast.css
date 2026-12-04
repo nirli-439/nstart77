@@ -337,6 +337,16 @@ html, body, #root {
   text-overflow: ellipsis;
 }
 
+.ray-row-hint {
+  font-size: 11px;
+  color: var(--accent);
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 .ray-row-accessories {
   display: flex;
   align-items: center;
@@ -1294,6 +1304,69 @@ select.ray-input option {
   padding: 6px 14px 10px;
   border-top: 1px solid var(--fg-10);
   overflow-x: auto;
+}
+
+/* Compact mode: usage-based suggestions strip (30px rows) */
+.ray-compact-suggest {
+  flex-shrink: 0;
+  padding: 4px 8px 6px;
+  border-top: 1px solid var(--fg-10);
+  display: flex;
+  flex-direction: column;
+}
+
+.ray-compact-suggest-row {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  min-width: 0;
+}
+
+.ray-compact-suggest-row:hover {
+  background: var(--color-surface-hover);
+}
+
+.ray-compact-suggest-row.is-selected,
+.ray-compact-suggest-row.is-launching {
+  background: var(--color-surface-selection);
+}
+
+.ray-compact-suggest-row .ray-row-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.ray-compact-suggest-row .ray-row-icon img {
+  width: 16px;
+  height: 16px;
+}
+
+.ray-compact-suggest-row .ray-row-title {
+  font-size: calc(12.5px * var(--font-scale));
+  flex-shrink: 1;
+}
+
+.ray-compact-suggest-row .ray-row-hint {
+  flex: 1;
+}
+
+.ray-compact-suggest-kind {
+  font-size: 10.5px;
+  color: var(--color-text-tertiary);
+  flex-shrink: 0;
+}
+
+.ray-compact-suggest-row .ray-quick-num {
+  flex-shrink: 0;
+}
+
+.ray-shell.is-compact .ray-compact-favs {
+  flex-shrink: 0;
 }
 
 .ray-compact-fav-btn {

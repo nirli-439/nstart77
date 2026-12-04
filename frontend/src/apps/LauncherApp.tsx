@@ -17,6 +17,8 @@ import { BuiltinRoute, PERSONAL_COMMANDS, PersonalCommandDef, WINDOW_LAYOUTS } f
 import { ActionItem, ActionPanel } from '../components/ActionPanel';
 import { ConfettiCanvas } from '../components/ConfettiCanvas';
 import { SnowfallOverlay } from '../components/SnowfallOverlay';
+import { BootSplash, BootSplashFade } from '../components/BootSplash';
+import { RowDetail, RowUsage, useRowDetails } from '../components/ResultRowDetails';
 import { HighlightText, Shortcut, WindowLayoutThumb } from '../components/Keycap';
 import { ClipboardHistoryView } from '../views/ClipboardHistoryView';
 import { SnippetsView } from '../views/SnippetsView';
@@ -855,6 +857,8 @@ export const LauncherApp: React.FC = () => {
         : null,
     [route, query, settings.timeFormat, configuredCurrencies, settings.defaultCurrency, currencyRates]
   );
+
+  const rowDetails = useRowDetails(apps, games, frecency, settings.showResultDetails !== 'false');
 
   const rootItems = useMemo<RootRow[]>(() => {
     if (route !== 'root') return [];
@@ -1759,17 +1763,7 @@ export const LauncherApp: React.FC = () => {
           if (e.button === 0) callBridge('window.startDrag');
         }}
       >
-        <div className="ray-boot-screen">
-          <div className="ray-boot-logo">
-            <Sparkles size={22} />
-          </div>
-          <div className="ray-boot-title">nstart77</div>
-          <div className="ray-boot-status">{bootStatus}</div>
-          <div className="ray-boot-track">
-            <div className="ray-boot-bar" />
-          </div>
-          <div className="ray-boot-pills">Apps · Files · Shortcuts · Extensions</div>
-        </div>
+        <BootSplash status={bootStatus} />
       </div>
     );
   }
@@ -1777,6 +1771,7 @@ export const LauncherApp: React.FC = () => {
   return (
     <div className={`ray-shell ${isCompact ? 'is-compact' : ''}`}>
       <SnowfallOverlay active={launcherVisible} />
+      <BootSplashFade />
       <ConfettiCanvas burstKey={confettiKey} />
 
       {/* Top Search Bar (drag empty background to reposition launcher) */}
@@ -2190,8 +2185,10 @@ export const LauncherApp: React.FC = () => {
                           <HighlightText text={row.title} indices={row.indices} />
                         </span>
                         {row.subtitle && <span className="ray-row-subtitle">{row.subtitle}</span>}
+                        <RowDetail info={rowDetails.get(row.id)} />
                       </div>
                       <div className="ray-row-accessories">
+                        <RowUsage info={rowDetails.get(row.id)} />
                         {launchingId === row.id && <span className="ray-row-spinner" title="Launching..." />}
                         {row.alias && <span className="ray-tag">{row.alias}</span>}
                         {row.hotkey && <span className="ray-tag">{row.hotkey}</span>}

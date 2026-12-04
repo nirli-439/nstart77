@@ -1,4 +1,6 @@
 import type { CustomTheme } from './bridge';
+import { EXTRA_THEMES } from './extraThemes';
+import { applyLookAndFeel, setLookAndFeelSettings } from './lookAndFeel';
 
 export const BUNDLED_THEMES: CustomTheme[] = [
   {
@@ -73,6 +75,7 @@ export const BUNDLED_THEMES: CustomTheme[] = [
     radius: 12,
     fontScale: 1.0,
   },
+  ...EXTRA_THEMES,
 ];
 
 function hexToRgbTuple(hex: string): string {
@@ -87,6 +90,9 @@ export function resolveEffectiveThemeId(
   settings: Record<string, string>,
   systemAppearance: 'dark' | 'light' = 'dark'
 ): string {
+  // Every theme application resolves the id from the full settings first, so this is the
+  // single place where look & feel overrides (font, density, accent...) learn the latest values.
+  setLookAndFeelSettings(settings);
   if (settings.followSystemAppearance === 'true') {
     return systemAppearance === 'light'
       ? (settings.lightThemeId || 'raycast-light')
@@ -127,4 +133,5 @@ export function applyThemeToDocument(
   root.style.setProperty('--accent-20', `rgba(${accRgb}, 0.24)`);
   root.style.setProperty('--window-radius', `${theme.radius}px`);
   root.style.setProperty('--font-scale', String((theme.fontScale || 1) * sizeMultiplier));
+  applyLookAndFeel(theme, (theme.fontScale || 1) * sizeMultiplier);
 }

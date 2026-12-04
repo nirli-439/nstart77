@@ -10,6 +10,7 @@ import {
   onBridgeEvent, UpdateCheckInfo, UpdateProgressEvent,
 } from '../lib/bridge';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
+import { LookAndFeelSettings } from '../components/LookAndFeelSettings';
 import { CURRENCY_CATALOG, DEFAULT_CURRENCIES, getEffectiveRate, parseCurrenciesSetting } from '../lib/calculator';
 import { PERSONAL_COMMANDS, PersonalCommandDef } from '../data/commands';
 
@@ -872,6 +873,15 @@ export const SettingsApp: React.FC = () => {
                     />
                   </Row>
                 </div>
+
+                <LookAndFeelSettings
+                  settings={settings}
+                  systemAppearance={systemAppearance}
+                  customThemes={customThemes}
+                  updateSetting={updateSetting}
+                  onThemesChanged={setCustomThemes}
+                  flash={flash}
+                />
 
                 {showThemeStudio && (
                   <>

@@ -50,9 +50,10 @@ public partial class MainWindow : Window
 
         var hwnd = new WindowInteropHelper(this).Handle;
         Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
+        ApplySplashAppearance(this, WebView, LoadingOverlay, _db);
 
         await WebView.EnsureCoreWebView2Async(_env);
-        LoadingText.Text = "Loading interface...";
+        LoadingOverlay.Status = "Loading interface...";
         ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
         AttachWebViewRecovery(
             WebView.CoreWebView2,
@@ -76,8 +77,22 @@ public partial class MainWindow : Window
     private void ShowLoadingOverlay(string text)
     {
         _webViewReady = false;
-        LoadingText.Text = text;
-        LoadingOverlay.Visibility = Visibility.Visible;
+        ApplySplashAppearance(this, WebView, LoadingOverlay, _db);
+        LoadingOverlay.ShowSplash(text);
+    }
+
+    /// <summary>Theme the native splash + window/WebView2 background from saved settings (no WebView2 needed).</summary>
+    internal static void ApplySplashAppearance(Window window, Microsoft.Web.WebView2.Wpf.WebView2 webView, SplashOverlay overlay, DatabaseService db)
+    {
+        try
+        {
+            var look = SplashThemeResolver.Resolve(db);
+            overlay.ApplyAppearance(look);
+            window.Background = new System.Windows.Media.SolidColorBrush(look.Background);
+            if (webView.CoreWebView2 == null)
+                webView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(look.Background.R, look.Background.G, look.Background.B);
+        }
+        catch { }
     }
 
     private async void RevealWebView()
@@ -93,7 +108,7 @@ public partial class MainWindow : Window
         if (_webViewReady) return;
         _webViewReady = true;
         WebView.Visibility = Visibility.Visible;
-        LoadingOverlay.Visibility = Visibility.Collapsed;
+        LoadingOverlay.FadeOut();
         if (IsVisible && !_isPrewarming) WebView.Focus();
     }
 

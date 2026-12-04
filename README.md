@@ -42,12 +42,16 @@ Also: math, dates and holidays (`מתי פסח`, `days until 2027-01-01`), and a
 
 ## 🔎 Everything in one search
 
-Passwords, projects, SSH hosts, tasks and Docker containers show up right alongside your apps. Press **Enter** to act, or **Ctrl+K** for more.
+Apps, passwords, projects, SSH hosts, tasks and Docker containers all show up in the same results. Press **Enter** to act, or **Ctrl+K** for more.
 
 <table>
   <tr>
+    <td width="50%"><img src="docs/images/features/search-apps.png" alt="Apps" /><br/><sub><b>Apps</b>: type a letter or two, press Enter or <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd></sub></td>
     <td width="50%"><img src="docs/images/features/passwords.png" alt="Passwords" /><br/><sub><b>Bitwarden &amp; KeePass</b>: find a login and copy it, even while the vault is locked</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/images/features/projects-actions.png" alt="Projects" /><br/><sub><b>Projects</b>: open in VS Code, Terminal, Claude Code, Codex or Gemini CLI</sub></td>
+    <td width="50%"></td>
   </tr>
 </table>
 

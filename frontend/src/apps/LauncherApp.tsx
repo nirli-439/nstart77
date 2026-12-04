@@ -4,7 +4,7 @@ import {
   Activity, KeyRound, ArrowLeft, ArrowRight, BookOpen, Box, Calculator, Camera, Clipboard, Clock, Code2, Command, Cpu, Crop, ExternalLink, EyeOff,
   FolderGit2, FolderSearch, Gamepad2, GitBranch, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Network, Package, Paintbrush,
   Mic, Pipette, Play, Power, RefreshCw, RotateCcw, Scissors, Search, Server, Settings, SkipBack, SkipForward, Sliders, Smile,
-  Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Variable, Volume1, Volume2, VolumeX, Wand2, AppWindow,
+  Sparkles, StickyNote, Store, Pin, PinOff, SunMoon, Terminal, Timer, Trash2, Variable, Volume1, Volume2, VolumeX, Wand2, AppWindow,
 } from 'lucide-react';
 import {
   AppInfo, BootstrapData, callBridge, CommandOverride, CurrencyRatesResponse, CustomExtension, CustomTheme, FileIndexStatus, FrecencyEntry,
@@ -304,6 +304,13 @@ export const LauncherApp: React.FC = () => {
   const [extensionStates, setExtensionStates] = useState<Record<string, boolean>>({});
   const [localExtensions, setLocalExtensions] = useState<CustomExtension[]>([]);
   const [apps, setApps] = useState<AppInfo[]>([]);
+  // App ids currently pinned to the Windows taskbar (drives "Pin to Taskbar" vs "Unpin from Taskbar")
+  const [taskbarPinned, setTaskbarPinned] = useState<Set<string>>(() => new Set());
+  const refreshTaskbarPins = useCallback(() => {
+    callBridge<string[]>('apps.taskbarPinned')
+      .then((ids) => { if (Array.isArray(ids)) setTaskbarPinned(new Set(ids)); })
+      .catch(() => {});
+  }, []);
   const [games, setGames] = useState<AppInfo[]>([]);
   const [quicklinks, setQuicklinks] = useState<QuicklinkItem[]>([]);
   const [snippets, setSnippets] = useState<SnippetItem[]>([]);
@@ -425,6 +432,7 @@ export const LauncherApp: React.FC = () => {
       setApps(a);
       setGames(g);
       setQuicklinks(q);
+      refreshTaskbarPins();
       setSnippets(s);
       setScripts(sc);
       setNotes(nts);
@@ -456,6 +464,7 @@ export const LauncherApp: React.FC = () => {
     refreshData();
     const unsub1 = onBridgeEvent<{ route?: string }>('window:shown', (p) => {
       setLauncherVisible(true);
+      refreshTaskbarPins();
       setActionPanelOpen(false);
       setInlinePrompt(null);
       setInlineArgVal('');
@@ -1089,6 +1098,29 @@ export const LauncherApp: React.FC = () => {
               });
             },
           },
+          // Pinnable: exes / shortcuts / Store apps, but not URI launchers such as ms-settings:
+          ...(app.path.startsWith('shell:AppsFolder') || !/^[a-z][a-z0-9+.-]+:/i.test(app.path)
+            ? [
+                {
+                  id: 'taskbar-pin',
+                  title: taskbarPinned.has(app.id) ? 'Unpin from Taskbar' : 'Pin to Taskbar',
+                  icon: taskbarPinned.has(app.id) ? <PinOff size={14} /> : <Pin size={14} />,
+                  onSelect: async () => {
+                    const unpin = taskbarPinned.has(app.id);
+                    try {
+                      const res = await callBridge<{ ok: boolean; manual: boolean; pinned: boolean; message: string }>(
+                        unpin ? 'apps.taskbarUnpin' : 'apps.taskbarPin',
+                        { name: app.name, path: app.path, arguments: app.arguments, workingDirectory: app.workingDirectory },
+                      );
+                      if (res?.message) showToast(res.message);
+                    } catch {
+                      showToast(unpin ? `Could not unpin ${app.name}` : `Could not pin ${app.name}`);
+                    }
+                    refreshTaskbarPins();
+                  },
+                },
+              ]
+            : []),
           ...(app.source === 'uwp'
             ? [
                 {
@@ -1698,7 +1730,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({

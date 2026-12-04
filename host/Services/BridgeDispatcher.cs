@@ -402,6 +402,65 @@ public sealed class BridgeDispatcher
                     return new { ok, message };
                 }
 
+            case "apps.taskbarPinned":
+                return await Task.Run(() => TaskbarPinService.GetPinnedAppIds(_apps.GetApps()));
+
+            case "apps.taskbarPin":
+            case "apps.taskbarUnpin":
+                {
+                    var pin = method == "apps.taskbarPin";
+                    var name = GetString(p, "name") ?? "this app";
+                    var path = GetString(p, "path") ?? "";
+                    var args = GetString(p, "arguments");
+                    var wd = GetString(p, "workingDirectory");
+                    var outcome = await Task.Run(() => pin ? TaskbarPinService.Pin(path, args) : TaskbarPinService.Unpin(path, args));
+
+                    string title, message;
+                    var ok = true;
+                    switch (outcome)
+                    {
+                        case TaskbarPinService.PinOutcome.Pinned: title = "Pinned to taskbar"; message = $"{name} is now pinned to the taskbar."; break;
+                        case TaskbarPinService.PinOutcome.AlreadyPinned: title = "Already pinned"; message = $"{name} is already on the taskbar."; break;
+                        case TaskbarPinService.PinOutcome.Unpinned: title = "Unpinned from taskbar"; message = $"{name} was removed from the taskbar."; break;
+                        case TaskbarPinService.PinOutcome.NotPinned: title = "Not pinned"; message = $"{name} isn't pinned to the taskbar."; break;
+                        default:
+                            ok = false;
+                            if (pin)
+                            {
+                                // Windows only lets the user pin: open the app so its icon is on the taskbar, then explain.
+                                _apps.LaunchApp(path, args, wd);
+                                title = $"Pin {name} to the taskbar";
+                                message = $"Windows only lets you pin apps yourself. I opened {name}: right-click its icon on the taskbar and choose \"Pin to taskbar\".";
+                            }
+                            else
+                            {
+                                title = $"Unpin {name}";
+                                message = $"Windows blocked unpinning {name} from here. Right-click its icon on the taskbar and choose \"Unpin from taskbar\".";
+                            }
+                            break;
+                    }
+
+                    if (!ok)
+                    {
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            _hideLauncher();
+                            if (TipsAssistantService.Current?.Notify(title, message) != true)
+                            {
+                                try { new RaycastPersonal.Windows.NotificationToastWindow(title, message, "info", () => { }).Show(); } catch { }
+                            }
+                        });
+                    }
+                    else if (outcome is TaskbarPinService.PinOutcome.Pinned or TaskbarPinService.PinOutcome.Unpinned)
+                    {
+                        TipsAssistantService.Current?.Notify(title, message);
+                    }
+
+                    var pinnedNow = outcome is TaskbarPinService.PinOutcome.Pinned or TaskbarPinService.PinOutcome.AlreadyPinned
+                        || (!pin && outcome == TaskbarPinService.PinOutcome.Manual);
+                    return new { ok, manual = !ok, pinned = pinnedNow, message };
+                }
+
             // Clipboard
             case "clipboard.list":
                 return _db.GetClipboardItems(GetString(p, "query"), GetString(p, "kind"), GetInt(p, "limit", 250));

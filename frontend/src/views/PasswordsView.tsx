@@ -3,6 +3,7 @@ import { Copy, Download, Eye, EyeOff, ExternalLink, FolderOpen, KeyRound, Lock, 
 import { callBridge } from '../lib/bridge';
 import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
+import { BitwardenSetupPanel } from '../components/BitwardenSetupPanel';
 import { installTool, onToolInstalled, toolStatusText, useRequiredTools, type ToolId } from '../lib/requiredTools';
 
 const PROVIDER_TOOL: Record<ProviderId, ToolId> = { bitwarden: 'bitwarden-cli', keepass: 'keepassxc' };
@@ -58,6 +59,7 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
   const [items, setItems] = useState<VaultItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [unlocking, setUnlocking] = useState<ProviderId | null>(null);
+  const [bwSetup, setBwSetup] = useState<'login' | 'session' | null>(null);
   const [masterPw, setMasterPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [revealed, setRevealed] = useState<{ id: string; value: string } | null>(null);
@@ -77,10 +79,26 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
 
   useEffect(() => { loadStatus(); }, [loadStatus]);
   // Refresh as soon as a required CLI finishes installing.
-  useEffect(() => onToolInstalled((id) => { if (id === 'bitwarden-cli' || id === 'keepassxc') loadStatus(); }), [loadStatus]);
+  useEffect(() => onToolInstalled((id) => {
+    if (id === 'bitwarden-cli' || id === 'keepassxc') loadStatus();
+    // Continue the setup automatically: right after installing the CLI, ask to sign in.
+    if (id === 'bitwarden-cli') setBwSetup('login');
+  }), [loadStatus]);
   const { tools, install } = useRequiredTools();
 
   const anyUnlocked = providers.some((p) => p.state === 'unlocked');
+
+  // Jump straight to the next setup step when the view opens: sign in or unlock.
+  const autoStepDone = useRef(false);
+  useEffect(() => {
+    if (autoStepDone.current || providers.length === 0 || anyUnlocked) return;
+    const bw = providers.find((p) => p.id === 'bitwarden');
+    const kp = providers.find((p) => p.id === 'keepass');
+    autoStepDone.current = true;
+    if (bw?.state === 'unauthenticated') setBwSetup('login');
+    else if (bw?.state === 'locked') { setMasterPw(''); setUnlocking('bitwarden'); }
+    else if (kp?.state === 'locked') { setMasterPw(''); setUnlocking('keepass'); }
+  }, [providers, anyUnlocked]);
 
   // Search the unlocked vaults (metadata only; secrets are fetched on demand).
   useEffect(() => {
@@ -154,6 +172,10 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
         setUnlocking(null);
         setMasterPw('');
         await loadStatus();
+      } else if (unlocking === 'bitwarden' && /not logged in|sign in/i.test(res?.message ?? '')) {
+        setUnlocking(null);
+        setMasterPw('');
+        setBwSetup('login');
       }
     } finally {
       setBusy(false);
@@ -174,8 +196,8 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
         };
       case 'unauthenticated':
         return {
-          id: 'login', title: 'Log In to Bitwarden (opens terminal)', shortcut: ['↵'], icon: <LogIn size={14} />,
-          onSelect: () => callBridge('passwords.login'),
+          id: 'login', title: 'Sign In to Bitwarden', shortcut: ['↵'], icon: <LogIn size={14} />,
+          onSelect: () => { setUnlocking(null); setBwSetup('login'); },
         };
       case 'locked':
         return { id: 'unlock', title: `Unlock ${p.name}`, shortcut: ['↵'], icon: <Unlock size={14} />, onSelect: () => { setMasterPw(''); setUnlocking(p.id); } };
@@ -189,6 +211,10 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
       { id: 'refresh', title: 'Refresh', shortcut: ['Ctrl', 'R'], icon: <RefreshCw size={14} />, onSelect: () => loadStatus() },
       ...(anyUnlocked ? [{ id: 'lock-all', title: 'Lock All Vaults', shortcut: ['Ctrl', 'L'], icon: <Lock size={14} />, onSelect: () => lock() }] : []),
     ];
+    if (bwSetup) {
+      setActions([{ id: 'bw-cancel', title: 'Cancel Bitwarden Setup', shortcut: ['Esc'], icon: <Lock size={14} />, onSelect: () => setBwSetup(null) }]);
+      return;
+    }
     if (unlocking) {
       setActions([{ id: 'unlock-submit', title: 'Unlock', shortcut: ['↵'], icon: <Unlock size={14} />, onSelect: submitUnlock }, { id: 'unlock-cancel', title: 'Cancel', icon: <Lock size={14} />, onSelect: () => { setUnlocking(null); setMasterPw(''); } }]);
       return;
@@ -201,6 +227,12 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
         extra.push(
           { id: 'change-db', title: 'Change KeePass Database...', shortcut: ['Ctrl', 'D'], icon: <FolderOpen size={14} />, onSelect: async () => { const f = await callBridge<string | null>('passwords.pickDatabase'); if (f) loadStatus(); } },
           { id: 'key-file', title: 'Choose Key File (optional)...', shortcut: ['Ctrl', 'K'], icon: <KeyRound size={14} />, onSelect: async () => { const f = await callBridge<string | null>('passwords.pickDatabase', { keyFile: true }); if (f) showToast('Key file selected'); } },
+        );
+      }
+      if (p.id === 'bitwarden' && (p.state === 'locked' || p.state === 'unauthenticated')) {
+        extra.push(
+          { id: 'bw-session', title: 'Use a Session Key (from bw unlock)...', shortcut: ['Ctrl', 'K'], icon: <KeyRound size={14} />, onSelect: () => { setUnlocking(null); setBwSetup('session'); } },
+          { id: 'bw-terminal', title: 'Log In via Terminal (bw login)', shortcut: ['Ctrl', 'T'], icon: <LogIn size={14} />, onSelect: () => callBridge('passwords.login') },
         );
       }
       if (p.id === 'bitwarden' && p.state === 'unlocked') {
@@ -222,7 +254,7 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
       ] : []),
       ...common,
     ]);
-  }, [current, unlocking, anyUnlocked, revealed, submitUnlock, providerPrimary, copy, reveal, showTotp, lock, loadStatus, setActions, showToast]);
+  }, [current, unlocking, bwSetup, anyUnlocked, revealed, submitUnlock, providerPrimary, copy, reveal, showTotp, lock, loadStatus, setActions, showToast]);
 
   const runPrimary = (row: Row) => {
     if (row.kind === 'item') copy(row.item, 'password');
@@ -232,6 +264,15 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
   let lastSection = '';
   return (
     <div className="ray-scroll">
+      {bwSetup && (
+        <BitwardenSetupPanel
+          mode={bwSetup}
+          defaultEmail={providers.find((p) => p.id === 'bitwarden')?.detail}
+          showToast={showToast}
+          onCancel={() => setBwSetup(null)}
+          onDone={() => { setBwSetup(null); loadStatus(); }}
+        />
+      )}
       {unlocking && (
         <div className="ray-settings-group" style={{ margin: '8px 6px', padding: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
           <Lock size={15} style={{ opacity: 0.7, flexShrink: 0 }} />
@@ -252,6 +293,9 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
             }}
           />
           <button className="ray-btn" disabled={busy || !masterPw} onClick={submitUnlock}>{busy ? 'Unlocking...' : 'Unlock'}</button>
+          {unlocking === 'bitwarden' && (
+            <button className="ray-btn" disabled={busy} title="Paste a key from `bw unlock`" onClick={() => { setUnlocking(null); setMasterPw(''); setBwSetup('session'); }}>Session key</button>
+          )}
           <button className="ray-btn" disabled={busy} onClick={() => { setUnlocking(null); setMasterPw(''); }}>Cancel</button>
         </div>
       )}

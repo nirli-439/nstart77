@@ -93,6 +93,7 @@ public sealed class PasswordManagerService
 
         var bw = FindBw();
         var bwStatus = new ProviderStatus { Id = "bitwarden", Name = "Bitwarden", CliInstalled = bw != null, CliPath = bw ?? "" };
+        if (bw != null && _bwSession == null) await TryAdoptEnvironmentSessionAsync(bw);
         if (bw == null)
         {
             bwStatus.State = "not-installed";
@@ -154,20 +155,144 @@ public sealed class PasswordManagerService
 
         // Pass the password via an environment variable, never the command line.
         var env = new Dictionary<string, string> { ["NSTART77_BW_PW"] = masterPassword };
-        var (code, stdout, stderr) = await RunAsync(bw, "unlock --raw --passwordenv NSTART77_BW_PW", env, null, 60000);
-        var session = stdout.Trim();
-        if (code != 0 || string.IsNullOrEmpty(session) || session.Contains(' '))
+        var (code, stdout, stderr) = await RunAsync(bw, "unlock --raw --passwordenv NSTART77_BW_PW", env, null, 90000);
+        var session = ExtractSessionKey(stdout);
+        if (code != 0 || session == null)
+            return (false, FriendlyBwError(stderr, stdout));
+        return await AdoptSessionAsync(bw, session, "Bitwarden unlocked");
+    }
+
+    /// <summary>Uses an existing BW_SESSION key (pasted, or from the environment) if it is valid.</summary>
+    public async Task<(bool Ok, string Message)> UseSessionKeyAsync(string sessionKey)
+    {
+        var bw = FindBw();
+        if (bw == null) return (false, "Bitwarden CLI not installed");
+        var key = (sessionKey ?? "").Trim().Trim('"');
+        if (key.StartsWith("BW_SESSION=", StringComparison.OrdinalIgnoreCase)) key = key["BW_SESSION=".Length..].Trim('"');
+        if (key.Length < 20 || key.Contains(' ')) return (false, "That doesn't look like a Bitwarden session key");
+        var env = new Dictionary<string, string> { ["BW_SESSION"] = key };
+        var (code, _, stderr) = await RunAsync(bw, "unlock --check", env, null, 20000);
+        if (code != 0) return (false, "Session key is expired or invalid. Unlock with your master password instead.");
+        Touch();
+        return await AdoptSessionAsync(bw, key, "Bitwarden unlocked with session key");
+    }
+
+    /// <summary>
+    /// Logs in without a terminal: email + master password (+ optional 2FA code), or a
+    /// personal API key (bypasses new-device email verification). Optionally points the
+    /// CLI at bitwarden.eu or a self-hosted server first. A successful login also unlocks.
+    /// </summary>
+    public async Task<(bool Ok, string Message, string Next)> LoginAsync(
+        string server, string email, string masterPassword, string? twoFactorCode, int twoFactorMethod,
+        string? clientId, string? clientSecret)
+    {
+        var bw = FindBw();
+        if (bw == null) return (false, "Bitwarden CLI not installed", "install");
+        if (string.IsNullOrEmpty(masterPassword)) return (false, "Enter your master password", "");
+        Touch();
+
+        // Server: "" / "us" = bitwarden.com, "eu" = bitwarden.eu, otherwise a self-hosted URL.
+        var serverUrl = server?.Trim() switch
         {
-            var msg = FirstLine(stderr);
-            if (msg.Contains("not logged in", StringComparison.OrdinalIgnoreCase))
-                return (false, "Log in to Bitwarden first (Ctrl+L opens `bw login` in a terminal)");
-            return (false, string.IsNullOrEmpty(msg) ? "Invalid master password" : msg);
+            null or "" or "us" => "https://vault.bitwarden.com",
+            "eu" => "https://vault.bitwarden.eu",
+            var s => s.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? s : $"https://{s}",
+        };
+        var (stCode, stOut, _) = await RunAsync(bw, "status", null, null, 15000);
+        var alreadyLoggedIn = stCode == 0 && !stOut.Contains("\"unauthenticated\"", StringComparison.OrdinalIgnoreCase);
+        if (alreadyLoggedIn)
+        {
+            var (ok, msg) = await UnlockBitwardenAsync(masterPassword);
+            return (ok, msg, ok ? "" : "unlock");
+        }
+        await RunAsync(bw, $"config server {serverUrl}", null, null, 15000);
+
+        var env = new Dictionary<string, string> { ["NSTART77_BW_PW"] = masterPassword };
+        string args;
+        if (!string.IsNullOrWhiteSpace(clientId) && !string.IsNullOrWhiteSpace(clientSecret))
+        {
+            env["BW_CLIENTID"] = clientId.Trim();
+            env["BW_CLIENTSECRET"] = clientSecret.Trim();
+            var (lc, lo, le) = await RunAsync(bw, "login --apikey", env, null, 90000);
+            if (lc != 0 && !(lo + le).Contains("already logged in", StringComparison.OrdinalIgnoreCase))
+                return (false, FriendlyBwError(le, lo), "");
+            var (ok, msg) = await UnlockBitwardenAsync(masterPassword);
+            return (ok, ok ? $"Logged in with API key · {msg}" : msg, ok ? "" : "unlock");
         }
 
+        if (string.IsNullOrWhiteSpace(email)) return (false, "Enter your Bitwarden email", "");
+        if (email.Contains('"') || email.Contains(' ')) return (false, "Invalid email", "");
+        args = $"login \"{email.Trim()}\" --passwordenv NSTART77_BW_PW --raw";
+        if (!string.IsNullOrWhiteSpace(twoFactorCode))
+        {
+            var codeDigits = new string(twoFactorCode.Where(char.IsLetterOrDigit).ToArray());
+            args += $" --method {twoFactorMethod} --code {codeDigits}";
+        }
+        var (code, stdout, stderr) = await RunAsync(bw, args, env, null, 90000);
+        var session = ExtractSessionKey(stdout);
+        if (code == 0 && session != null)
+        {
+            var (ok, msg) = await AdoptSessionAsync(bw, session, "Logged in to Bitwarden");
+            return (ok, msg, "");
+        }
+        var all = stderr + "\n" + stdout;
+        if (all.Contains("new device", StringComparison.OrdinalIgnoreCase) || all.Contains("device verification", StringComparison.OrdinalIgnoreCase))
+            return (false, "Bitwarden wants to verify this new device by email. Use API key login instead (Bitwarden web vault → Account settings → Security → Keys → View API key).", "apikey");
+        if (all.Contains("two-step", StringComparison.OrdinalIgnoreCase) || all.Contains("two step", StringComparison.OrdinalIgnoreCase) || all.Contains("2fa", StringComparison.OrdinalIgnoreCase) || all.Contains("code is required", StringComparison.OrdinalIgnoreCase))
+            return (false, "Enter your two-step login code (authenticator app or email) and try again.", "2fa");
+        return (false, FriendlyBwError(stderr, stdout), "");
+    }
+
+    private async Task<(bool, string)> AdoptSessionAsync(string bw, string session, string label)
+    {
+        var env = new Dictionary<string, string> { ["BW_SESSION"] = session };
+        // Pull the latest vault before listing, so new items show up without a manual sync.
+        await RunAsync(bw, "sync", env, null, 60000);
         var items = await LoadBitwardenItemsAsync(bw, session);
         if (items == null) return (false, "Unlocked, but could not read the vault");
         lock (_lock) { _bwSession = session; _bwItems = items; }
-        return (true, $"Bitwarden unlocked · {items.Count} items");
+        Touch();
+        return (true, $"{label} · {items.Count} items");
+    }
+
+    /// <summary>Adopts a valid BW_SESSION from the user/machine environment (set by the user in a terminal).</summary>
+    private async Task TryAdoptEnvironmentSessionAsync(string bw)
+    {
+        foreach (var target in new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User })
+        {
+            var key = Environment.GetEnvironmentVariable("BW_SESSION", target);
+            if (string.IsNullOrWhiteSpace(key)) continue;
+            var env = new Dictionary<string, string> { ["BW_SESSION"] = key.Trim() };
+            var (code, _, _) = await RunAsync(bw, "unlock --check", env, null, 20000);
+            if (code == 0) { await AdoptSessionAsync(bw, key.Trim(), "Bitwarden unlocked"); return; }
+        }
+    }
+
+    private static string? ExtractSessionKey(string stdout)
+    {
+        // --raw prints just the key; be tolerant of log lines around it.
+        var line = (stdout ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .LastOrDefault(l => l.Length >= 20 && !l.Contains(' ') && !l.StartsWith("ERROR", StringComparison.Ordinal) && !l.StartsWith("WARN", StringComparison.Ordinal));
+        return string.IsNullOrEmpty(line) ? null : line;
+    }
+
+    private static string FriendlyBwError(string stderr, string stdout)
+    {
+        var all = (stderr ?? "") + "\n" + (stdout ?? "");
+        if (all.Contains("decryption operation failed", StringComparison.OrdinalIgnoreCase) || all.Contains("Invalid master password", StringComparison.OrdinalIgnoreCase))
+            return "Wrong master password";
+        if (all.Contains("not logged in", StringComparison.OrdinalIgnoreCase) || all.Contains("unauthenticated", StringComparison.OrdinalIgnoreCase))
+            return "Not logged in to Bitwarden yet — sign in below";
+        if (all.Contains("Username or password is incorrect", StringComparison.OrdinalIgnoreCase))
+            return "Email or master password is incorrect";
+        if (all.Contains("client_id", StringComparison.OrdinalIgnoreCase) || all.Contains("invalid_client", StringComparison.OrdinalIgnoreCase))
+            return "API key (client_id / client_secret) is incorrect";
+        if (all.Contains("Timed out", StringComparison.OrdinalIgnoreCase)) return "Bitwarden CLI timed out. Check your connection and try again.";
+        if (all.Contains("ENOTFOUND", StringComparison.OrdinalIgnoreCase) || all.Contains("fetch failed", StringComparison.OrdinalIgnoreCase))
+            return "Can't reach the Bitwarden server. Check your connection or server setting.";
+        var last = all.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .LastOrDefault(l => !l.StartsWith("ERROR bitwarden_", StringComparison.Ordinal)) ?? "";
+        return string.IsNullOrWhiteSpace(last) ? "Bitwarden CLI error" : last;
     }
 
     private static async Task<List<VaultItem>?> LoadBitwardenItemsAsync(string bw, string session)

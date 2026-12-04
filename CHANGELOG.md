@@ -3,6 +3,20 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.20.0] - 2026-12-04
+
+### Added
+- **Bitwarden setup is automatic and stays inside nstart77, no terminal needed:**
+  - **Connect Bitwarden** panel: sign in with email + master password (+ two-step code), or with a **personal API key** (skips the new-device email check). Choose bitwarden.com, bitwarden.eu or a self-hosted server.
+  - After the Bitwarden CLI installs, the sign-in panel opens automatically.
+  - Opening *Passwords* goes straight to the next step: sign in if you're signed out, the master password field if the vault is locked.
+  - **Use a session key:** paste a key from `bw unlock`, or have one picked up automatically from a `BW_SESSION` environment variable. The key is validated and kept in memory only.
+  - The vault syncs automatically after unlocking, so new items appear without a manual sync.
+
+### Fixed
+- Bitwarden errors are now readable: "Wrong master password", "Email or master password is incorrect", "two-step code required", "can't reach the server", and so on, instead of raw CLI crypto errors.
+- More tolerant parsing of the Bitwarden CLI's session output.
+
 ## [1.19.0] - 2026-12-04
 
 ### Added
@@ -108,6 +122,7 @@ Release notes for 1.0.0 – 1.15.0 are on the [GitHub Releases page](https://git
 [1.1.0](https://github.com/nirli-439/nstart77/releases/tag/v1.1.0) ·
 [1.0.0](https://github.com/nirli-439/nstart77/releases/tag/v1.0.0) (2026-11-27)
 
+[1.20.0]: https://github.com/nirli-439/nstart77/compare/v1.19.0...v1.20.0
 [1.19.0]: https://github.com/nirli-439/nstart77/compare/v1.18.0...v1.19.0
 [1.18.0]: https://github.com/nirli-439/nstart77/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/nirli-439/nstart77/compare/v1.16.0...v1.17.0

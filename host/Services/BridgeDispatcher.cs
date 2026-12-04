@@ -937,6 +937,20 @@ public sealed class BridgeDispatcher
                     return new { ok, message };
                 }
 
+            case "passwords.useSession":
+                {
+                    var (ok, message) = await Passwords.UseSessionKeyAsync(GetString(p, "session") ?? "");
+                    return new { ok, message };
+                }
+
+            case "passwords.bwLogin":
+                {
+                    var (ok, message, next) = await Passwords.LoginAsync(
+                        GetString(p, "server") ?? "", GetString(p, "email") ?? "", GetString(p, "password") ?? "",
+                        GetString(p, "code"), GetInt(p, "method", 0), GetString(p, "clientId"), GetString(p, "clientSecret"));
+                    return new { ok, message, next };
+                }
+
             case "passwords.lock":
                 {
                     var provider = GetString(p, "provider");

@@ -117,7 +117,7 @@ Themes, fonts, density, and a compact mode that shows just your top picks.
 
 ## 🎙️ Dictation, fully offline
 
-Press <kbd>Alt</kbd>+<kbd>H</kbd> in any text box and just talk. A small pill shows a live sound wave and your words as you speak; press again and the text lands where your cursor was. Powered by open-source Whisper running on your own PC, so nothing leaves your machine. Works in Hebrew and English, toggle or push-to-talk.
+Press <kbd>Alt</kbd>+<kbd>H</kbd> in any text box and just talk. A small pill shows a live sound wave and your words as you speak; press again and the text lands where your cursor was. Powered by open-source Whisper running on your own PC, so nothing leaves your machine. Hebrew-first with the ivrit.ai Hebrew model (any Whisper language works), GPU-accelerated, with voice commands like "שורה חדשה", toggle or push-to-talk.
 
 ---
 

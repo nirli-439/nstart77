@@ -3,6 +3,22 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.28.0] - 2026-12-04
+
+### Added
+- **Hebrew-first dictation.** The default speech model is now the **ivrit.ai** Hebrew model (a Whisper large-v3-turbo fine-tuned on Hebrew, Apache-2.0, ~1.6 GB, one-time download), and Hebrew is the default language. In tests, Hebrew word errors dropped from 22–44% (tiny model) to about 4–6%.
+- **Pick any language:** Settings → Dictation lists every Whisper language (עברית, English and Auto at the top). The dictation pill has an **HE / EN / AUTO** chip to switch on the fly.
+- **Custom words:** add names and terms so they're spelled right.
+- **GPU acceleration (Vulkan)** with automatic CPU fallback: the large Hebrew model transcribes live in ~0.4 s per pass on a GPU. Settings shows whether GPU or CPU is active. The very first GPU run can take ~30 s while the driver warms up.
+- **Auto-stop on silence** (off / 2 / 3 / 5 s).
+- **Voice commands:** "שורה חדשה" / "new line", "פסקה חדשה" / "new paragraph", "נקודה" / "period", "פסיק" / "comma", "סימן שאלה" / "question mark".
+- More model choices: Turbo (compact, 574 MB) and Small (compact, 190 MB). Downloads resume if interrupted.
+
+### Improved
+- **Stopping:** keeps listening 350 ms after you stop so the last word isn't cut; only the final unconfirmed bit is re-transcribed, so text appears almost instantly; the stop sound is no longer recorded; nothing gets pasted twice.
+- **Spacing and punctuation:** single spaces, no space before punctuation, numbers like 1,000 / 10:30 stay intact, gershayim (צה"ל) and maqaf kept tight, and a leading space is added only when you continue after existing text.
+- Silence fillers Whisper likes to invent ("תודה רבה", "תודה שצפיתם", "Thanks for watching", subtitle credits) are removed.
+
 ## [1.27.0] - 2026-12-04
 
 ### Added

@@ -305,6 +305,14 @@ public sealed class PasswordManagerService
 
     // ── Search / secrets ────────────────────────────────────────────────
 
+    /// <summary>Cheap in-memory search for root results: never starts a CLI process.</summary>
+    public (bool Unlocked, List<VaultItem> Items) RootSearch(string query, int limit = 6)
+    {
+        bool unlocked; lock (_lock) unlocked = _bwSession != null || _kpPassword != null;
+        if (!unlocked || string.IsNullOrWhiteSpace(query) || query.Trim().Length < 2) return (unlocked, new());
+        return (true, Search(query, limit));
+    }
+
     public List<VaultItem> Search(string query, int limit = 80)
     {
         Touch();

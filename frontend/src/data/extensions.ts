@@ -382,6 +382,18 @@ export const STORE_EXTENSIONS: StoreExtensionDef[] = [
     openRoute: 'docker-wsl',
   },
   {
+    id: 'tools',
+    name: 'Tools & Integrations',
+    description: 'One place to see which CLIs nstart77 integrations need (Bitwarden CLI, KeePassXC, Claude Code, Codex, Gemini CLI, WSL, VS Code...) and install any missing one with a click.',
+    author: 'Personal Core',
+    category: 'System',
+    commandCount: 1,
+    downloads: '380,000',
+    iconBg: 'linear-gradient(180deg, #52525B, #27272A)',
+    iconName: 'package',
+    openRoute: 'tools',
+  },
+  {
     id: 'passwords',
     name: 'Password Managers',
     description: 'Search, view and copy logins, passwords and 2FA codes from Bitwarden (bw CLI) and KeePass (.kdbx via KeePassXC). Vaults stay unlocked in memory only and auto-lock.',

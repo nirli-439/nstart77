@@ -3,6 +3,9 @@ import { Copy, Download, Eye, EyeOff, ExternalLink, FolderOpen, KeyRound, Lock, 
 import { callBridge } from '../lib/bridge';
 import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
+import { installTool, onToolInstalled, toolStatusText, useRequiredTools, type ToolId } from '../lib/requiredTools';
+
+const PROVIDER_TOOL: Record<ProviderId, ToolId> = { bitwarden: 'bitwarden-cli', keepass: 'keepassxc' };
 
 interface Props {
   query: string;
@@ -73,6 +76,9 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
   }, []);
 
   useEffect(() => { loadStatus(); }, [loadStatus]);
+  // Refresh as soon as a required CLI finishes installing.
+  useEffect(() => onToolInstalled((id) => { if (id === 'bitwarden-cli' || id === 'keepassxc') loadStatus(); }), [loadStatus]);
+  const { tools, install } = useRequiredTools();
 
   const anyUnlocked = providers.some((p) => p.state === 'unlocked');
 
@@ -158,8 +164,8 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
     switch (p.state) {
       case 'not-installed':
         return {
-          id: 'install', title: p.id === 'bitwarden' ? 'Install Bitwarden CLI (winget)' : 'Install KeePassXC (winget)', shortcut: ['↵'],
-          icon: <Download size={14} />, onSelect: () => callBridge('passwords.installCli', { provider: p.id }),
+          id: 'install', title: p.id === 'bitwarden' ? 'Install Bitwarden CLI' : 'Install KeePassXC', shortcut: ['↵'],
+          icon: <Download size={14} />, onSelect: () => installTool(PROVIDER_TOOL[p.id], showToast),
         };
       case 'not-configured':
         return {
@@ -277,10 +283,13 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
                   <div className="ray-row-icon"><span className="ray-cmd-badge" style={{ background: PROVIDER_COLORS[p.id] }}><KeyRound size={12} /></span></div>
                   <div className="ray-row-main">
                     <span className="ray-row-title">{p.name}</span>
-                    <span className="ray-row-subtitle">{stateLabel(p)}</span>
+                    <span className="ray-row-subtitle">
+                      {p.state === 'not-installed' ? toolStatusText(tools[PROVIDER_TOOL[p.id]], install[PROVIDER_TOOL[p.id]]) || stateLabel(p) : stateLabel(p)}
+                    </span>
                   </div>
+                  {install[PROVIDER_TOOL[p.id]]?.installing && <span className="ray-row-spinner" title="Installing..." />}
                   <span className={`ray-tag ${p.state === 'unlocked' ? 'accent' : ''}`}>
-                    {p.state === 'unlocked' ? 'Unlocked' : p.state === 'locked' ? 'Locked' : 'Set up'}
+                    {p.state === 'unlocked' ? 'Unlocked' : p.state === 'locked' ? 'Locked' : p.state === 'not-installed' ? 'Install' : 'Set up'}
                   </span>
                 </div>
               </React.Fragment>

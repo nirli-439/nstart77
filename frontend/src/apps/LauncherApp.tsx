@@ -54,6 +54,9 @@ import { formatTimerClock, parseTimerExpression, QuickTimerItem, QuickTimersView
 import { DockerWslView } from '../views/DockerWslView';
 import { SshHostsView } from '../views/SshHostsView';
 import { PasswordsView } from '../views/PasswordsView';
+import { ToolsView } from '../views/ToolsView';
+import { buildPasswordFallbackRow, buildPasswordRootRows, buildToolRootRows, usePasswordRootMatches } from '../lib/rootExtras';
+import { useRequiredTools } from '../lib/requiredTools';
 import { WslView } from '../views/WslView';
 import { buildWslRootRows, useWslRootDistros } from '../lib/devLaunch';
 import { EnvExplorerView } from '../views/EnvExplorerView';
@@ -890,6 +893,13 @@ export const LauncherApp: React.FC = () => {
   );
 
   const wslRootDistros = useWslRootDistros(extensionStates['wsl'] !== false);
+  const pwRoot = usePasswordRootMatches(route === 'root' ? query : '', extensionStates['passwords'] !== false);
+  const { tools: reqTools, install: reqInstall } = useRequiredTools();
+  const openPasswords = useCallback((term: string) => {
+    setRoute('passwords');
+    setQuery(term);
+    setSelectedIndex(0);
+  }, []);
   const rowDetails = useRowDetails(apps, games, frecency, settings.showResultDetails !== 'false');
 
   const rootItems = useMemo<RootRow[]>(() => {
@@ -1145,6 +1155,10 @@ export const LauncherApp: React.FC = () => {
 
       // 3b. WSL distros ("ubuntu" -> "Open Ubuntu (WSL)")
       all.push(...buildWslRootRows(q, wslRootDistros, showToast));
+
+      // 3c. Password vault matches (when unlocked) and "Install <tool>" suggestions
+      if (extensionStates['passwords'] !== false) all.push(...buildPasswordRootRows(pwRoot, showToast, openPasswords, q));
+      all.push(...buildToolRootRows(q, reqTools, reqInstall, showToast));
 
       // 4. Snippets in Root Search
       for (const sn of snippets) {
@@ -1457,6 +1471,7 @@ export const LauncherApp: React.FC = () => {
         else trimmed.push(row);
       }
       if (extensionStates['ai-commands'] !== false) trimmed.push(...buildAiRootRows(q, settings, useSection, renderCommandIcon('sparkles'), showToast));
+      if (extensionStates['passwords'] !== false) trimmed.push(buildPasswordFallbackRow(q, useSection, pwRoot.unlocked, reqTools['bitwarden-cli']?.installed, openPasswords));
       trimmed.push(
         {
           id: 'fallback:files',
@@ -1526,7 +1541,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     if (q) {
-      const fallbackOrder = ['fallback:google', 'fallback:gemini', 'fallback:chatgpt', 'fallback:claude', 'fallback:ai-clipboard', 'fallback:packages', 'fallback:files', 'fallback:define', 'fallback:ddg'];
+      const fallbackOrder = ['fallback:google', 'fallback:gemini', 'fallback:chatgpt', 'fallback:claude', 'fallback:ai-clipboard', 'fallback:passwords', 'fallback:packages', 'fallback:files', 'fallback:define', 'fallback:ddg'];
       const rank = (r: RootRow) => { const i = fallbackOrder.indexOf(r.id); return i < 0 ? fallbackOrder.length : i; };
       const useSection = `Use "${q}" with...`;
       const fallbacks = trimmed.filter((r) => r.section === useSection).sort((a, b) => rank(a) - rank(b));
@@ -1535,7 +1550,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, executeBuiltin, recordUse, showToast, wslRootDistros]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords]);
 
   // Group root rows FIRST and derive flatRootRows in exact visual top-to-bottom order
   const { groupedRoot, flatRootRows } = useMemo(() => {
@@ -1806,6 +1821,7 @@ export const LauncherApp: React.FC = () => {
     'docker-wsl': 'Docker & WSL Manager',
     'ssh-hosts': 'SSH Quick Connect',
     passwords: 'Passwords',
+    tools: 'Tools & Integrations',
     wsl: 'WSL Distros',
     tasks: 'nstart77 Tasks',
     'env-explorer': 'Environment Variables & PATH',
@@ -2452,6 +2468,9 @@ export const LauncherApp: React.FC = () => {
           )}
           {route === 'docker-wsl' && (
             <DockerWslView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'tools' && (
+            <ToolsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
           )}
           {route === 'passwords' && (
             <PasswordsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />

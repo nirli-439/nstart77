@@ -275,6 +275,11 @@ html, body, #root {
   to { transform: rotate(360deg); }
 }
 
+.ray-spin-icon {
+  animation: ray-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
 .ray-row:hover {
   background: var(--color-surface-hover);
 }

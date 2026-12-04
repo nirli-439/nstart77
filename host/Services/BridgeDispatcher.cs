@@ -30,6 +30,8 @@ public sealed class BridgeDispatcher
     private PasswordManagerService? _passwordsSvc;
     private PasswordManagerService Passwords => _passwordsSvc ??= new PasswordManagerService(_db, _clipboard);
     private readonly AppPackService _appPacks = new();
+    private RequiredToolsService? _toolsSvc;
+    private RequiredToolsService Tools => _toolsSvc ??= new RequiredToolsService(_appPacks);
 
     private readonly Func<nint> _getMainHandle;
     private readonly Action _showLauncher;
@@ -940,6 +942,26 @@ public sealed class BridgeDispatcher
                     var provider = GetString(p, "provider");
                     if (string.IsNullOrEmpty(provider)) Passwords.LockAll(); else Passwords.Lock(provider);
                     return true;
+                }
+
+            // Required external tools (detect + install from inside nstart77)
+            case "tools.list":
+                {
+                    List<string>? ids = null;
+                    if (p.HasValue && p.Value.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                        p.Value.TryGetProperty("ids", out var idsEl) && idsEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        ids = idsEl.EnumerateArray().Select(e => e.GetString() ?? "").Where(x => x.Length > 0).ToList();
+                    return await Task.Run(() => Tools.List(ids));
+                }
+
+            case "tools.install":
+                return await Tools.InstallAsync(GetString(p, "id") ?? "", _broadcastEvent);
+
+            case "passwords.rootSearch":
+                {
+                    if (_passwordsSvc == null) return new { unlocked = false, items = new List<PasswordManagerService.VaultItem>() };
+                    var (unlocked, items) = Passwords.RootSearch(GetString(p, "query") ?? "");
+                    return new { unlocked, items };
                 }
 
             case "passwords.search":

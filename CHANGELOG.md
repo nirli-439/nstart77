@@ -3,6 +3,18 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.19.0] - 2026-12-04
+
+### Added
+- **nstart77 suggests and installs the tools integrations need.** A new shared installer covers Bitwarden CLI, KeePassXC, Claude Code, Codex, Gemini CLI (via npm, installing Node.js first if needed), WSL, VS Code, Windows Terminal and Git. Installs run in the background, show live progress, and the feature refreshes when they finish.
+  - **Tools & Integrations** view lists every tool with its install status and a one-click Install.
+  - Search for a tool you don't have (e.g. `bitwarden`, `claude code`, `keepass`) and the top suggestion is **Install …**.
+  - **Passwords:** *Install Bitwarden CLI* / *Install KeePassXC* now install in-app instead of opening a command window.
+  - **File Search / Projects:** missing AI CLIs show as *Install Claude Code / Codex / Gemini CLI* actions instead of being hidden.
+  - **WSL view:** a setup banner offers WSL, Windows Terminal and VS Code when they're missing.
+- **Password entries in main search:** with a vault unlocked, typing an entry's name lists it under *Passwords*. `Enter` copies the password, `Ctrl+U` the username, `Ctrl+T` the 2FA code.
+- **"Search Passwords for …"** fallback row, which also guides you to set up or unlock a vault.
+
 ## [1.18.0] - 2026-12-04
 
 ### Added
@@ -96,6 +108,7 @@ Release notes for 1.0.0 – 1.15.0 are on the [GitHub Releases page](https://git
 [1.1.0](https://github.com/nirli-439/nstart77/releases/tag/v1.1.0) ·
 [1.0.0](https://github.com/nirli-439/nstart77/releases/tag/v1.0.0) (2026-11-27)
 
+[1.19.0]: https://github.com/nirli-439/nstart77/compare/v1.18.0...v1.19.0
 [1.18.0]: https://github.com/nirli-439/nstart77/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/nirli-439/nstart77/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/nirli-439/nstart77/compare/v1.15.0...v1.16.0

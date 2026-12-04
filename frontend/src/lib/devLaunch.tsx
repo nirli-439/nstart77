@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bot, Code2, Copy, FolderOpen, Gem, Sparkles, Terminal } from 'lucide-react';
+import { Bot, Code2, Copy, Download, FolderOpen, Gem, Sparkles, Terminal } from 'lucide-react';
 import { callBridge } from './bridge';
+import { installTool, onToolInstalled, type ToolId } from './requiredTools';
 import { fuzzyMatch } from './fuzzy';
 import type { ActionItem } from '../components/ActionPanel';
 
@@ -36,10 +37,10 @@ export interface AiCliInfo {
 let cliCache: AiCliInfo[] | null = null;
 let cliPromise: Promise<AiCliInfo[]> | null = null;
 
-function loadClis(): Promise<AiCliInfo[]> {
-  if (cliCache) return Promise.resolve(cliCache);
+function loadClis(refresh = false): Promise<AiCliInfo[]> {
+  if (cliCache && !refresh) return Promise.resolve(cliCache);
   if (!cliPromise) {
-    cliPromise = callBridge<AiCliInfo[]>('ai.cliStatus')
+    cliPromise = callBridge<AiCliInfo[]>('ai.cliStatus', { refresh })
       .then((list) => {
         cliCache = Array.isArray(list) ? list : [];
         return cliCache;
@@ -60,12 +61,24 @@ export function useInstalledAiClis(): AiCliInfo[] {
     loadClis().then((list) => {
       if (alive) setClis(list);
     });
+    // Re-detect right after a CLI is installed from inside nstart77.
+    const off = onToolInstalled((id) => {
+      if (id === 'claude-code' || id === 'codex' || id === 'gemini-cli') {
+        loadClis(true).then((list) => {
+          if (alive) setClis(list);
+        });
+      }
+    });
     return () => {
       alive = false;
+      off();
     };
   }, []);
-  return useMemo(() => clis.filter((c) => c.installed), [clis]);
+  // Missing CLIs are kept so they can be offered as "Install ..." actions.
+  return clis;
 }
+
+const CLI_TOOL_IDS: Record<string, ToolId> = { claude: 'claude-code', codex: 'codex', gemini: 'gemini-cli' };
 
 const CLI_META: Record<string, { title: string; shortcut: string[]; icon: React.ReactNode }> = {
   claude: { title: 'Open in Claude Code', shortcut: ['Alt', 'C'], icon: <Sparkles size={14} style={{ color: '#D97757' }} /> },
@@ -94,9 +107,19 @@ export function buildAiCliActions(
 ): ActionItem[] {
   if (!folder) return [];
   return clis
-    .filter((c) => c.installed && CLI_META[c.id])
+    .filter((c) => CLI_META[c.id])
     .map((c) => {
       const meta = CLI_META[c.id];
+      if (!c.installed) {
+        const toolId = CLI_TOOL_IDS[c.id];
+        return {
+          id: `ai-cli-install-${c.id}`,
+          title: `Install ${c.name} (to ${meta.title.charAt(0).toLowerCase()}${meta.title.slice(1)})`,
+          shortcut: meta.shortcut,
+          icon: <Download size={14} style={{ opacity: 0.8 }} />,
+          onSelect: () => { if (toolId) installTool(toolId, showToast); },
+        };
+      }
       return {
         id: `ai-cli-${c.id}`,
         title: isFile ? `${meta.title} (Parent Folder)` : meta.title,

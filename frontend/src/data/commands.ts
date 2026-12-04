@@ -36,6 +36,7 @@ export type BuiltinRoute =
   | 'tasks'
   | 'ssh-hosts'
   | 'passwords'
+  | 'tools'
   | 'wsl'
   | 'env-explorer'
   | 'text-transform'
@@ -201,6 +202,7 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:media-next', title: 'Media: Next Track', subtitle: 'Skip to the next song or video', category: 'Media', icon: 'skip-forward', keywords: ['next', 'skip', 'track', 'music', 'spotify', 'media'], specialAction: 'media-next' },
   { id: 'cmd:media-prev', title: 'Media: Previous Track', subtitle: 'Jump back to the previous song or video', category: 'Media', icon: 'skip-back', keywords: ['previous', 'prev', 'back', 'track', 'music', 'spotify', 'media'], specialAction: 'media-prev' },
   { id: 'cmd:docker-wsl', title: 'Docker & WSL Manager', subtitle: 'Start, stop, shell into Docker containers & launch WSL distros', category: 'Developer', icon: 'box', extensionId: 'docker-wsl', keywords: ['docker', 'container', 'wsl', 'ubuntu', 'linux', 'devops'], route: 'docker-wsl' },
+  { id: 'cmd:tools', title: 'Tools & Integrations', subtitle: 'See and install the CLIs nstart77 integrations need (Bitwarden, KeePassXC, Claude Code, Codex, Gemini CLI, WSL...)', category: 'System', icon: 'package', extensionId: 'tools', keywords: ['tools', 'integrations', 'install', 'cli', 'setup', 'dependencies', 'missing', 'bitwarden', 'keepass', 'claude', 'codex', 'gemini', 'wsl', 'node'], route: 'tools' },
   { id: 'cmd:passwords', title: 'Passwords', subtitle: 'Search & copy logins from Bitwarden and KeePass', category: 'Security', icon: 'password', extensionId: 'passwords', keywords: ['password', 'passwords', 'bitwarden', 'keepass', 'keepassxc', 'vault', 'login', 'credentials', 'creds', 'totp', '2fa', 'pw'], route: 'passwords' },
   { id: 'cmd:ssh-hosts', title: 'SSH Quick Connect', subtitle: 'Connect to servers from ~/.ssh/config in Windows Terminal', category: 'Developer', icon: 'terminal', extensionId: 'ssh-hosts', keywords: ['ssh', 'server', 'remote', 'terminal', 'vps', 'host'], route: 'ssh-hosts' },
   { id: 'cmd:wsl', title: 'WSL Distros', subtitle: 'Open shells, home folders & VS Code for WSL distros; set default, terminate, shutdown', category: 'Developer', icon: 'terminal', extensionId: 'wsl', keywords: ['wsl', 'linux', 'ubuntu', 'debian', 'distro', 'bash', 'shell', 'subsystem'], route: 'wsl' },

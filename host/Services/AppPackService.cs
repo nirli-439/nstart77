@@ -145,7 +145,7 @@ public sealed class AppPackService
 
     // ---------------------------------------------------------------- install
 
-    private async Task<object> InstallAsync(string key, string name, string? wingetId, string? chocoId, Action<string, object?> broadcast)
+    public async Task<object> InstallAsync(string key, string name, string? wingetId, string? chocoId, Action<string, object?> broadcast)
     {
         if (wingetId != null && !SafeIdRegex.IsMatch(wingetId)) wingetId = null;
         if (chocoId != null && !SafeIdRegex.IsMatch(chocoId)) chocoId = null;

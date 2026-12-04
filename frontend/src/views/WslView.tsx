@@ -4,6 +4,7 @@ import { callBridge } from '../lib/bridge';
 import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import { WslOverview, wslAction } from '../lib/devLaunch';
 import type { ActionItem } from '../components/ActionPanel';
+import { ToolSetupBanner } from '../lib/requiredTools';
 
 interface Props {
   query: string;
@@ -108,6 +109,7 @@ export const WslView: React.FC<Props> = ({ query, selectedIndex, setSelectedInde
 
   return (
     <div className="ray-scroll">
+      <ToolSetupBanner ids={['wsl', 'windows-terminal', 'vscode']} showToast={showToast} title="Recommended tools for WSL" />
       <div className="ray-section-title" style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
         <span>WSL Distros</span>
         <span style={{ opacity: 0.6, fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

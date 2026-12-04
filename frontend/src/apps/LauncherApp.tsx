@@ -94,6 +94,22 @@ const GENERIC_USAGE_PREFIXES = ['ql:', 'sn:', 'note:', 'script:', 'ssh:', 'proje
 const SUGGESTED_MAX = 6;
 const RECENT_MAX = 5;
 const COMPACT_SUGGESTIONS_MAX = 5;
+/**
+ * Native launcher-window heights (DIPs). These mirror the CSS exactly (tokens.css, raycast.css,
+ * lookAndFeel.css): change one, change the other, or compact mode gets clipped or padded.
+ *   shell border            1 top + 1 bottom                        = 2
+ *   search bar              --main-window-header-height             = 50 (comfortable 54)
+ *   suggestion strip        1 border + 4 + rows * row height + 4    = rows * 32 + 9 (comfortable 34)
+ *   favorites dock          1 border + 8 + 32 button + 8            = 49
+ */
+const LAUNCHER_METRICS = {
+  expandedHeight: 475,
+  shellBorder: 2,
+  favsDock: 49,
+  stripChrome: 9,
+  compact: { header: 50, stripRow: 32 },
+  comfortable: { header: 54, stripRow: 34 },
+} as const;
 
 function matchesActionShortcut(e: KeyboardEvent, shortcut?: string[]): boolean {
   if (!shortcut || shortcut.length === 0) return false;
@@ -1679,9 +1695,12 @@ export const LauncherApp: React.FC = () => {
   /** Keyboard navigation bound: in compact mode only the visible strip is navigable. */
   const navRootCount = isCompact ? compactSuggestRows.length : totalRootCount;
   useEffect(() => {
-    const strip = compactSuggestRows.length ? compactSuggestRows.length * 30 + 10 : 0;
-    callBridge('window.setHeight', { height: isCompact ? 62 + strip + (showCompactFavs ? 52 : 0) : 475 });
-  }, [isCompact, showCompactFavs, compactSuggestRows.length]);
+    const m = LAUNCHER_METRICS;
+    const d = settings.uiDensity === 'comfortable' ? m.comfortable : m.compact;
+    const strip = compactSuggestRows.length ? compactSuggestRows.length * d.stripRow + m.stripChrome : 0;
+    const compactHeight = m.shellBorder + d.header + strip + (showCompactFavs ? m.favsDock : 0);
+    callBridge('window.setHeight', { height: isCompact ? compactHeight : m.expandedHeight });
+  }, [isCompact, showCompactFavs, compactSuggestRows.length, settings.uiDensity]);
   useEffect(() => {
     if (route === 'root' && totalRootCount > 0 && selectedIndex >= totalRootCount) setSelectedIndex(totalRootCount - 1);
   }, [route, totalRootCount, selectedIndex]);

@@ -1,21 +1,29 @@
 /* Look & feel overrides driven by lib/lookAndFeel.ts (data-* attributes on <html>). */
 
-/* ---- UI density ---- */
+/* ---- UI density ----
+   'compact' (default) uses the base sizes in tokens.css / raycast.css: 50px bar, 34px rows.
+   'comfortable' is a little roomier: 54px bar, 38px rows, 34px compact-strip rows.
+   LauncherApp.tsx LAUNCHER_METRICS mirrors the bar/strip heights for the native window. */
+html[data-density='comfortable'] {
+  --main-window-header-height: 54px;
+  --main-window-footer-height: 40px;
+  --compact-suggest-row-height: 34px;
+}
 html[data-density='comfortable'] .ray-row {
-  height: 42px;
-  padding: 0 11px;
-  gap: 11px;
+  height: 38px;
+  padding: 0 10px;
+  gap: 10px;
 }
 html[data-density='comfortable'] .ray-row-icon {
-  width: 26px;
-  height: 26px;
-}
-html[data-density='comfortable'] .ray-row-icon img {
   width: 24px;
   height: 24px;
 }
+html[data-density='comfortable'] .ray-row-icon img {
+  width: 22px;
+  height: 22px;
+}
 html[data-density='comfortable'] .ray-section-title {
-  padding: 10px 11px 4px;
+  padding: 8px 10px 3px;
 }
 
 /* ---- Corner radius (only when the user overrides the theme default) ---- */

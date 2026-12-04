@@ -283,8 +283,9 @@ public partial class MainWindow : Window
 
     public void SetLauncherHeight(double height)
     {
-        var clamped = Math.Clamp(height, 64, 620);
-        if (Math.Abs(Height - clamped) > 1)
+        // Min is below the smallest compact bar (2px border + 50px search bar) so it is never padded.
+        var clamped = Math.Clamp(height, 48, 620);
+        if (Math.Abs(Height - clamped) > 0.5)
             Height = clamped;
     }
 

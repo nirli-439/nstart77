@@ -33,18 +33,19 @@ html, body, #root {
 
 /* Search Header */
 .ray-header {
-  height: 58px;
-  padding: 0 16px;
+  height: var(--main-window-header-height);
+  padding: 0 16px 0 17px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   border-bottom: 1px solid var(--color-border-separator);
   flex-shrink: 0;
 }
 
+/* Compact mode keeps the exact bar height (it used to be height: 100%, which stretched the
+   search block over the whole window and pushed the suggestion strip / dock out of view). */
 .ray-shell.is-compact .ray-header {
   border-bottom: none;
-  height: 100%;
 }
 
 /* Boot Loading Screen */
@@ -152,14 +153,16 @@ html, body, #root {
 .ray-search-input {
   flex: 1;
   min-width: 0;
-  height: 36px;
+  height: 32px;
+  padding: 0;
   border: none;
   outline: none;
   background: transparent;
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: calc(16px * var(--font-scale));
+  font-size: calc(17px * var(--font-scale));
   font-weight: 400;
+  line-height: 32px;
 }
 
 .ray-search-input::placeholder {
@@ -606,7 +609,7 @@ html, body, #root {
 /* Footer Action Bar */
 .ray-footer {
   height: var(--main-window-footer-height);
-  padding: 0 10px 0 14px;
+  padding: 0 8px 0 16px;
   border-top: 1px solid var(--color-border-separator);
   background: rgba(0, 0, 0, 0.14);
   display: flex;
@@ -678,7 +681,7 @@ html, body, #root {
 .ray-action-popover {
   position: absolute;
   right: 10px;
-  bottom: 48px;
+  bottom: calc(var(--main-window-footer-height) + 8px);
   width: 330px;
   max-height: 330px;
   background: var(--panel-bg);
@@ -761,7 +764,7 @@ html, body, #root {
 .ray-tour-card {
   position: absolute;
   left: 14px;
-  bottom: 48px;
+  bottom: calc(var(--main-window-footer-height) + 8px);
   width: 390px;
   max-width: calc(100% - 28px);
   padding: 13px 15px 12px;
@@ -1298,25 +1301,33 @@ select.ray-input option {
 
 /* Compact Mode Favorites Dock */
 .ray-compact-favs {
+  /* Fixed 49px (1 border + 8 + 32 + 8) so the native window height formula stays exact. */
+  height: 49px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px 10px;
+  padding: 8px 16px;
   border-top: 1px solid var(--fg-10);
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.ray-compact-favs::-webkit-scrollbar {
+  display: none;
 }
 
-/* Compact mode: usage-based suggestions strip (30px rows) */
+/* Compact mode: usage-based suggestions strip. Height = 1 border + 4 + rows + 4. */
 .ray-compact-suggest {
   flex-shrink: 0;
-  padding: 4px 8px 6px;
+  padding: 4px 8px;
   border-top: 1px solid var(--fg-10);
   display: flex;
   flex-direction: column;
 }
 
 .ray-compact-suggest-row {
-  height: 30px;
+  height: var(--compact-suggest-row-height);
+  flex-shrink: 0;
   padding: 0 8px;
   border-radius: 6px;
   display: flex;
@@ -1370,8 +1381,8 @@ select.ray-input option {
 }
 
 .ray-compact-fav-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
   border: 1px solid var(--fg-10);
   background: rgba(255, 255, 255, 0.04);

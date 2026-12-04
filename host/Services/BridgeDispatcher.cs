@@ -265,6 +265,8 @@ public sealed class BridgeDispatcher
                         TipsAssistantService.Current?.ApplyEnabled(val != "false");
                     else if (key is TipsAssistantService.SizeSettingKey or TipsAssistantService.PositionSettingKey)
                         TipsAssistantService.Current?.ApplyAppearance();
+                    else if (key.StartsWith(Services.Activity.ActivityHub.EnabledKey, StringComparison.Ordinal) || key == "herdrEnabled")
+                        Services.Activity.ActivityHub.Current?.ReconcileSoon();
                     else if (key == "replaceAltTab")
                         _winKey.SetAltTabEnabled(val == "true");
                     else if (key == "replaceSnippingTool")
@@ -334,6 +336,14 @@ public sealed class BridgeDispatcher
             case "tips.showNow":
                 TipsAssistantService.Current?.ShowNow();
                 return new { ok = TipsAssistantService.Current != null };
+
+            // App activity (Nova celebrates when a recognized app finishes something): kind = done | needsInput | failed | multi
+            case "tips.previewActivity":
+                TipsAssistantService.Current?.PreviewActivity(GetString(p, "kind"));
+                return new { ok = TipsAssistantService.Current?.IsEnabled == true };
+
+            case "tips.activityStatus":
+                return Services.Activity.ActivityHub.Current?.GetStatus() ?? new { enabled = false, sources = Array.Empty<object>() };
 
             case "themes.upsert":
                 {

@@ -1506,7 +1506,7 @@ public sealed class DictationService : IDisposable
     }
 
     /// <summary>Soft sine blips (~75 ms each) with a quick attack and exponential decay.</summary>
-    private static byte[] BuildChime(double[] freqs)
+    internal static byte[] BuildChime(double[] freqs)
     {
         const int rate = 44100;
         var noteLen = (int)(rate * 0.075);

@@ -185,6 +185,60 @@
             </Path>
         </Grid>
 
+        <!-- App-activity "thought cloud" (task finished / needs you). Click runs the event's Open action.
+             The puffy outline is generated in code for the cloud's actual size (BuildCloud). -->
+        <Grid x:Name="CloudHost"
+              Grid.Column="0"
+              VerticalAlignment="Bottom"
+              HorizontalAlignment="Right"
+              Margin="0,0,-12,48"
+              Visibility="Collapsed"
+              Cursor="Hand"
+              Background="Transparent"
+              RenderTransformOrigin="1,1"
+              MouseLeftButtonDown="Cloud_MouseDown"
+              MouseLeftButtonUp="Cloud_MouseUp">
+            <Grid.RenderTransform>
+                <ScaleTransform x:Name="CloudScale" ScaleX="1" ScaleY="1" />
+            </Grid.RenderTransform>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid x:Name="CloudBody" Grid.Row="0" MinWidth="178" MaxWidth="300" SizeChanged="CloudBody_SizeChanged">
+                <Path x:Name="CloudShape" Fill="#F71A1A22" Stroke="#9934D399" StrokeThickness="1.4" StrokeLineJoin="Round">
+                    <Path.Effect>
+                        <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.45" Color="#000000" />
+                    </Path.Effect>
+                </Path>
+                <StackPanel x:Name="CloudContent" Margin="26,20,26,19" VerticalAlignment="Center">
+                    <TextBlock x:Name="CloudHeadline" Text="Done!" Foreground="#4ADE80" FontSize="12" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="CloudTitle"
+                               Text=""
+                               Foreground="#F4F4F5"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis"
+                               LineHeight="18"
+                               MaxHeight="37"
+                               Margin="0,2,0,0" />
+                    <StackPanel x:Name="CloudItems" Margin="0,3,0,0" Visibility="Collapsed" />
+                    <TextBlock x:Name="CloudDetail" Text="" Foreground="#D4D4D8" FontSize="11.5" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="32" Margin="0,3,0,0" Visibility="Collapsed" />
+                    <TextBlock x:Name="CloudSubtitle" Text="" Foreground="#A1A1AA" FontSize="11" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+            <!-- Trailing thought circles, shrinking toward Nova's head -->
+            <Canvas x:Name="CloudTail" Grid.Row="1" Width="40" Height="24" HorizontalAlignment="Right" Margin="0,-6,6,0" RenderTransformOrigin="0.5,0.5">
+                <Canvas.RenderTransform>
+                    <ScaleTransform x:Name="CloudTailFlip" ScaleX="1" ScaleY="1" />
+                </Canvas.RenderTransform>
+                <Ellipse x:Name="CloudDot1" Canvas.Left="6" Canvas.Top="1" Width="12" Height="11" Fill="#F71A1A22" Stroke="#9934D399" StrokeThickness="1.3" />
+                <Ellipse x:Name="CloudDot2" Canvas.Left="21" Canvas.Top="11" Width="8" Height="7.5" Fill="#F71A1A22" Stroke="#9934D399" StrokeThickness="1.2" />
+                <Ellipse x:Name="CloudDot3" Canvas.Left="32" Canvas.Top="18" Width="5" Height="5" Fill="#F71A1A22" Stroke="#9934D399" StrokeThickness="1.1" />
+            </Canvas>
+        </Grid>
+
         <!-- Mascot host: un-transformed outer box, so its ActualWidth/Height is the on-screen (scaled) size -->
         <Border x:Name="MascotHost" Grid.Column="1" VerticalAlignment="Bottom">
             <Grid Width="96">
@@ -192,7 +246,8 @@
                     <ScaleTransform x:Name="SizeScale" ScaleX="1" ScaleY="1" />
                 </Grid.LayoutTransform>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="22" />
+                    <!-- Headroom: the hover hint sits at its bottom; the "Done!" jump and the held check badge rise into it (transparent = click-through) -->
+                    <RowDefinition Height="62" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
@@ -229,7 +284,10 @@
                     <!-- Ground shadow (shrinks as the body bobs up) -->
                     <Ellipse x:Name="GroundShadow" Canvas.Left="16" Canvas.Top="86" Width="48" Height="8" Fill="#55000000" RenderTransformOrigin="0.5,0.5">
                         <Ellipse.RenderTransform>
-                            <ScaleTransform x:Name="ShadowScale" ScaleX="1" ScaleY="1" />
+                            <TransformGroup>
+                                <ScaleTransform x:Name="ShadowScale" ScaleX="1" ScaleY="1" />
+                                <ScaleTransform x:Name="ShadowJump" ScaleX="1" ScaleY="1" />
+                            </TransformGroup>
                         </Ellipse.RenderTransform>
                     </Ellipse>
 
@@ -237,8 +295,10 @@
                         <Canvas.RenderTransform>
                             <TransformGroup>
                                 <ScaleTransform x:Name="PerkScale" ScaleX="1" ScaleY="1" />
+                                <ScaleTransform x:Name="SquashScale" ScaleX="1" ScaleY="1" />
                                 <TranslateTransform x:Name="BobTranslate" Y="0" />
                                 <TranslateTransform x:Name="BounceTranslate" Y="0" />
+                                <TranslateTransform x:Name="JumpTranslate" Y="0" />
                             </TransformGroup>
                         </Canvas.RenderTransform>
 
@@ -260,7 +320,7 @@
                         </Path>
 
                         <!-- Little arms -->
-                        <Ellipse Canvas.Left="4" Canvas.Top="50" Width="14" Height="10" Fill="#8B5CF6" RenderTransformOrigin="0.5,0.5">
+                        <Ellipse x:Name="LeftArm" Canvas.Left="4" Canvas.Top="50" Width="14" Height="10" Fill="#8B5CF6" RenderTransformOrigin="0.5,0.5">
                             <Ellipse.RenderTransform>
                                 <RotateTransform Angle="-30" />
                             </Ellipse.RenderTransform>
@@ -270,6 +330,18 @@
                                 <RotateTransform x:Name="WaveRotate" Angle="-25" />
                             </Ellipse.RenderTransform>
                         </Ellipse>
+                        <!-- Raised arm that holds the check badge (only during an app-activity celebration).
+                             Mirrored to the other hand when the cloud sits on Nova's right (HoldArmFlip). -->
+                        <Canvas x:Name="HoldArmLayer" IsHitTestVisible="False">
+                            <Canvas.RenderTransform>
+                                <ScaleTransform x:Name="HoldArmFlip" CenterX="40" ScaleX="1" />
+                            </Canvas.RenderTransform>
+                            <Ellipse x:Name="HoldArm" Canvas.Left="60" Canvas.Top="41.5" Width="24" Height="10" Fill="#D946EF" Stroke="#B026C9" StrokeThickness="0.8" Opacity="0" RenderTransformOrigin="0,0.5">
+                                <Ellipse.RenderTransform>
+                                    <RotateTransform x:Name="HoldArmRotate" Angle="-58" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                        </Canvas>
 
                         <!-- Body -->
                         <Ellipse Canvas.Left="10" Canvas.Top="22" Width="60" Height="62">
@@ -312,7 +384,57 @@
                         <!-- Cheeks + smile -->
                         <Ellipse Canvas.Left="20" Canvas.Top="60" Width="8" Height="5" Fill="#66F472B6" />
                         <Ellipse Canvas.Left="53" Canvas.Top="60" Width="8" Height="5" Fill="#66F472B6" />
-                        <Path Data="M 35,65 Q 40.5,70 46,65" Stroke="#1E1B4B" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Path x:Name="Smile" Data="M 35,65 Q 40.5,70 46,65" Stroke="#1E1B4B" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+
+                        <!-- Celebration face: happy "^ ^" eyes and an open grin (cross-faded with the normal eyes / smile) -->
+                        <Canvas x:Name="HappyEyes" Opacity="0" IsHitTestVisible="False">
+                            <Path Data="M 27.5,55 Q 32.5,45.5 37.5,55" Stroke="#1E1B4B" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            <Path Data="M 43.5,55 Q 48.5,45.5 53.5,55" Stroke="#1E1B4B" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Canvas>
+                        <Canvas x:Name="HappyMouth" Opacity="0" IsHitTestVisible="False">
+                            <Path Data="M 34.5,63.5 Q 40.5,64.8 46.5,63.5 Q 46,72 40.5,72.2 Q 35,72 34.5,63.5 Z" Fill="#1E1B4B" StrokeLineJoin="Round" />
+                            <Path Data="M 37.2,69.6 Q 40.5,67.4 43.8,69.6 Q 42.6,71.6 40.5,71.7 Q 38.4,71.6 37.2,69.6 Z" Fill="#F472B6" />
+                        </Canvas>
+
+                        <!-- The badge Nova holds up: green check (Done), amber "!" (needs you) or red "x" (failed) -->
+                        <Canvas x:Name="BadgeLayer" IsHitTestVisible="False">
+                        <Canvas.RenderTransform>
+                            <ScaleTransform x:Name="BadgeLayerFlip" CenterX="40" ScaleX="1" />
+                        </Canvas.RenderTransform>
+                        <Canvas x:Name="CheckBadge" Canvas.Left="63" Canvas.Top="3" Width="26" Height="26" Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                            <Canvas.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="BadgeScale" ScaleX="0" ScaleY="0" />
+                                    <RotateTransform x:Name="BadgeRotate" Angle="0" />
+                                    <!-- cancels the body's squash & stretch so the badge stays round -->
+                                    <ScaleTransform x:Name="BadgeCounter" ScaleX="1" ScaleY="1" />
+                                </TransformGroup>
+                            </Canvas.RenderTransform>
+                            <Ellipse x:Name="BadgeDisc" Width="26" Height="26" StrokeThickness="2" Stroke="#F0FDF4">
+                                <Ellipse.Fill>
+                                    <LinearGradientBrush x:Name="BadgeFill" StartPoint="0.2,0" EndPoint="0.8,1">
+                                        <GradientStop x:Name="BadgeStop1" Color="#4ADE80" Offset="0" />
+                                        <GradientStop x:Name="BadgeStop2" Color="#16A34A" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Ellipse.Fill>
+                                <Ellipse.Effect>
+                                    <DropShadowEffect x:Name="BadgeGlow" BlurRadius="10" ShadowDepth="0" Color="#22C55E" Opacity="0.85" />
+                                </Ellipse.Effect>
+                            </Ellipse>
+                            <Canvas Width="26" Height="26">
+                            <Canvas.RenderTransform>
+                                <!-- keeps the glyph readable when the badge layer is mirrored -->
+                                <ScaleTransform x:Name="GlyphFlip" CenterX="13" ScaleX="1" />
+                            </Canvas.RenderTransform>
+                            <Path x:Name="GlyphCheck" Data="M 7.6,13.6 L 11.4,17.4 L 18.6,9.4" Stroke="White" StrokeThickness="3.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                            <Canvas x:Name="GlyphBang" Visibility="Collapsed">
+                                <Path Data="M 13,7 L 13,14.6" Stroke="White" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                <Ellipse Canvas.Left="11.2" Canvas.Top="17.2" Width="3.6" Height="3.6" Fill="White" />
+                            </Canvas>
+                            <Path x:Name="GlyphCross" Visibility="Collapsed" Data="M 9.2,9.2 L 16.8,16.8 M 16.8,9.2 L 9.2,16.8" Stroke="White" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Canvas>
+                        </Canvas>
+                        </Canvas>
 
                         <!-- Unread badge (missed notifications); click it to review them -->
                         <Border x:Name="Badge"
@@ -329,6 +451,22 @@
                                 ToolTip="Missed notifications: click to view"
                                 MouseLeftButtonDown="Badge_MouseDown"
                                 MouseLeftButtonUp="Badge_MouseUp" />
+                    </Canvas>
+
+                    <!-- Landing sparkles (celebration only) -->
+                    <Canvas x:Name="Sparkles" IsHitTestVisible="False">
+                        <Path x:Name="Spark1" Canvas.Left="3" Canvas.Top="38" Opacity="0" Fill="#FDE047" Data="M 0,-6 Q 1,-1 6,0 Q 1,1 0,6 Q -1,1 -6,0 Q -1,-1 0,-6 Z">
+                            <Path.RenderTransform><ScaleTransform x:Name="SparkScale1" ScaleX="0" ScaleY="0" /></Path.RenderTransform>
+                        </Path>
+                        <Path x:Name="Spark2" Canvas.Left="76" Canvas.Top="60" Opacity="0" Fill="#86EFAC" Data="M 0,-5 Q 0.8,-0.8 5,0 Q 0.8,0.8 0,5 Q -0.8,0.8 -5,0 Q -0.8,-0.8 0,-5 Z">
+                            <Path.RenderTransform><ScaleTransform x:Name="SparkScale2" ScaleX="0" ScaleY="0" /></Path.RenderTransform>
+                        </Path>
+                        <Path x:Name="Spark3" Canvas.Left="10" Canvas.Top="74" Opacity="0" Fill="#C4B5FD" Data="M 0,-4 Q 0.7,-0.7 4,0 Q 0.7,0.7 0,4 Q -0.7,0.7 -4,0 Q -0.7,-0.7 0,-4 Z">
+                            <Path.RenderTransform><ScaleTransform x:Name="SparkScale3" ScaleX="0" ScaleY="0" /></Path.RenderTransform>
+                        </Path>
+                        <Path x:Name="Spark4" Canvas.Left="24" Canvas.Top="14" Opacity="0" Fill="#FDE047" Data="M 0,-4.5 Q 0.8,-0.8 4.5,0 Q 0.8,0.8 0,4.5 Q -0.8,0.8 -4.5,0 Q -0.8,-0.8 0,-4.5 Z">
+                            <Path.RenderTransform><ScaleTransform x:Name="SparkScale4" ScaleX="0" ScaleY="0" /></Path.RenderTransform>
+                        </Path>
                     </Canvas>
 
                     <!-- Sleepy "z" (only animates while Nova naps) -->

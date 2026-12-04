@@ -1,7 +1,10 @@
+using System.IO;
+using System.Media;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Threading;
+using RaycastPersonal.Services.Activity;
 using RaycastPersonal.Windows;
 using Application = System.Windows.Application;
 
@@ -156,7 +159,7 @@ public sealed class TipsAssistantService
     {
         if (!IsEnabled) { _chatTimer.Stop(); return; }
         if (_window == null || !_window.IsVisible || _hiddenForFullscreen) return;
-        if (_window.IsShowingBubble || _isLauncherVisible()) return;
+        if (_window.IsShowingBubble || _window.IsCelebrating || _isLauncherVisible()) return;
         var now = DateTime.Now;
 
         if (!_namePromptTried && _persona.NeedsNamePrompt)
@@ -192,7 +195,7 @@ public sealed class TipsAssistantService
 
     private void OnWokeUp(TimeSpan slept)
     {
-        if (_window == null || _window.IsShowingBubble || _showingNote) return;
+        if (_window == null || _window.IsShowingBubble || _window.IsCelebrating || _showingNote) return;
         if (slept < TimeSpan.FromMinutes(15) || DateTime.Now - _lastWakeLineAt < TimeSpan.FromHours(2)) return;
         if (!_persona.PersonalityEnabled || TipsSnoozedUntil != null || _isLauncherVisible() || IsUserBusy()) return;
         _lastWakeLineAt = DateTime.Now;
@@ -203,6 +206,7 @@ public sealed class TipsAssistantService
     private void ShowChat(NovaLine line, bool attention = false)
     {
         if (_window == null) return;
+        InterruptCelebration();
         _currentTip = null;
         _lastBubbleAt = DateTime.Now;
         _window.ShowBubble(line.Title, line.Text, null, false, null, ChatDuration, attention, line.Rtl);
@@ -213,6 +217,7 @@ public sealed class TipsAssistantService
     {
         _window ??= CreateWindow();
         if (!_window.IsVisible) return;
+        InterruptCelebration();
         if (_showingNote)
         {
             // Keep the notes for later (badge), like a manual tip request does.
@@ -269,7 +274,9 @@ public sealed class TipsAssistantService
         {
             if (_window.IsVisible)
             {
-                // The note on screen (if any) stays queued and comes back when Nova does.
+                // The note on screen (if any) stays queued and comes back when Nova does;
+                // a celebration in progress becomes a missed note (badge).
+                InterruptCelebration();
                 _showingNote = false;
                 _currentTip = null;
                 StopSpeaking();
@@ -311,6 +318,8 @@ public sealed class TipsAssistantService
 
             // Don't yank the name box away mid-typing: the note waits (badge) until the prompt closes.
             if (_window.IsNamePromptActive) { UpdateBadge(); return; }
+            // Nor cut a celebration short: the note shows right after it.
+            if (_window.IsCelebrating) { UpdateBadge(); return; }
 
             if (_showingNote)
             {
@@ -368,7 +377,9 @@ public sealed class TipsAssistantService
     /// <summary>Re-shows notifications that were missed (timed out, or arrived during a fullscreen app).</summary>
     public void ShowMissed() => OnUi(() =>
     {
-        if (_window == null || _missed.Count == 0) return;
+        if (_window == null) return;
+        InterruptCelebration();
+        if (_missed.Count == 0) return;
         _queue.AddRange(_missed);
         _missed.Clear();
         if (!_window.IsVisible) { UpdateBadge(); return; }
@@ -407,6 +418,11 @@ public sealed class TipsAssistantService
     /// <summary>Starts the schedule (call once on the UI thread after startup).</summary>
     public void Start()
     {
+        if (Activity == null)
+        {
+            Activity = ActivityHub.CreateDefault(_db, () => IsEnabled, Celebrate);
+            Activity.Start();
+        }
         _timer.Interval = FirstDelay;
         if (IsEnabled)
         {
@@ -450,6 +466,7 @@ public sealed class TipsAssistantService
                 _presenceTimer.Start();
                 if (!_chatTimer.IsEnabled) _chatTimer.Start();
                 UpdatePresence();
+                Activity?.ReconcileSoon();
             }
             else
             {
@@ -460,8 +477,11 @@ public sealed class TipsAssistantService
                 _showingNote = false;
                 _queue.Clear();
                 _missed.Clear();
+                _activityQueue.Clear();
+                _celebratingNow = null;
                 _window?.SetBadge(0);
                 _window?.HideImmediately();
+                Activity?.ReconcileSoon();
             }
         });
     }
@@ -517,7 +537,7 @@ public sealed class TipsAssistantService
             return;
         }
 
-        if (IsUserBusy() || _isLauncherVisible() || IsVisible || _hiddenForFullscreen)
+        if (IsUserBusy() || _isLauncherVisible() || IsVisible || _hiddenForFullscreen || _window?.IsCelebrating == true)
         {
             _timer.Interval = BusyRetry;
             return;
@@ -530,6 +550,7 @@ public sealed class TipsAssistantService
     private void ShowNextTip()
     {
         _window ??= CreateWindow();
+        InterruptCelebration();
         if (_showingNote)
         {
             // A manual tip request wins over the note on screen; keep the notes for later (badge).
@@ -554,6 +575,7 @@ public sealed class TipsAssistantService
         w.SetSavedPosition(_db.GetSetting(PositionSettingKey));
         w.MascotClicked += () =>
         {
+            if (w.IsCelebrating) w.EndCelebration();
             if (!_showingNote && w.IsShowingBubble) { _currentTip = null; w.HideBubble(); }
             StopSpeaking();
             _openLauncher(null);
@@ -599,7 +621,195 @@ public sealed class TipsAssistantService
             FinishNamePrompt(null);
         };
         w.WokeUp += OnWokeUp;
+        w.CelebrationClicked += () =>
+        {
+            var open = _celebratingNow?.LastOrDefault(e => e.OnOpen != null)?.OnOpen;
+            try { (open ?? (() => _openLauncher(null)))(); } catch { }
+        };
+        w.CelebrationEnded += () =>
+        {
+            _celebratingNow = null;
+            // A short breather between back-to-back celebrations.
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(_activityQueue.Count > 0 ? 450 : 1) };
+            t.Tick += (_, _) => { t.Stop(); StartNextCelebration(); };
+            t.Start();
+        };
         return w;
+    }
+
+    // ---------- App activity: an app Nova recognizes finished something (see Services/Activity) ----------
+
+    /// <summary>Watches apps (Herdr agents, ...) and feeds <see cref="Celebrate"/>. Created by <see cref="Start"/>.</summary>
+    public ActivityHub? Activity { get; private set; }
+
+    private readonly List<ActivityEvent> _activityQueue = new();
+    private List<ActivityEvent>? _celebratingNow;
+    private static byte[]? _doneWav, _needsWav, _failWav;
+
+    /// <summary>
+    /// Nova jumps, holds up a green check (amber "!" when the app needs the user) and shows the task in a
+    /// thought cloud. Several events in a row are queued (the current one is cut short) and, if they pile
+    /// up, celebrated together ("3 tasks done"). While snoozed, busy (fullscreen, presentation, quiet hours)
+    /// or hidden, nothing jumps: the event becomes a missed note behind the badge.
+    /// </summary>
+    public void Celebrate(ActivityEvent e) => OnUi(() => CelebrateCore(e, preview: false));
+
+    /// <summary>Plays a sample celebration (Settings / Nova menu / <c>tips.previewActivity</c>): ignores snooze and the busy check.</summary>
+    public void PreviewActivity(string? kind) => OnUi(() =>
+    {
+        void Sample(ActivityKind k, string title, string? detail) =>
+            CelebrateCore(new ActivityEvent("Herdr", "Claude Code", title, detail, k, () => _openLauncher(null)) { Key = "preview:" + title }, preview: true);
+        switch ((kind ?? "done").Trim().ToLowerInvariant())
+        {
+            case "needsinput" or "needs-input" or "blocked":
+                Sample(ActivityKind.NeedsInput, "Refactor the settings page", "Needs your approval in my-project");
+                break;
+            case "failed" or "error":
+                Sample(ActivityKind.Failed, "Run the test suite", "in my-project");
+                break;
+            case "multi" or "batch":
+                Sample(ActivityKind.Done, "Fix the login redirect loop", "in web-app");
+                Sample(ActivityKind.Done, "Write release notes for v2.1", "in docs");
+                Sample(ActivityKind.NeedsInput, "Migrate the database schema", "Needs your approval in api");
+                break;
+            default:
+                Sample(ActivityKind.Done, "Add dark mode to the settings page", "in my-project");
+                break;
+        }
+    });
+
+    private void CelebrateCore(ActivityEvent e, bool preview)
+    {
+        if (!IsEnabled) return;
+        _window ??= CreateWindow();
+        if (preview)
+        {
+            if (!_window.IsVisible && !_hiddenForFullscreen) _window.ShowIdle();
+        }
+        else
+        {
+            UpdatePresence();
+        }
+        // Quiet: snoozed, busy, hidden for a fullscreen app, or the user is typing their name. Badge only.
+        bool quiet = !_window.IsVisible || _hiddenForFullscreen || _window.IsNamePromptActive
+                     || (!preview && (TipsSnoozedUntil != null || IsUserBusy()));
+        if (quiet)
+        {
+            AddMissedActivity(e);
+            return;
+        }
+        _activityQueue.Add(e);
+        if (_window.IsCelebrating)
+        {
+            // One is on screen: let it finish sooner; the rest follow (collapsed if several).
+            _window.HurryCelebration();
+            return;
+        }
+        StartNextCelebration();
+    }
+
+    private void StartNextCelebration()
+    {
+        if (_window == null) return;
+        if (_activityQueue.Count == 0 || !_window.IsVisible)
+        {
+            foreach (var left in _activityQueue) AddMissedActivity(left);
+            _activityQueue.Clear();
+            _celebratingNow = null;
+            // Notes that arrived during the celebration.
+            if (_window.IsVisible && _queue.Count > 0 && !_showingNote && !_window.IsShowingBubble)
+            {
+                _batchShown = 0;
+                ShowCurrentNote(attention: false);
+            }
+            return;
+        }
+        var batch = _activityQueue.ToList();
+        _activityQueue.Clear();
+        if (_showingNote)
+        {
+            // The note waits in the queue (badge) and comes back after the celebration.
+            _showingNote = false;
+            StopSpeaking();
+        }
+        _currentTip = null;
+        _celebratingNow = batch;
+        _lastBubbleAt = DateTime.Now;
+        var spec = BuildCelebration(batch);
+        _window.Celebrate(spec);
+        PlayActivitySound(spec.Kind);
+        UpdateBadge();
+    }
+
+    /// <summary>Something else needs the bubble now: the celebration (and anything queued) goes behind the badge.</summary>
+    private void InterruptCelebration()
+    {
+        if (_celebratingNow == null && _activityQueue.Count == 0) return;
+        foreach (var e in (_celebratingNow ?? new List<ActivityEvent>()).Concat(_activityQueue).ToList()) AddMissedActivity(e);
+        _celebratingNow = null;
+        _activityQueue.Clear();
+        _window?.CancelCelebration();
+        UpdateBadge();
+    }
+
+    private TipsAssistantWindow.CelebrationSpec BuildCelebration(List<ActivityEvent> batch)
+    {
+        static string Sub(List<ActivityEvent> es) =>
+            string.Join(" · ", es.Select(x => x.AppName).Distinct().Take(2).Concat(es.Select(x => x.Source).Distinct().Take(2)));
+
+        if (batch.Count == 1)
+        {
+            var e = batch[0];
+            var name = _persona.UserName;
+            string headline = e.Kind switch
+            {
+                ActivityKind.NeedsInput => $"{e.AppName} needs you",
+                ActivityKind.Failed => $"{e.AppName} hit a snag",
+                _ => name.Length > 0 && _rng.Next(3) == 0 ? $"Done, {name}!" : "Done!",
+            };
+            var title = string.IsNullOrWhiteSpace(e.TaskTitle) ? e.AppName : e.TaskTitle;
+            return new(e.Kind, headline, title, null, e.Detail, Sub(batch), TipsAssistantWindow.CelebrationHold);
+        }
+
+        int n = batch.Count;
+        bool allDone = batch.All(x => x.Kind == ActivityKind.Done);
+        bool allNeed = batch.All(x => x.Kind == ActivityKind.NeedsInput);
+        string head = allDone ? $"{n} tasks done!" : allNeed ? $"{n} agents need you" : $"{n} updates";
+        var items = batch.Take(4).Select(x => (x.Kind, string.IsNullOrWhiteSpace(x.TaskTitle) ? x.AppName : x.TaskTitle)).ToList();
+        if (n > 4) items.Add((ActivityKind.Done, $"+{n - 4} more"));
+        var kind = batch.Any(x => x.Kind == ActivityKind.Done) ? ActivityKind.Done : batch[0].Kind;
+        var hold = TipsAssistantWindow.CelebrationHold + TimeSpan.FromSeconds(Math.Min(3, n - 1));
+        return new(kind, head, "", items, null, Sub(batch), hold);
+    }
+
+    private void AddMissedActivity(ActivityEvent e)
+    {
+        var title = e.Kind switch
+        {
+            ActivityKind.NeedsInput => $"{e.AppName} needs you",
+            ActivityKind.Failed => $"{e.AppName} hit a snag",
+            _ => $"Done: {e.AppName}",
+        };
+        var body = string.IsNullOrWhiteSpace(e.Detail) ? e.TaskTitle : $"{e.TaskTitle} ({e.Detail})";
+        _missed.Add(new NovaNote(title, body, e.OnOpen));
+        while (_missed.Count > MaxQueuedNotes) _missed.RemoveAt(0);
+        UpdateBadge();
+    }
+
+    private void PlayActivitySound(ActivityKind kind)
+    {
+        if ((_db.GetSetting(ActivityHub.SoundKey) ?? "true") == "false") return;
+        try
+        {
+            var wav = kind switch
+            {
+                ActivityKind.NeedsInput => _needsWav ??= DictationService.BuildChime(new[] { 880.0, 659.25 }),
+                ActivityKind.Failed => _failWav ??= DictationService.BuildChime(new[] { 392.0, 311.13 }),
+                _ => _doneWav ??= DictationService.BuildChime(new[] { 659.25, 783.99, 1046.5 }),
+            };
+            new SoundPlayer(new MemoryStream(wav)).Play();
+        }
+        catch { }
     }
 
     private System.Windows.Forms.ContextMenuStrip? _menu;
@@ -614,6 +824,7 @@ public sealed class TipsAssistantService
         if (_missed.Count > 0)
             menu.Items.Add(NovaMenu.Item(_missed.Count == 1 ? "Show missed notification" : $"Show {_missed.Count} missed notifications", ShowMissed));
         menu.Items.Add(NovaMenu.Item("Show a tip", ShowNow));
+        menu.Items.Add(NovaMenu.Item("Preview done animation", () => PreviewActivity("done")));
         if (TipsSnoozedUntil is { } until)
             menu.Items.Add(NovaMenu.Item($"Resume tips (snoozed until {until:HH:mm})", ResumeTips));
         else

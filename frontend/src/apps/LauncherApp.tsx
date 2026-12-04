@@ -59,6 +59,7 @@ import { ToolsView } from '../views/ToolsView';
 import { buildPasswordFallbackRow, buildPasswordRootRows, buildToolRootRows, usePasswordRootMatches } from '../lib/rootExtras';
 import { useRequiredTools } from '../lib/requiredTools';
 import { buildIndexRootRows, useRootIndex } from '../lib/rootIndex';
+import { buildHerdrRootRows, useHerdr } from '../lib/herdr';
 import { WslView } from '../views/WslView';
 import { buildWslRootRows, useWslRootDistros } from '../lib/devLaunch';
 import { EnvExplorerView } from '../views/EnvExplorerView';
@@ -87,6 +88,8 @@ interface RootRow {
   extraActions?: ActionItem[];
   hasInlineArg?: boolean;
   inlinePlaceholder?: string;
+  /** Tab key action; overrides hasInlineArg's Tab-runs-onExecute (e.g. Herdr: prompt an agent). */
+  onTab?: () => void;
   /** Usage hint shown on Suggested/Recent rows (e.g. "Often used around 9:00"). */
   hint?: string;
 }
@@ -946,13 +949,15 @@ export const LauncherApp: React.FC = () => {
     tasks: extensionStates['tasks-calendar'] !== false,
     containers: extensionStates['docker-wsl'] !== false,
   });
+  // Herdr spaces & agents in root search (lib/herdr.tsx).
+  const herdr = useHerdr(settings.herdrEnabled !== 'false');
   /** Masked input in the search bar (e.g. master password to unlock a vault from root search). */
-  const askSecret = useCallback((title: string, placeholder: string) => new Promise<string | null>((resolve) => {
+  const askSecret = useCallback((title: string, placeholder: string, secret = true) => new Promise<string | null>((resolve) => {
     setInlineArgVal('');
     setInlinePrompt({
       title,
       placeholder,
-      secret: true,
+      secret,
       onSubmit: (val) => {
         setInlinePrompt(null);
         setInlineArgVal('');
@@ -1233,6 +1238,7 @@ export const LauncherApp: React.FC = () => {
       if (q && extensionStates['passwords'] !== false) sink.push(...buildPasswordRootRows(pwRoot, showToast, openPasswords, q, askSecret));
       if (q) sink.push(...buildToolRootRows(q, reqTools, reqInstall, showToast));
       sink.push(...buildIndexRootRows(q, rootIndex, showToast, !q));
+      sink.push(...buildHerdrRootRows(q, herdr, { settings, showToast, askText: (t, p) => askSecret(t, p, false) }));
 
       // 4. Snippets in Root Search
       for (const sn of snippets) {
@@ -1661,7 +1667,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, settings.compactMode, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, settings.compactMode, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, settings.herdrEnabled, settings.herdrShowAgents, settings.herdrDefaultAgent, settings.herdrDefaultFolder]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({
@@ -1907,9 +1913,10 @@ export const LauncherApp: React.FC = () => {
       e.preventDefault();
       if (route === 'root') setSelectedIndex((i) => (navRootCount ? (i - 1 + navRootCount) % navRootCount : 0));
       else setSelectedIndex((i) => Math.max(0, i - 1));
-    } else if (e.key === 'Tab' && route === 'root' && currentRootRow?.hasInlineArg && !inlinePrompt) {
+    } else if (e.key === 'Tab' && route === 'root' && (currentRootRow?.onTab || currentRootRow?.hasInlineArg) && !inlinePrompt) {
       e.preventDefault();
-      currentRootRow.onExecute();
+      if (currentRootRow.onTab) currentRootRow.onTab();
+      else currentRootRow.onExecute();
     } else if (e.key === 'Enter' && !inlinePrompt) {
       const tag = document.activeElement?.tagName;
       if (tag === 'TEXTAREA' || tag === 'INPUT' && document.activeElement !== searchRef.current) return;

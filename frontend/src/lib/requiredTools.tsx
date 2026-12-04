@@ -18,7 +18,8 @@ export type ToolId =
   | 'wsl'
   | 'vscode'
   | 'windows-terminal'
-  | 'git';
+  | 'git'
+  | 'herdr';
 
 export interface ToolInfo {
   id: ToolId;
@@ -26,7 +27,7 @@ export interface ToolInfo {
   purpose: string;
   installed: boolean;
   path: string;
-  installer: 'winget' | 'npm' | 'manual';
+  installer: 'winget' | 'npm' | 'script' | 'manual';
   requires: string;
   homepage: string;
 }
@@ -123,7 +124,7 @@ export function toolStatusText(tool: ToolInfo | undefined, st: ToolInstallState 
   if (st?.installing) return st.line || `Installing ${tool.name}...`;
   if (st?.result && !st.result.ok) return `Install failed: ${st.result.message}`;
   if (tool.installed) return `Installed · ${tool.path}`;
-  const via = tool.installer === 'npm' ? 'npm (installs Node.js first if needed)' : tool.installer === 'winget' ? 'winget' : 'the official site';
+  const via = tool.installer === 'npm' ? 'npm (installs Node.js first if needed)' : tool.installer === 'winget' ? 'winget' : tool.installer === 'script' ? 'its official installer' : 'the official site';
   return `${tool.purpose} — not installed. Install with ${via}.`;
 }
 

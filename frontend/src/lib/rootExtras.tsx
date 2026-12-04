@@ -156,6 +156,7 @@ const TOOL_KEYWORDS: Record<ToolId, string[]> = {
   vscode: ['vscode', 'vs code', 'visual studio code'],
   'windows-terminal': ['windows terminal', 'terminal', 'wt'],
   git: ['git'],
+  herdr: ['herdr', 'herdr app', 'agent workspace'],
 };
 
 /** Suggests installing a missing tool when the query names it (e.g. "bitwarden", "claude code"). */

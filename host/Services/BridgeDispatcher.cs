@@ -32,6 +32,8 @@ public sealed class BridgeDispatcher
     private readonly AppPackService _appPacks = new();
     private RequiredToolsService? _toolsSvc;
     private RequiredToolsService Tools => _toolsSvc ??= new RequiredToolsService(_appPacks);
+    private HerdrService? _herdrSvc;
+    private HerdrService Herdr => _herdrSvc ??= new HerdrService(_db);
 
     private readonly Func<nint> _getMainHandle;
     private readonly Action _showLauncher;
@@ -780,6 +782,50 @@ public sealed class BridgeDispatcher
             case "gemini.voice":
                 {
                     var (ok, message) = await _gemini.StartVoiceAsync(_hideLauncher);
+                    return new { ok, message };
+                }
+
+            // Herdr (terminal workspaces for AI coding agents)
+            case "herdr.status":
+                return await Task.Run(() => Herdr.GetStatus());
+
+            case "herdr.list":
+                return await Herdr.ListAsync(GetBool(p, "force"));
+
+            case "herdr.open":
+                {
+                    var (ok, message) = await Herdr.OpenAsync(_hideLauncher);
+                    return new { ok, message };
+                }
+
+            case "herdr.selectSpace":
+                {
+                    var (ok, message) = await Herdr.SelectSpaceAsync(GetString(p, "id") ?? "", _hideLauncher);
+                    return new { ok, message };
+                }
+
+            case "herdr.focusAgent":
+                {
+                    var (ok, message) = await Herdr.FocusAgentAsync(GetString(p, "terminal") ?? "", _hideLauncher);
+                    return new { ok, message };
+                }
+
+            case "herdr.prompt":
+                {
+                    var (ok, message) = await Herdr.SendPromptAsync(GetString(p, "terminal") ?? "", GetString(p, "text") ?? "");
+                    return new { ok, message };
+                }
+
+            case "herdr.newSpace":
+                {
+                    // `argv` (string[]) wins; else `agent` = claude | codex | gemini | none.
+                    var argv = GetStringList(p, "argv", "__none__");
+                    if (argv.Count == 0)
+                    {
+                        var agent = (GetString(p, "agent") ?? _db.GetSetting("herdrDefaultAgent") ?? "claude").Trim().ToLowerInvariant();
+                        if (agent is "claude" or "codex" or "gemini") argv.Add(agent);
+                    }
+                    var (ok, message) = await Herdr.NewSpaceAsync(GetString(p, "name"), GetString(p, "folder"), argv.ToArray(), GetString(p, "task"), _hideLauncher);
                     return new { ok, message };
                 }
 

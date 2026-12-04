@@ -23,7 +23,8 @@ public sealed class RequiredToolsService
         string? WingetId = null,
         string? NpmPackage = null,
         string? RequiresId = null,
-        string? Homepage = null);
+        string? Homepage = null,
+        string? PsScriptUrl = null);
 
     private static string Local(params string[] parts) =>
         Path.Combine(new[] { Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) }.Concat(parts).ToArray());
@@ -64,6 +65,9 @@ public sealed class RequiredToolsService
         new("git", "Git", "Git project switching and branch info",
             new[] { "git.exe" }, new[] { @"C:\Program Files\Git\cmd\git.exe" },
             WingetId: "Git.Git", Homepage: "https://git-scm.com/"),
+        new("herdr", "Herdr", "Spaces and agents (Claude Code, Codex, Gemini) from Herdr",
+            new[] { "herdr-app.exe" }, new[] { Local("Programs", "herdr-app", "herdr-app.exe") },
+            Homepage: "https://herdr.dev/", PsScriptUrl: "https://releases.herdr.dev/app/install.ps1"),
     };
 
     private readonly AppPackService _appPacks;
@@ -96,7 +100,7 @@ public sealed class RequiredToolsService
                 purpose = t.Purpose,
                 installed = path != null,
                 path = path ?? "",
-                installer = t.WingetId != null ? "winget" : t.NpmPackage != null ? "npm" : "manual",
+                installer = t.WingetId != null ? "winget" : t.NpmPackage != null ? "npm" : t.PsScriptUrl != null ? "script" : "manual",
                 requires = t.RequiresId ?? "",
                 homepage = t.Homepage ?? ""
             };
@@ -125,6 +129,7 @@ public sealed class RequiredToolsService
             (bool Ok, string Message) res;
             if (t.WingetId != null) res = await InstallWingetAsync(t, Progress, broadcast);
             else if (t.NpmPackage != null) res = await InstallNpmAsync(t, Progress);
+            else if (t.PsScriptUrl != null) res = await InstallPsScriptAsync(t, Progress);
             else res = (false, t.Homepage != null ? $"No automatic installer. Download it from {t.Homepage}" : "No automatic installer");
 
             if (res.Ok && Locate(t) == null)
@@ -189,6 +194,47 @@ public sealed class RequiredToolsService
                 return (false, "npm install timed out after 10 minutes");
             }
             return p.ExitCode == 0 ? (true, $"{t.Name} installed") : (false, $"npm exited with code {p.ExitCode}");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Runs a vendor's official PowerShell installer (irm URL | iex). The URL is a constant
+    /// from <see cref="Tools"/>, never user input; arguments go through ArgumentList.
+    /// </summary>
+    private static async Task<(bool Ok, string Message)> InstallPsScriptAsync(ToolDef t, Action<string> progress)
+    {
+        progress($"Running the official {t.Name} installer...");
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+            foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", $"irm '{t.PsScriptUrl}' | iex" })
+                psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi)!;
+            p.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) progress(e.Data.Trim()); };
+            p.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) progress(e.Data.Trim()); };
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            try { await p.WaitForExitAsync(cts.Token); }
+            catch (OperationCanceledException)
+            {
+                try { p.Kill(true); } catch { }
+                return (false, "Installer timed out after 10 minutes");
+            }
+            return p.ExitCode == 0 ? (true, $"{t.Name} installed") : (false, $"Installer exited with code {p.ExitCode}");
         }
         catch (Exception ex)
         {

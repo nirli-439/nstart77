@@ -430,6 +430,11 @@ export const LauncherApp: React.FC = () => {
       } else if (p?.route === 'alttab:prev') {
         setRoute('switch-windows');
         setSwitcherTrigger((s) => ({ seq: s.seq + 1, mode: 'prev' }));
+      } else if (p?.route?.startsWith('query:')) {
+        // Pre-filled search (e.g. "Try it" from the tips assistant)
+        setRoute('root');
+        setChromeFilter('all');
+        setQuery(p.route.slice(6));
       } else if (p?.route?.startsWith('run:')) {
         const cmdId = p.route.slice(4);
         const cmd = PERSONAL_COMMANDS.find((c) => c.id === cmdId);

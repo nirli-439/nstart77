@@ -724,6 +724,18 @@ export const SettingsApp: React.FC = () => {
                   <Row title="New Software Notifications" desc="Notify when new apps or runnable shortcuts are installed on your device">
                     <Toggle checked={settings.notifyNewApps !== 'false'} onChange={(v) => updateSetting('notifyNewApps', String(v))} />
                   </Row>
+                  <Row title="Tips Assistant" desc="Nova, a little mascot near the taskbar, shares a tip about nstart77 now and then (never over fullscreen apps)">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <button
+                        className="ray-btn"
+                        disabled={settings.tipsAssistant === 'false'}
+                        onClick={() => { callBridge('tips.showNow').catch(() => {}); }}
+                      >
+                        Show a Tip
+                      </button>
+                      <Toggle checked={settings.tipsAssistant !== 'false'} onChange={(v) => updateSetting('tipsAssistant', String(v))} />
+                    </div>
+                  </Row>
                   <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">
                     <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
                   </Row>

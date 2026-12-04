@@ -605,8 +605,19 @@ public sealed class FileSearchService
         catch { }
     }
 
+    /// <summary>Expands %VARS% and a leading ~ so paths typed into root search ("~\Downloads", "%APPDATA%") resolve.</summary>
+    public static string ExpandUserPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return path ?? "";
+        var p = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+        if (p == "~" || p.StartsWith("~\\") || p.StartsWith("~/"))
+            p = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + p.Substring(1);
+        return p;
+    }
+
     public FilePreviewDto GetPreview(string path)
     {
+        path = ExpandUserPath(path);
         try
         {
             if (Directory.Exists(path))
@@ -678,6 +689,7 @@ public sealed class FileSearchService
 
     public bool OpenPath(string path)
     {
+        path = ExpandUserPath(path);
         try
         {
             Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
@@ -688,6 +700,7 @@ public sealed class FileSearchService
 
     public bool RevealInExplorer(string path)
     {
+        path = ExpandUserPath(path);
         try
         {
             if (Directory.Exists(path))
@@ -701,6 +714,7 @@ public sealed class FileSearchService
 
     public bool OpenInTerminal(string path)
     {
+        path = ExpandUserPath(path);
         try
         {
             var dir = Directory.Exists(path) ? path : (Path.GetDirectoryName(path) ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));

@@ -13,6 +13,7 @@ import {
 import { AiSettingsSection } from '../components/AiSettingsSection';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
 import { LookAndFeelSettings } from '../components/LookAndFeelSettings';
+import { SearchBarSettings } from '../components/SearchBarSettings';
 import { CURRENCY_CATALOG, DEFAULT_CURRENCIES, getEffectiveRate, parseCurrenciesSetting } from '../lib/calculator';
 import { PERSONAL_COMMANDS, PersonalCommandDef } from '../data/commands';
 
@@ -921,6 +922,8 @@ export const SettingsApp: React.FC = () => {
                     />
                   </Row>
                 </div>
+
+                <SearchBarSettings settings={settings} updateSetting={updateSetting} flash={flash} />
 
                 <LookAndFeelSettings
                   settings={settings}

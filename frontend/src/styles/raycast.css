@@ -169,6 +169,164 @@ html, body, #root {
   color: var(--color-text-tertiary);
 }
 
+/* Search field: scope chip + input (with ghost completion overlay) + clear button.
+   Fixed 32px tall so it never stretches the header (compact mode relies on that). */
+.ray-header {
+  position: relative;
+}
+
+.ray-header::after {
+  content: '';
+  position: absolute;
+  left: 17px;
+  right: 16px;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
+  pointer-events: none;
+}
+
+.ray-header:has(.ray-search-field.has-value)::after {
+  opacity: 0.55;
+}
+
+.ray-search-field {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ray-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+}
+
+.ray-search-field .ray-search-input {
+  width: 100%;
+  caret-color: var(--accent);
+}
+
+.ray-search-input[dir='rtl'] {
+  text-align: right;
+}
+
+.ray-search-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: inherit;
+  font-size: calc(17px * var(--font-scale));
+  font-weight: 400;
+  line-height: 32px;
+}
+
+.ray-search-ghost-typed {
+  color: transparent;
+}
+
+.ray-search-ghost-rest {
+  color: var(--color-text-tertiary);
+  opacity: 0.85;
+}
+
+.ray-search-ghost-kbd {
+  margin-left: 8px;
+  padding: 0 5px;
+  height: 17px;
+  line-height: 15px;
+  border-radius: 4px;
+  border: 1px solid var(--fg-10);
+  background: var(--fg-5);
+  color: var(--color-text-tertiary);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.ray-search-clear {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 99px;
+  border: none;
+  background: var(--fg-10);
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  animation: ray-pop-in 120ms ease-out;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.ray-search-clear:hover {
+  background: var(--fg-20);
+  color: var(--color-text-primary);
+}
+
+.ray-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  animation: ray-pop-in 140ms ease-out;
+}
+
+.ray-scope-chip-x {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ray-scope-chip-x:hover {
+  background: var(--fg-10);
+  color: var(--color-text-primary);
+}
+
+@keyframes ray-pop-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.ray-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.ray-color-swatch {
+  border-radius: 5px;
+}
+
 .ray-arg-pill {
   display: inline-flex;
   align-items: center;

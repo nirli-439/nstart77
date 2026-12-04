@@ -70,6 +70,10 @@ import { AiCommandsView } from '../views/AiCommandsView';
 import { buildAiRootRows, runRootAiCommand, setAiSettingsSnapshot } from '../lib/aiRootIntegration';
 import { formatUsedAgo, rankSuggestions, recentUses } from '../lib/suggestions';
 import { evaluateSmartCalc, useSmartAnswers } from '../lib/smartAnswers';
+import { findScope, settingOn } from '../lib/searchBar';
+import { buildSearchBarFallbackRows, buildSearchBarTopRows, searchBarFallbackLead, usePathProbe } from '../lib/searchBarRows';
+import { useSearchBarController } from '../lib/searchBarController';
+import { SearchBarField } from '../components/SearchBarField';
 
 interface RootRow {
   id: string;
@@ -237,6 +241,9 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
 
 export const LauncherApp: React.FC = () => {
   const [query, setQuery] = useState('');
+  /** Root search scope chip ("app ", "cmd ", ...) — see lib/searchBar.ts. */
+  const [scopeId, setScopeId] = useState<string | null>(null);
+  const recordHistoryRef = useRef<() => void>(() => {});
   const [route, setRoute] = useState<BuiltinRoute | 'root'>('root');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [launchingId, setLaunchingId] = useState<string | null>(null);
@@ -248,6 +255,7 @@ export const LauncherApp: React.FC = () => {
     launchBusyRef.current = true;
     setLaunchingId(row.id);
     if (GENERIC_USAGE_PREFIXES.some((p) => row.id.startsWith(p))) recordUseRef.current(row.id);
+    recordHistoryRef.current();
     try {
       await row.onExecute();
     } catch {
@@ -932,8 +940,8 @@ export const LauncherApp: React.FC = () => {
   );
   // Smart answers: Hebrew / natural-language phrasing falls back to a normalized calculator query.
   const calcResult = useMemo(
-    () => (route === 'root' ? evaluateSmartCalc(query, evalCalc) : null),
-    [route, query, evalCalc]
+    () => (route === 'root' && !scopeId ? evaluateSmartCalc(query, evalCalc) : null),
+    [route, query, evalCalc, scopeId]
   );
 
   const wslRootDistros = useWslRootDistros(extensionStates['wsl'] !== false);
@@ -967,11 +975,13 @@ export const LauncherApp: React.FC = () => {
     setQuery(term);
     setSelectedIndex(0);
   }, []);
+  const pathProbe = usePathProbe(route === 'root' && !scopeId ? query : '', settingOn(settings, 'searchPathDetect'));
   const rowDetails = useRowDetails(apps, games, frecency, settings.showResultDetails !== 'false');
 
   const rootItems = useMemo<RootRow[]>(() => {
     if (route !== 'root') return [];
     const q = query.trim();
+    const scopeDef = findScope(scopeId);
     const frecMap = new Map(frecency.map((f) => [f.itemId, f]));
     const ovMap = new Map(overrides.map((o) => [o.commandId, o]));
 
@@ -1185,11 +1195,11 @@ export const LauncherApp: React.FC = () => {
     // Rows normally reachable only via search. With an empty query they go into `pool`,
     // used solely to resolve Suggested/Recent ids (dropped if no usage history).
     const pool: RootRow[] = [];
-    const sink = q ? all : pool;
+    const sink = q || scopeDef ? all : pool;
     const buildPool = !q && frecency.length > 0;
 
     // 3. Quicklinks (only when searching or pinned)
-    if (q || buildPool) {
+    if (q || buildPool || scopeDef) {
       for (const ql of quicklinks) {
         const m = fuzzyMatch(q, ql.name, [ql.link, 'quicklink']);
         if (!m) continue;
@@ -1402,10 +1412,24 @@ export const LauncherApp: React.FC = () => {
         : [...pinned, ...suggested, ...recent, ...rest];
     }
 
-    const trimmed = ordered.slice(0, q ? 45 : 35);
+    if (scopeDef?.match) ordered = ordered.filter(scopeDef.match);
+    const trimmed = ordered.slice(0, q || scopeDef ? 45 : 35);
+    if (scopeDef && q && trimmed.length === 0) {
+      trimmed.push({
+        id: 'scope:everywhere',
+        title: `Search everywhere for “${q}”`,
+        subtitle: `No ${scopeDef.label.toLowerCase()} match — remove the ${scopeDef.label} filter`,
+        section: 'Suggestions',
+        tag: 'Search',
+        score: 0,
+        icon: <Search size={15} />,
+        primaryLabel: 'Search Everywhere',
+        onExecute: () => setScopeId(null),
+      });
+    }
 
     // Raycast-style "Use <query> with..." fallback actions when typing
-    if (q) {
+    if (q && !scopeDef) {
       // Instant Shell Runner: prefix with ">" (e.g. "> ipconfig", "> git status")
       if (q.startsWith('>') && q.slice(1).trim().length > 0) {
         const shellCmd = q.slice(1).trim();
@@ -1649,10 +1673,15 @@ export const LauncherApp: React.FC = () => {
           onExecute: () => callBridge('quicklinks.open', { url: fullUrl }),
         });
       }
+
+      // Search-bar extras: !bangs, colour preview, path open (top) and extra web fallbacks
+      const sbCtx = { settings, showToast, setQueryText: setQuery, pathProbe, useSection };
+      trimmed.push(...buildSearchBarFallbackRows(q, sbCtx));
+      trimmed.unshift(...buildSearchBarTopRows(query, sbCtx));
     }
 
     if (q) {
-      const fallbackOrder = ['fallback:google', 'fallback:gemini', 'fallback:chatgpt', 'fallback:claude', 'fallback:ai-clipboard', 'fallback:passwords', 'fallback:packages', 'fallback:files', 'fallback:define', 'fallback:ddg'];
+      const fallbackOrder = [...searchBarFallbackLead(settings), 'fallback:google', 'fallback:gemini', 'fallback:chatgpt', 'fallback:claude', 'fallback:ai-clipboard', 'fallback:passwords', 'fallback:packages', 'fallback:files', 'fallback:define', 'fallback:ddg'];
       const rank = (r: RootRow) => { const i = fallbackOrder.indexOf(r.id); return i < 0 ? fallbackOrder.length : i; };
       const useSection = `Use "${q}" with...`;
       const fallbacks = trimmed.filter((r) => r.section === useSection).sort((a, b) => rank(a) - rank(b));
@@ -1661,11 +1690,11 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, settings.compactMode, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({
-    query: route === 'root' ? query : '',
+    query: route === 'root' && !scopeId ? query : '',
     settings,
     calcActive: Boolean(calcResult),
     baseRows: rootItems,
@@ -1729,7 +1758,9 @@ export const LauncherApp: React.FC = () => {
   useEffect(() => {
     if (route !== 'root' || isHoverSelection()) return;
     const el = rowRefs.current[selectedIndex];
-    el?.scrollIntoView({ block: 'nearest' });
+    // First row: also reveal the section title / smart panel above it
+    if (selectedIndex === 0) el?.closest('.ray-scroll')?.scrollTo({ top: 0 });
+    else el?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
   const currentRootRow = useMemo(() => {
@@ -1796,8 +1827,16 @@ export const LauncherApp: React.FC = () => {
     ];
   }, [route, subviewActions, calcResult, selectedIndex, currentRootRow, showToast, runRow]);
 
+  const searchBar = useSearchBarController({
+    route, query, setQuery, setRoute, scopeId, setScopeId, selectedIndex, setSelectedIndex,
+    navCount: navRootCount, currentRow: currentRootRow, inlinePromptOpen: Boolean(inlinePrompt),
+    launcherVisible, settings, searchRef,
+  });
+  recordHistoryRef.current = searchBar.recordHistory;
+
   const handleGlobalKeyDown = (e: KeyboardEvent) => {
     if (actionPanelOpen) return;
+    if (searchBar.handleKeyDown(e)) return;
 
     if (e.ctrlKey && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -1975,7 +2014,7 @@ export const LauncherApp: React.FC = () => {
 
   const placeholderText =
     route === 'root'
-      ? 'Search for apps and commands...'
+      ? searchBar.rootPlaceholder
       : route === 'clipboard'
         ? 'Type to filter entries...'
         : `Search ${routeTitle[route]}...`;
@@ -2046,14 +2085,16 @@ export const LauncherApp: React.FC = () => {
             </div>
           </>
         ) : (
-          <input
-            ref={searchRef}
-            className="ray-search-input"
+          <SearchBarField
+            inputRef={searchRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={searchBar.handleInputChange}
             placeholder={placeholderText}
-            title="Search apps, files, Google Drive, Winget/Choco, math/currency ($100), or type 'g <question>' to ask Gemini"
-            autoFocus
+            title="Search apps, files, Google Drive, Winget/Choco, math/currency ($100), !bangs (!yt, !gh), paths, colours — or 'g <question>' to ask Gemini"
+            scope={searchBar.scope}
+            onRemoveScope={() => setScopeId(null)}
+            ghost={searchBar.ghost}
+            onClear={searchBar.clearAll}
           />
         )}
 
@@ -2800,6 +2841,12 @@ export const LauncherApp: React.FC = () => {
           </div>
 
           <div className="ray-footer-right">
+            {route === 'root' && (searchBar.ghost || currentRootRow?.hasInlineArg) && (
+              <span className="ray-footer-hint">
+                <span>{searchBar.ghost ? 'Complete' : 'Argument'}</span>
+                <Shortcut keys={['Tab']} />
+              </span>
+            )}
             {activeActions[0] && (
               <button
                 className="ray-action-trigger"

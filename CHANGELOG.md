@@ -3,6 +3,13 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.29.0] - 2026-12-04
+
+### Added
+- **Pin to Taskbar / Unpin from Taskbar** in the right-click (Ctrl+K) menu of app results. The label follows whether the app is actually pinned (shortcuts, Store apps and Chrome web apps are detected).
+  - Windows 11 doesn't let other programs pin to the taskbar on their own, so **Pin to Taskbar** opens the app and Nova shows you the one click to pin it from its taskbar icon. If a future Windows build allows direct pinning, nstart77 uses it automatically.
+  - **Unpin from Taskbar** tries to unpin directly and falls back to the same quick hint if Windows refuses.
+
 ## [1.28.0] - 2026-12-04
 
 ### Added

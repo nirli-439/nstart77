@@ -3,6 +3,11 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.24.1] - 2026-12-04
+
+### Fixed
+- **Settings crashed with "Cannot read properties of undefined (reading 'trim')".** Key remaps saved by the app used capitalised field names (`Trigger`, `Id`) that the Settings screen didn't recognise. Both spellings are now read correctly, and incomplete rules no longer crash the page.
+
 ## [1.24.0] - 2026-12-04
 
 ### Added

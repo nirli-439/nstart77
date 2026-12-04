@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { parseKeyRemaps } from '../lib/keyRemaps';
 import {
   AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Coins, Command, Compass,
   Cpu, Download, Eye, EyeOff, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
@@ -1087,18 +1088,14 @@ export const SettingsApp: React.FC = () => {
             )}
 
             {nav === 'keyboard' && (() => {
-              let remaps: KeyRemapRule[] = [];
-              try {
-                const parsed = settings.keyRemaps ? JSON.parse(settings.keyRemaps) : [];
-                if (Array.isArray(parsed)) remaps = parsed;
-              } catch { remaps = []; }
+              const remaps: KeyRemapRule[] = parseKeyRemaps(settings.keyRemaps) as KeyRemapRule[];
 
               const saveRemaps = (next: KeyRemapRule[]) => {
                 updateSetting('keyRemaps', JSON.stringify(next));
               };
 
               const isCapsRule = (r: KeyRemapRule) =>
-                r.id === 'default-capslock-lang' || r.trigger.trim().toLowerCase() === 'capslock';
+                r.id === 'default-capslock-lang' || (r.trigger ?? '').trim().toLowerCase() === 'capslock';
               const capsRule = remaps.find(isCapsRule);
 
               const getCapsMode = (): string => {

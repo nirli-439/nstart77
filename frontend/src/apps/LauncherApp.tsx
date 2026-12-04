@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { parseKeyRemaps } from '../lib/keyRemaps';
 import {
   Activity, KeyRound, ArrowLeft, ArrowRight, BookOpen, Box, Calculator, Camera, Clipboard, Clock, Code2, Command, Cpu, Crop, ExternalLink, EyeOff,
   FolderGit2, FolderSearch, Gamepad2, GitBranch, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Network, Package, Paintbrush,
@@ -886,11 +887,7 @@ export const LauncherApp: React.FC = () => {
           break;
         case 'toggle-capslock-lang':
           {
-            let remaps: { id: string; trigger: string; action: string; target: string; enabled: boolean; description: string }[] = [];
-            try {
-              const parsed = settings.keyRemaps ? JSON.parse(settings.keyRemaps) : [];
-              if (Array.isArray(parsed)) remaps = parsed;
-            } catch { remaps = []; }
+            const remaps = parseKeyRemaps(settings.keyRemaps);
             const existing = remaps.find((r) => r.id === 'default-capslock-lang' || (r.trigger?.toLowerCase() === 'capslock' && r.action === 'switch-language'));
             const nextEnabled = !(existing?.enabled ?? false);
             const nextRemaps = existing
@@ -2189,11 +2186,7 @@ export const LauncherApp: React.FC = () => {
                   className="ray-btn primary"
                   style={{ height: 22, padding: '0 8px', fontSize: 11 }}
                   onClick={async () => {
-                    let remaps: { id: string; trigger: string; action: string; target: string; enabled: boolean; description: string }[] = [];
-                    try {
-                      const parsed = settings.keyRemaps ? JSON.parse(settings.keyRemaps) : [];
-                      if (Array.isArray(parsed)) remaps = parsed;
-                    } catch { remaps = []; }
+                    const remaps = parseKeyRemaps(settings.keyRemaps);
                     const exists = remaps.some((r) => r.id === 'default-capslock-lang' || (r.trigger?.toLowerCase() === 'capslock' && r.action === 'switch-language'));
                     const nextRemaps = exists
                       ? remaps.map((r) =>

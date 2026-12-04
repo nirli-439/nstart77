@@ -263,6 +263,8 @@ public sealed class BridgeDispatcher
                         _winKey.SetEnabled(val == "true");
                     else if (key == TipsAssistantService.EnabledSettingKey)
                         TipsAssistantService.Current?.ApplyEnabled(val != "false");
+                    else if (key is NotificationChatService.EnabledKey or NotificationChatService.HideBannersKey)
+                        NotificationChatService.Current?.Apply();
                     else if (key is TipsAssistantService.SizeSettingKey or TipsAssistantService.PositionSettingKey)
                         TipsAssistantService.Current?.ApplyAppearance();
                     else if (key.StartsWith(Services.Activity.ActivityHub.EnabledKey, StringComparison.Ordinal) || key == "herdrEnabled")
@@ -341,6 +343,43 @@ public sealed class BridgeDispatcher
             case "tips.previewActivity":
                 TipsAssistantService.Current?.PreviewActivity(GetString(p, "kind"));
                 return new { ok = TipsAssistantService.Current?.IsEnabled == true };
+
+            // Nova's notification chat (Windows notifications as chat bubbles)
+            case "notifChat.status":
+                return NotificationChatService.Current?.GetStatus() ?? new { enabled = false, access = "unavailable" };
+
+            case "notifChat.list":
+                return NotificationChatService.Current?.List(GetInt(p, "limit", 50)) ?? (object)Array.Empty<object>();
+
+            case "notifChat.open":
+                NotificationChatService.Current?.ShowHistory();
+                return new { ok = NotificationChatService.Current?.IsEnabled == true };
+
+            case "notifChat.preview":
+                NotificationChatService.Current?.Preview();
+                return new { ok = NotificationChatService.Current != null };
+
+            case "notifChat.openItem":
+            case "notifChat.dismiss":
+                {
+                    var svc = NotificationChatService.Current;
+                    var id = (uint)Math.Max(0, GetInt(p, "id", 0));
+                    var item = svc?.Find(id);
+                    if (svc == null || item == null) return new { ok = false };
+                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        if (method == "notifChat.openItem") svc.Open(item); else svc.Dismiss(item);
+                    });
+                    return new { ok = true };
+                }
+
+            case "notifChat.clear":
+                System.Windows.Application.Current.Dispatcher.Invoke(() => NotificationChatService.Current?.ClearAll());
+                return new { ok = true };
+
+            case "notifChat.unmute":
+                NotificationChatService.Current?.Unmute(GetString(p, "appId") ?? "");
+                return NotificationChatService.Current?.GetStatus() ?? new { ok = false };
 
             case "tips.activityStatus":
                 return Services.Activity.ActivityHub.Current?.GetStatus() ?? new { enabled = false, sources = Array.Empty<object>() };

@@ -3,6 +3,19 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.31.0] - 2026-12-04
+
+### Added
+- **Nova's notification chat — your Windows notifications, as chat bubbles.** Notifications from your apps (Slack, Outlook, WhatsApp, ChatGPT…) now pop up as chat bubbles next to Nova instead of the Windows pop-up.
+  - Each bubble shows the app's icon, the sender and the message; Hebrew and other right-to-left text reads right-to-left.
+  - Messages from the same sender join one bubble ("2 new"), like a chat thread. Up to 4 bubbles stack beside Nova and fade after a few seconds (longer for long messages; hovering keeps them).
+  - Click a bubble to open the app. Hover for **Open**, **Mute** (no more bubbles from that app), **Chat** and **✕**. Nova does a little hop when one arrives.
+  - **Notification chat panel:** click **Chat** (or Nova's badge, or *Notification chat* in Nova's right-click menu) to see today's notifications as a conversation, grouped by app. **Copy**, **Mute app**, **Dismiss** (also removes it from Windows' Notification Center) and **Clear all**.
+  - In fullscreen apps, presentations or Do Not Disturb, nothing pops up: Nova's badge counts what came in.
+  - **Root search:** type `notifications` to open the chat, or search a sender or text to find a recent notification (Enter opens the app; Copy / Dismiss in Ctrl+K).
+  - **Settings → General → Nova:** Notification Chat on/off, **Preview**, **Open Chat**, **Replace Windows Pop-ups**, and your muted apps (click to unmute).
+- **Replace Windows Pop-ups (on by default):** Windows' own notification banners are turned off per app, so only Nova's bubbles show. Notifications still land in Windows' Notification Center. System alerts, Phone Link and alarms keep their Windows pop-up, since they can have buttons. Your original settings are restored when you turn this off or quit nstart77.
+
 ## [1.30.0] - 2026-12-04
 
 ### Added

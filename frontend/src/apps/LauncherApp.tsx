@@ -61,6 +61,7 @@ import { useRequiredTools } from '../lib/requiredTools';
 import { buildIndexRootRows, useRootIndex } from '../lib/rootIndex';
 import { buildHerdrRootRows, useHerdr } from '../lib/herdr';
 import { buildDownloadsStackRootRows, useDownloadsStack } from '../lib/downloadsStack';
+import { buildNotifChatRootRows, notifChatEnabled, useNotifChatItems } from '../lib/notifChat';
 import { WslView } from '../views/WslView';
 import { buildWslRootRows, useWslRootDistros } from '../lib/devLaunch';
 import { EnvExplorerView } from '../views/EnvExplorerView';
@@ -973,6 +974,8 @@ export const LauncherApp: React.FC = () => {
   const herdr = useHerdr(settings.herdrEnabled !== 'false');
   // Downloads Stack (companion app): toggle / install / pin from root search (lib/downloadsStack.tsx).
   const downloadsStack = useDownloadsStack();
+  // Nova's notification chat: open it and search recent Windows notifications from root (lib/notifChat.tsx).
+  const notifItems = useNotifChatItems(notifChatEnabled(settings));
   /** Masked input in the search bar (e.g. master password to unlock a vault from root search). */
   const askSecret = useCallback((title: string, placeholder: string, secret = true) => new Promise<string | null>((resolve) => {
     setInlineArgVal('');
@@ -1287,6 +1290,7 @@ export const LauncherApp: React.FC = () => {
       sink.push(...buildIndexRootRows(q, rootIndex, showToast, !q));
       sink.push(...buildHerdrRootRows(q, herdr, { settings, showToast, askText: (t, p) => askSecret(t, p, false) }));
       sink.push(...buildDownloadsStackRootRows(q, downloadsStack, { settings, showToast }));
+      sink.push(...buildNotifChatRootRows(q, notifItems, { settings, showToast }));
 
       // 4. Snippets in Root Search
       for (const sn of snippets) {
@@ -1734,7 +1738,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, notifItems]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({

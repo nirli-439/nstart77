@@ -370,7 +370,36 @@ public sealed class TipsAssistantService
         ShowCurrentNote(attention: false);
     }
 
-    private int UnreadCount => _missed.Count + (_showingNote ? 0 : _queue.Count);
+    private int UnreadCount => _missed.Count + (_showingNote ? 0 : _queue.Count) + _chatUnread;
+
+    // ---------- Notification chat (Windows notifications as chat bubbles; see NotificationChatService) ----------
+
+    private int _chatUnread;
+
+    /// <summary>Unread chat notifications (arrived while busy / fullscreen): they light Nova's badge too.</summary>
+    public void SetChatUnread(int count) => OnUi(() =>
+    {
+        _chatUnread = Math.Max(0, count);
+        UpdateBadge();
+    });
+
+    /// <summary>Nova's mascot on screen (physical pixels) for anchoring the chat bubbles; null while Nova is off or hidden.</summary>
+    public System.Drawing.Rectangle? NovaScreenRect() => IsEnabled ? _window?.ScreenRect() : null;
+
+    /// <summary>A little hop for a new chat bubble.</summary>
+    public void Nudge() => OnUi(() => _window?.Nudge());
+
+    /// <summary>True when bubbles shouldn't pop: fullscreen app, presentation, Windows quiet hours / do not disturb.</summary>
+    public bool IsQuietForChat => _hiddenForFullscreen || IsUserBusy();
+
+    /// <summary>Static variant for when Nova is off.</summary>
+    public static bool UserBusy() => IsUserBusy();
+
+    private void OnBadgeClicked()
+    {
+        if (_missed.Count == 0 && _chatUnread > 0) { NotificationChatService.Current?.ShowHistory(); return; }
+        ShowMissed();
+    }
 
     private void UpdateBadge() => _window?.SetBadge(UnreadCount);
 
@@ -581,7 +610,7 @@ public sealed class TipsAssistantService
             _openLauncher(null);
         };
         w.MascotRightClicked += pt => ShowMascotMenu(pt);
-        w.BadgeClicked += ShowMissed;
+        w.BadgeClicked += OnBadgeClicked;
         w.PositionCommitted += json => SetNovaSetting(PositionSettingKey, json ?? "");
         w.TryItRequested += () =>
         {
@@ -823,6 +852,8 @@ public sealed class TipsAssistantService
         menu.Items.Add(NovaMenu.Item("Open nstart77", () => _openLauncher(null)));
         if (_missed.Count > 0)
             menu.Items.Add(NovaMenu.Item(_missed.Count == 1 ? "Show missed notification" : $"Show {_missed.Count} missed notifications", ShowMissed));
+        if (NotificationChatService.Current is { IsEnabled: true } chat)
+            menu.Items.Add(NovaMenu.Item(chat.UnreadCount > 0 ? $"Notification chat ({chat.UnreadCount} new)" : "Notification chat", chat.ShowHistory));
         menu.Items.Add(NovaMenu.Item("Show a tip", ShowNow));
         menu.Items.Add(NovaMenu.Item("Preview done animation", () => PreviewActivity("done")));
         if (TipsSnoozedUntil is { } until)

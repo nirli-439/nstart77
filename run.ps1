@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$exe = Join-Path $root 'host\bin\Release\net8.0-windows\nstart77.exe'
+$exe = Join-Path $root 'host\bin\Release\net8.0-windows10.0.19041.0\nstart77.exe'
 
 if (-not (Test-Path $exe)) {
     & (Join-Path $root 'build.ps1')

@@ -6,8 +6,11 @@
 
   --main-window-width: 750px;
   --main-window-expanded-height: 475px;
-  --main-window-header-height: 60px;
-  --main-window-footer-height: 42px;
+  /* Launcher chrome sizes. Compact-mode window heights in LauncherApp.tsx (LAUNCHER_METRICS)
+     mirror these exactly; keep them in sync. Comfortable density overrides live in lookAndFeel.css. */
+  --main-window-header-height: 50px;
+  --main-window-footer-height: 38px;
+  --compact-suggest-row-height: 32px;
 
   --space-2: 2px;
   --space-4: 4px;

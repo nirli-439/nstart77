@@ -3,6 +3,36 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.24.0] - 2026-12-04
+
+### Added
+- **Smarter search, in Hebrew and English.** Instant answers appear at the top of the results without any AI:
+  - **Weather:** "weather tel aviv", "מזג אוויר בחיפה", "weather tomorrow london", "תחזית לשבת בירושלים". Shows temperature, conditions, high/low, feels-like, humidity and chance of rain, from Open-Meteo (no API key needed). Set a default city in Settings → Calculator.
+  - **Currency & units:** "100 דולר לשקל", "כמה זה 50 יורו בשקלים", "5 קילו בפאונד", "30 מעלות צלזיוס בפרנהייט".
+  - **Time anywhere:** "מה השעה בניו יורק", "time in tokyo".
+  - **Dates:** "days until 2027-01-01", "מתי פסח", "when is hanukkah", "מה התאריך היום" (includes the Hebrew date).
+- **Ask Claude Code, Codex or Gemini CLI from the search bar.**
+  - When your query reads like a question and there's no instant answer, an *Ask Claude Code* row appears. Press **Enter** and the answer shows right under the search bar, with Copy, Retry and Continue in terminal.
+  - The AI never runs on its own; only when you press Enter.
+  - If you ask something like "is it going to rain in Haifa tomorrow", the AI works out what you mean and the regular weather card is shown.
+  - Choose which CLI in Settings → Calculator. If none is installed, the row offers a one-click install.
+- **Nova polish:**
+  - **Moving Nova:** drag it anywhere; double-click or *Reset position* puts it back. It remembers the position for each monitor.
+  - **Personality:**
+    - Its eyes follow the mouse.
+    - It naps after 10 minutes without input and wakes up when you hover.
+    - Hovering shows *Click to search*.
+  - **Notifications:**
+    - They queue one at a time with a counter and close after 12 seconds unless you hover.
+    - A red dot marks ones you missed.
+    - Notifications that arrive during a fullscreen app wait until you're back.
+  - **Options:** Small or Normal size, a dark right-click menu, and *Snooze tips for 1 hour*.
+  - Nova now steps aside only when the fullscreen app is on its own monitor.
+
+### Changed
+- **Tighter, less stretched search bar.** In compact mode the search box was being stretched to fill the whole window; it now keeps a fixed height. The bar is 50px with a 17px font, the footer is smaller, and the compact window height now matches its contents exactly.
+- Nova shows notifications as text only. Reading them aloud is now off by default and can be turned on in Settings.
+
 ## [1.23.0] - 2026-12-04
 
 ### Changed

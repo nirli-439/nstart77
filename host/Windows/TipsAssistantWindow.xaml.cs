@@ -9,12 +9,16 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using RaycastPersonal.Services;
+using RaycastPersonal.Services.Activity;
 using Cursors = System.Windows.Input.Cursors;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using Point = System.Windows.Point;
 using Screen = System.Windows.Forms.Screen;
 using VerticalAlignment = System.Windows.VerticalAlignment;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
+using Size = System.Windows.Size;
 
 namespace RaycastPersonal.Windows;
 
@@ -122,6 +126,14 @@ public partial class TipsAssistantWindow : Window
 
         _idleTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(20) };
         _idleTimer.Tick += (_, _) => CheckIdle();
+
+        _celebTimer = new DispatcherTimer { Interval = CelebrationHold };
+        _celebTimer.Tick += (_, _) =>
+        {
+            _celebTimer.Stop();
+            if (_hovered) return; // hover holds it; leaving ends it
+            EndCelebration();
+        };
 
         SourceInitialized += (_, _) =>
         {
@@ -283,6 +295,7 @@ public partial class TipsAssistantWindow : Window
     public void HideImmediately()
     {
         EndNamePrompt();
+        CancelCelebration();
         IsShowingBubble = false;
         _autoHideTimer.Stop();
         BubbleHost.Visibility = Visibility.Collapsed;
@@ -410,12 +423,14 @@ public partial class TipsAssistantWindow : Window
             var wa = screen.WorkingArea;
 
             bool flipH = false, flipV = false;
-            if (BubbleHost.Visibility == Visibility.Visible)
+            FrameworkElement? side = BubbleHost.Visibility == Visibility.Visible ? BubbleHost
+                : CloudHost.Visibility == Visibility.Visible ? CloudHost : null;
+            if (side != null)
             {
                 double mW = MascotHost.ActualWidth * scale;
                 double mH = MascotHost.ActualHeight * scale;
-                double bW = (BubbleHost.ActualWidth > 0 ? BubbleHost.ActualWidth : BubbleHost.Width) * scale;
-                double bH = (BubbleHost.ActualHeight + 26) * scale;
+                double bW = (side.ActualWidth > 0 ? side.ActualWidth : side == BubbleHost ? BubbleHost.Width : 300) * scale;
+                double bH = (side.ActualHeight + 26) * scale;
                 flipH = anchor.X - mW - bW - 6 * scale < wa.Left;
                 flipV = anchor.Y - Math.Max(mH, bH) - 6 * scale < wa.Top;
             }
@@ -447,6 +462,23 @@ public partial class TipsAssistantWindow : Window
         BubbleHost.Margin = v ? new Thickness(0, 34, 0, 0) : new Thickness(0, 0, 0, 26);
         BubbleTail.VerticalAlignment = va;
         BubbleTail.Margin = v ? new Thickness(0, 16, 0, 0) : new Thickness(0, 0, 0, 16);
+
+        // The thought cloud mirrors the same way; its trailing dots always point back at Nova.
+        Grid.SetColumn(CloudHost, h ? 1 : 0);
+        CloudHost.HorizontalAlignment = h ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        CloudHost.VerticalAlignment = va;
+        CloudHost.Margin = new Thickness(h ? -12 : 0, v ? 48 : 0, h ? 0 : -12, v ? 0 : 48);
+        CloudHost.RenderTransformOrigin = new Point(h ? 0 : 1, v ? 0 : 1);
+        Grid.SetRow(CloudBody, v ? 1 : 0);
+        Grid.SetRow(CloudTail, v ? 0 : 1);
+        CloudTail.HorizontalAlignment = h ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        CloudTail.Margin = v ? new Thickness(h ? 6 : 0, 0, h ? 0 : 6, -6) : new Thickness(h ? 6 : 0, -6, h ? 0 : 6, 0);
+        CloudTailFlip.ScaleX = h ? -1 : 1;
+        CloudTailFlip.ScaleY = v ? -1 : 1;
+        // The badge goes in the hand away from the cloud (its tail points at Nova's other side).
+        HoldArmFlip.ScaleX = BadgeLayerFlip.ScaleX = GlyphFlip.ScaleX = h ? -1 : 1;
+        HoldArm.Fill = h ? LeftArm.Fill : WaveArm.Fill;
+        HoldArm.Stroke = h ? HoldArmStrokeLeft : HoldArmStrokeRight;
         return true;
     }
 
@@ -729,18 +761,481 @@ public partial class TipsAssistantWindow : Window
         Zzz.Opacity = 0;
     }
 
+    // ---------- App-activity celebration ("Done!" jump, held check badge, thought cloud) ----------
+
+    /// <summary>What the celebration shows. <see cref="Items"/> (collapsed batch) replaces <see cref="Title"/> when set.</summary>
+    public sealed record CelebrationSpec(
+        ActivityKind Kind,
+        string Headline,
+        string Title,
+        IReadOnlyList<(ActivityKind Kind, string Text)>? Items,
+        string? Detail,
+        string Subtitle,
+        TimeSpan Hold);
+
+    public static readonly TimeSpan CelebrationHold = TimeSpan.FromSeconds(6);
+
+    /// <summary>The user clicked the cloud.</summary>
+    public event Action? CelebrationClicked;
+    /// <summary>The celebration finished its outro (not raised by <see cref="CancelCelebration"/>).</summary>
+    public event Action? CelebrationEnded;
+
+    public bool IsCelebrating => _celebrating;
+
+    private readonly DispatcherTimer _celebTimer;
+    private Storyboard? _celebSb, _outroSb;
+    private bool _celebrating, _cloudPressed;
+
+    private static readonly SolidColorBrush DoneAccent = Frozen("#4ADE80"), NeedsAccent = Frozen("#FBBF24"), FailAccent = Frozen("#F87171");
+    private static readonly SolidColorBrush DoneStroke = Frozen("#9934D399"), NeedsStroke = Frozen("#99F59E0B"), FailStroke = Frozen("#99EF4444");
+
+    private static readonly SolidColorBrush HoldArmStrokeRight = Frozen("#B026C9"), HoldArmStrokeLeft = Frozen("#6D3FD9");
+
+    /// <summary>The arm on the side that holds the badge (it hides while the raised HoldArm shows).</summary>
+    private UIElement HoldSideArm => _flipH ? LeftArm : WaveArm;
+
+    private static SolidColorBrush Frozen(string hex)
+    {
+        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        b.Freeze();
+        return b;
+    }
+
+    /// <summary>
+    /// Plays the celebration: anticipation squash → jump while raising a badge (green check / amber "!" / red "x"),
+    /// happy eyes, decaying landing bounces with sparkles, then a thought cloud with the task. Holds for
+    /// <see cref="CelebrationSpec.Hold"/> (paused while hovered; hover-out ends it), then eases back to idle.
+    /// Never activates the window.
+    /// </summary>
+    public void Celebrate(CelebrationSpec spec)
+    {
+        if (_celebrating) CancelCelebration();
+        _celebrating = true;
+        EndNamePrompt();
+        if (_sleeping) Wake(hop: false, notify: false);
+        if (BubbleHost.Visibility == Visibility.Visible)
+        {
+            IsShowingBubble = false;
+            _autoHideTimer.Stop();
+            BubbleHost.Visibility = Visibility.Collapsed;
+        }
+        SetHint(false);
+        ApplyCelebrationLook(spec);
+        CloudHost.Visibility = Visibility.Visible;
+
+        if (!IsVisible || Opacity < 1)
+        {
+            if (!IsVisible) Show();
+            BeginAnimation(OpacityProperty, new DoubleAnimation(Opacity, 1, TimeSpan.FromMilliseconds(200)));
+        }
+        if (!_animating) StartIdleAnimations();
+        UpdateLayout();
+        Reposition();
+
+        _celebSb = BuildCelebration(spec.Kind);
+        _celebSb.Begin(this, true);
+
+        _celebTimer.Stop();
+        _celebTimer.Interval = spec.Hold + TimeSpan.FromSeconds(spec.Kind == ActivityKind.Done ? 1.2 : 0.7);
+        if (!_hovered) _celebTimer.Start();
+    }
+
+    /// <summary>More events are waiting: shorten the current hold so the next one comes sooner.</summary>
+    public void HurryCelebration()
+    {
+        if (!_celebrating || _outroSb != null || _hovered) return;
+        _celebTimer.Stop();
+        _celebTimer.Interval = TimeSpan.FromSeconds(2.8);
+        _celebTimer.Start();
+    }
+
+    /// <summary>Eases back to the idle pose, then raises <see cref="CelebrationEnded"/>.</summary>
+    public void EndCelebration()
+    {
+        if (!_celebrating || _outroSb != null) return;
+        _celebTimer.Stop();
+        var sb = new Storyboard();
+        Timeline.SetDesiredFrameRate(sb, 60);
+        var ms = TimeSpan.FromMilliseconds(380);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        void To(DependencyObject target, object prop, double value)
+        {
+            var a = new DoubleAnimation(value, ms) { EasingFunction = ease };
+            Storyboard.SetTarget(a, target);
+            Storyboard.SetTargetProperty(a, prop as PropertyPath ?? new PropertyPath((DependencyProperty)prop));
+            sb.Children.Add(a);
+        }
+        To(CheckBadge, OpacityProperty, 0);
+        To(CheckBadge, InGroup(0, ScaleTransform.ScaleXProperty), 0.5);
+        To(CheckBadge, InGroup(0, ScaleTransform.ScaleYProperty), 0.5);
+        To(CheckBadge, InGroup(1, RotateTransform.AngleProperty), 0);
+        To(HoldArm, OpacityProperty, 0);
+        To(HoldArm, Direct(RotateTransform.AngleProperty), -20);
+        To(WaveArm, OpacityProperty, 1);
+        To(LeftArm, OpacityProperty, 1);
+        To(Eyes, OpacityProperty, 1);
+        To(HappyEyes, OpacityProperty, 0);
+        To(Smile, OpacityProperty, 1);
+        To(HappyMouth, OpacityProperty, 0);
+        To(Badge, OpacityProperty, 1);
+        To(Body, InGroup(1, ScaleTransform.ScaleXProperty), 1);
+        To(Body, InGroup(1, ScaleTransform.ScaleYProperty), 1);
+        To(CheckBadge, InGroup(2, ScaleTransform.ScaleXProperty), 1);
+        To(CheckBadge, InGroup(2, ScaleTransform.ScaleYProperty), 1);
+        To(Body, InGroup(4, TranslateTransform.YProperty), 0);
+        To(GroundShadow, InGroup(1, ScaleTransform.ScaleXProperty), 1);
+        To(GroundShadow, InGroup(1, ScaleTransform.ScaleYProperty), 1);
+        To(CloudHost, OpacityProperty, 0);
+        To(CloudHost, Direct(ScaleTransform.ScaleXProperty), 0.92);
+        To(CloudHost, Direct(ScaleTransform.ScaleYProperty), 0.92);
+        sb.Completed += (_, _) =>
+        {
+            if (_outroSb != sb) return;
+            FinishCelebration();
+            CelebrationEnded?.Invoke();
+        };
+        _outroSb = sb;
+        sb.Begin(this, HandoffBehavior.SnapshotAndReplace, true);
+    }
+
+    /// <summary>Stops at once (Nova hidden / turned off). No <see cref="CelebrationEnded"/>.</summary>
+    public void CancelCelebration()
+    {
+        if (!_celebrating) return;
+        FinishCelebration();
+    }
+
+    private void FinishCelebration()
+    {
+        _celebTimer.Stop();
+        try { _outroSb?.Remove(this); } catch { }
+        try { _celebSb?.Remove(this); } catch { }
+        _outroSb = null;
+        _celebSb = null;
+        _celebrating = false;
+        _cloudPressed = false;
+        CloudHost.Visibility = Visibility.Collapsed;
+        if (IsVisible) { UpdateLayout(); Reposition(); }
+    }
+
+    /// <summary>Freezes the celebration at <paramref name="t"/> (offscreen render checks / previews).</summary>
+    public void DebugSeekCelebration(TimeSpan t)
+    {
+        if (_celebSb == null) return;
+        _celebTimer.Stop();
+        _celebSb.Pause(this);
+        _celebSb.SeekAlignedToLastTick(this, t, TimeSeekOrigin.BeginTime);
+    }
+
+    private void ApplyCelebrationLook(CelebrationSpec s)
+    {
+        var (accent, stroke, c1, c2, glow) = s.Kind switch
+        {
+            ActivityKind.NeedsInput => (NeedsAccent, NeedsStroke, "#FCD34D", "#D97706", "#F59E0B"),
+            ActivityKind.Failed => (FailAccent, FailStroke, "#F87171", "#DC2626", "#EF4444"),
+            _ => (DoneAccent, DoneStroke, "#4ADE80", "#16A34A", "#22C55E"),
+        };
+        BadgeStop1.Color = (Color)ColorConverter.ConvertFromString(c1);
+        BadgeStop2.Color = (Color)ColorConverter.ConvertFromString(c2);
+        BadgeGlow.Color = (Color)ColorConverter.ConvertFromString(glow);
+        GlyphCheck.Visibility = s.Kind == ActivityKind.Done ? Visibility.Visible : Visibility.Collapsed;
+        GlyphBang.Visibility = s.Kind == ActivityKind.NeedsInput ? Visibility.Visible : Visibility.Collapsed;
+        GlyphCross.Visibility = s.Kind == ActivityKind.Failed ? Visibility.Visible : Visibility.Collapsed;
+
+        CloudShape.Stroke = stroke;
+        foreach (var dot in new[] { CloudDot1, CloudDot2, CloudDot3 }) dot.Stroke = stroke;
+        CloudHeadline.Foreground = accent;
+        CloudHeadline.Text = s.Headline;
+
+        var rtl = NovaPersonality.HasHebrew(s.Title);
+        CloudTitle.FlowDirection = rtl ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
+        CloudItems.Children.Clear();
+        if (s.Items is { Count: > 0 })
+        {
+            CloudTitle.Visibility = Visibility.Collapsed;
+            CloudItems.Visibility = Visibility.Visible;
+            foreach (var (kind, text) in s.Items)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
+                var mark = new TextBlock
+                {
+                    Text = kind switch { ActivityKind.Done => "✓", ActivityKind.NeedsInput => "!", ActivityKind.Failed => "✕", _ => "•" },
+                    Foreground = kind switch { ActivityKind.NeedsInput => NeedsAccent, ActivityKind.Failed => FailAccent, _ => DoneAccent },
+                    FontWeight = FontWeights.Bold,
+                    FontSize = 12,
+                    Width = 14,
+                };
+                DockPanel.SetDock(mark, Dock.Left);
+                row.Children.Add(mark);
+                row.Children.Add(new TextBlock
+                {
+                    Text = text,
+                    Foreground = text.StartsWith('+') ? CloudSubtitle.Foreground : CloudTitle.Foreground,
+                    FontSize = 12.5,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    FlowDirection = NovaPersonality.HasHebrew(text) ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight,
+                });
+                CloudItems.Children.Add(row);
+            }
+        }
+        else
+        {
+            CloudTitle.Visibility = Visibility.Visible;
+            CloudItems.Visibility = Visibility.Collapsed;
+            CloudTitle.Text = s.Title;
+        }
+        CloudDetail.Text = s.Detail ?? "";
+        CloudDetail.Visibility = string.IsNullOrWhiteSpace(s.Detail) ? Visibility.Collapsed : Visibility.Visible;
+        CloudSubtitle.Text = s.Subtitle;
+        CloudHost.ToolTip = "Click to open";
+    }
+
+    // Keyframe helpers: K(ms, value[, easing])
+    private static EasingDoubleKeyFrame K(double ms, double v, IEasingFunction? e = null) =>
+        new(v, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms)), e);
+
+    private static void Track(Storyboard sb, DependencyObject target, DependencyProperty prop, params EasingDoubleKeyFrame[] frames) =>
+        Track(sb, target, new PropertyPath(prop), frames);
+
+    /// <summary>The body's squash track, plus the inverse on the held badge so it follows the hand but stays round.</summary>
+    private void Squash(Storyboard sb, DependencyProperty prop, params EasingDoubleKeyFrame[] frames)
+    {
+        Track(sb, Body, InGroup(1, prop), frames);
+        Track(sb, CheckBadge, InGroup(2, prop), frames.Select(f => K(f.KeyTime.TimeSpan.TotalMilliseconds, 1 / f.Value, f.EasingFunction)).ToArray());
+    }
+
+    // Transforms are animated through their owning element (a storyboard can't target a Freezable directly).
+    private static void Track(Storyboard sb, DependencyObject target, PropertyPath path, params EasingDoubleKeyFrame[] frames)
+    {
+        var a = new DoubleAnimationUsingKeyFrames();
+        foreach (var f in frames) a.KeyFrames.Add(f);
+        Storyboard.SetTarget(a, target);
+        Storyboard.SetTargetProperty(a, path);
+        sb.Children.Add(a);
+    }
+
+    /// <summary>RenderTransform.Children[index].prop (element's RenderTransform is a TransformGroup).</summary>
+    private static PropertyPath InGroup(int index, DependencyProperty prop) =>
+        new($"(0).(1)[{index}].(2)", UIElement.RenderTransformProperty, TransformGroup.ChildrenProperty, prop);
+
+    /// <summary>RenderTransform.prop (element's RenderTransform is a single transform).</summary>
+    private static PropertyPath Direct(DependencyProperty prop) => new("(0).(1)", UIElement.RenderTransformProperty, prop);
+
+    private Storyboard BuildCelebration(ActivityKind kind)
+    {
+        var sb = new Storyboard();
+        Timeline.SetDesiredFrameRate(sb, 60);
+        var outQ = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+        var inQ = new QuadraticEase { EasingMode = EasingMode.EaseIn };
+        var outC = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var inOut = new SineEase { EasingMode = EasingMode.EaseInOut };
+        var back = new BackEase { Amplitude = 0.55, EasingMode = EasingMode.EaseOut };
+        var softBack = new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut };
+        var sx = ScaleTransform.ScaleXProperty;
+        var sy = ScaleTransform.ScaleYProperty;
+
+        if (kind == ActivityKind.Done)
+        {
+            // 1) anticipation squash, 2) jump, 3) apex hang, 4) land + 2–3 decaying bounces
+            Track(sb, Body, InGroup(4, TranslateTransform.YProperty),
+                K(0, 0), K(170, 0), K(330, -24, outQ), K(520, -34, outQ), K(640, -33, inOut), K(900, 0, inQ),
+                K(1050, -11, outQ), K(1190, 0, inQ), K(1290, -4.5, outQ), K(1380, 0, inQ), K(1440, -1.4, outQ), K(1500, 0, inQ));
+            Squash(sb, sy,
+                K(0, 1), K(170, 0.8, outC), K(300, 1.14, outQ), K(480, 1, inOut), K(840, 1.05, inQ), K(920, 0.8, outQ),
+                K(1050, 1.06, outQ), K(1190, 0.92, inQ), K(1290, 1.02, outQ), K(1380, 0.97, inQ), K(1500, 1, outQ));
+            Squash(sb, sx,
+                K(0, 1), K(170, 1.16, outC), K(300, 0.9, outQ), K(480, 1, inOut), K(840, 0.97, inQ), K(920, 1.16, outQ),
+                K(1050, 0.97, outQ), K(1190, 1.06, inQ), K(1290, 0.99, outQ), K(1380, 1.02, inQ), K(1500, 1, outQ));
+            foreach (var p in new[] { sx, sy })
+                Track(sb, GroundShadow, InGroup(1, p),
+                    K(0, 1), K(170, 1.1), K(520, 0.55, outQ), K(640, 0.56), K(900, 1.08, inQ), K(1050, 0.82, outQ),
+                    K(1190, 1, inQ), K(1290, 0.94, outQ), K(1380, 1, inQ));
+
+            // Happy face while airborne, and it stays happy until the outro.
+            Track(sb, Eyes, OpacityProperty, K(0, 1), K(250, 1), K(320, 0));
+            Track(sb, HappyEyes, OpacityProperty, K(0, 0), K(250, 0), K(320, 1));
+            Track(sb, Smile, OpacityProperty, K(0, 1), K(250, 1), K(320, 0));
+            Track(sb, HappyMouth, OpacityProperty, K(0, 0), K(250, 0), K(320, 1));
+
+            // Raise the arm and pop the badge up into the air.
+            Track(sb, HoldSideArm, OpacityProperty, K(0, 1), K(230, 1), K(290, 0));
+            Track(sb, HoldArm, OpacityProperty, K(0, 0), K(230, 0), K(290, 1));
+            Track(sb, HoldArm, Direct(RotateTransform.AngleProperty), K(0, -15), K(230, -15), K(420, -70, back), K(600, -58, inOut));
+            Track(sb, Badge, OpacityProperty, K(0, 1), K(200, 1), K(250, 0));
+            Track(sb, CheckBadge, OpacityProperty, K(0, 0), K(280, 0), K(340, 1));
+            foreach (var p in new[] { sx, sy })
+                Track(sb, CheckBadge, InGroup(0, p), K(0, 0), K(280, 0), K(470, 1.2, back), K(600, 1, inOut), K(920, 1.12, outQ), K(1100, 1, inOut));
+            Track(sb, CheckBadge, InGroup(1, RotateTransform.AngleProperty),
+                K(0, -30), K(280, -30), K(560, 9, outC), K(760, -5, inOut), K(980, 0, inOut),
+                K(1700, 7, inOut), K(2150, -5, inOut), K(2600, 4, inOut), K(3000, 0, inOut));
+
+            // Sparkles on landing.
+            var sparks = new (UIElement El, int _)[] { (Spark1, 1), (Spark2, 2), (Spark3, 3), (Spark4, 4) };
+            for (int i = 0; i < sparks.Length; i++)
+            {
+                double t0 = 900 + i * 70;
+                Track(sb, sparks[i].El, OpacityProperty, K(0, 0), K(t0, 0), K(t0 + 90, 1), K(t0 + 420, 1), K(t0 + 640, 0, inQ));
+                foreach (var p in new[] { sx, sy })
+                    Track(sb, sparks[i].El, Direct(p), K(0, 0), K(t0, 0), K(t0 + 220, 1.25, back), K(t0 + 640, 0.4, inQ));
+            }
+
+            // The thought cloud floats in once Nova has landed.
+            Track(sb, CloudHost, OpacityProperty, K(0, 0), K(860, 0), K(1060, 1, outQ));
+            foreach (var p in new[] { sx, sy })
+                Track(sb, CloudHost, Direct(p), K(0, 0.55), K(860, 0.55), K(1140, 1, softBack));
+        }
+        else
+        {
+            // Needs input / failed: a small, gentler hop with the amber "!" (or red "x").
+            Track(sb, Body, InGroup(4, TranslateTransform.YProperty),
+                K(0, 0), K(140, 0), K(310, -13, outQ), K(480, 0, inQ), K(560, -3, outQ), K(640, 0, inQ));
+            Squash(sb, sy, K(0, 1), K(140, 0.9, outC), K(260, 1.06, outQ), K(420, 1, inOut), K(490, 0.93, outQ), K(640, 1, outQ));
+            Squash(sb, sx, K(0, 1), K(140, 1.08, outC), K(260, 0.96, outQ), K(420, 1, inOut), K(490, 1.05, outQ), K(640, 1, outQ));
+            foreach (var p in new[] { sx, sy })
+                Track(sb, GroundShadow, InGroup(1, p), K(0, 1), K(310, 0.78, outQ), K(480, 1, inQ));
+            Track(sb, HoldSideArm, OpacityProperty, K(0, 1), K(170, 1), K(230, 0));
+            Track(sb, HoldArm, OpacityProperty, K(0, 0), K(170, 0), K(230, 1));
+            Track(sb, HoldArm, Direct(RotateTransform.AngleProperty), K(0, -15), K(170, -15), K(360, -66, back), K(520, -58, inOut));
+            Track(sb, Badge, OpacityProperty, K(0, 1), K(150, 1), K(200, 0));
+            Track(sb, CheckBadge, OpacityProperty, K(0, 0), K(220, 0), K(280, 1));
+            foreach (var p in new[] { sx, sy })
+                Track(sb, CheckBadge, InGroup(0, p),
+                    K(0, 0), K(220, 0), K(400, 1.12, back), K(520, 1, inOut),
+                    K(1300, 1, inOut), K(1420, 1.12, outQ), K(1560, 1, inOut), K(1680, 1.1, outQ), K(1820, 1, inOut));
+            Track(sb, CheckBadge, InGroup(1, RotateTransform.AngleProperty),
+                K(0, -12), K(220, -12), K(480, 6, outC), K(700, 0, inOut), K(1420, -8, inOut), K(1560, 7, inOut), K(1700, -4, inOut), K(1840, 0, inOut));
+            Track(sb, CloudHost, OpacityProperty, K(0, 0), K(420, 0), K(620, 1, outQ));
+            foreach (var p in new[] { sx, sy })
+                Track(sb, CloudHost, Direct(p), K(0, 0.6), K(420, 0.6), K(700, 1, softBack));
+        }
+        return sb;
+    }
+
+    // ---------- Cloud input + shape ----------
+
+    private void Cloud_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        _cloudPressed = true;
+    }
+
+    private void Cloud_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (!_cloudPressed) return;
+        _cloudPressed = false;
+        if (!_celebrating) return;
+        CelebrationClicked?.Invoke();
+        EndCelebration();
+    }
+
+    private void CloudBody_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        CloudShape.Data = BuildCloud(e.NewSize.Width, e.NewSize.Height);
+
+    /// <summary>
+    /// A puffy cloud outline filling <paramref name="w"/>×<paramref name="h"/>: bump circles on a rounded rectangle,
+    /// joined by their outer arcs (so the stroke never crosses the inside). Built for the real size so the
+    /// bumps stay round however long the task title is.
+    /// </summary>
+    internal static Geometry BuildCloud(double w, double h)
+    {
+        double r = Math.Clamp(h * 0.19, 9, 14);
+        double inset = r * 1.12 + 1.5;
+        var rect = new Rect(inset, inset, w - 2 * inset, h - 2 * inset);
+        if (rect.Width <= 1 || rect.Height <= 1) return Geometry.Empty;
+        double cr = Math.Min(Math.Min(rect.Width, rect.Height) / 2, r * 1.5);
+
+        // Rounded-rect perimeter as a clockwise polyline (screen coordinates).
+        var pts = new List<Point>();
+        void Corner(double cx, double cy, double fromDeg)
+        {
+            for (int i = 0; i <= 8; i++)
+            {
+                double a = (fromDeg + i * 90.0 / 8) * Math.PI / 180;
+                pts.Add(new Point(cx + cr * Math.Cos(a), cy + cr * Math.Sin(a)));
+            }
+        }
+        Corner(rect.Right - cr, rect.Top + cr, -90);
+        Corner(rect.Right - cr, rect.Bottom - cr, 0);
+        Corner(rect.Left + cr, rect.Bottom - cr, 90);
+        Corner(rect.Left + cr, rect.Top + cr, 180);
+        pts.Add(pts[0]);
+        var cum = new double[pts.Count];
+        for (int i = 1; i < pts.Count; i++) cum[i] = cum[i - 1] + (pts[i] - pts[i - 1]).Length;
+        double per = cum[^1];
+        Point At(double d)
+        {
+            d %= per;
+            int i = 1;
+            while (i < cum.Length - 1 && cum[i] < d) i++;
+            double seg = cum[i] - cum[i - 1];
+            double t = seg > 0 ? (d - cum[i - 1]) / seg : 0;
+            return pts[i - 1] + (pts[i] - pts[i - 1]) * t;
+        }
+
+        int n = Math.Max(8, (int)Math.Round(per / (r * 1.5)));
+        var c = new Point[n];
+        var rad = new double[n];
+        double start = per * 0.07; // don't start exactly on a corner
+        for (int i = 0; i < n; i++)
+        {
+            c[i] = At(start + i * per / n);
+            rad[i] = r * (1 + 0.11 * Math.Sin(i * 2.4 + 0.6));
+        }
+        var center = new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+        var ip = new Point[n]; // ip[i] = outer intersection of circle i and i+1
+        for (int i = 0; i < n; i++) ip[i] = OuterIntersection(c[i], rad[i], c[(i + 1) % n], rad[(i + 1) % n], center);
+
+        var fig = new PathFigure { StartPoint = ip[n - 1], IsClosed = true, IsFilled = true };
+        for (int i = 0; i < n; i++)
+        {
+            var from = i == 0 ? ip[n - 1] : ip[i - 1];
+            var to = ip[i];
+            double a1 = Math.Atan2(from.Y - c[i].Y, from.X - c[i].X);
+            double a2 = Math.Atan2(to.Y - c[i].Y, to.X - c[i].X);
+            double sweep = a2 - a1;
+            while (sweep < 0) sweep += 2 * Math.PI;
+            fig.Segments.Add(new ArcSegment(to, new Size(rad[i], rad[i]), 0, sweep > Math.PI, SweepDirection.Clockwise, true));
+        }
+        var g = new PathGeometry(new[] { fig });
+        g.Freeze();
+        return g;
+    }
+
+    private static Point OuterIntersection(Point c0, double r0, Point c1, double r1, Point inside)
+    {
+        var d = c1 - c0;
+        double dist = d.Length;
+        if (dist < 1e-6 || dist > r0 + r1) return c0 + d / 2; // no overlap: fall back to the midpoint
+        double a = (r0 * r0 - r1 * r1 + dist * dist) / (2 * dist);
+        double hh = Math.Sqrt(Math.Max(0, r0 * r0 - a * a));
+        var mid = c0 + d * (a / dist);
+        var perp = new Vector(-d.Y / dist, d.X / dist);
+        var p1 = mid + perp * hh;
+        var p2 = mid - perp * hh;
+        return (p1 - inside).LengthSquared >= (p2 - inside).LengthSquared ? p1 : p2;
+    }
+
     // ---------- Input ----------
 
     private void Root_MouseEnter(object sender, MouseEventArgs e)
     {
         _hovered = true;
         _autoHideTimer.Stop();
+        if (_celebrating) _celebTimer.Stop();
     }
 
     private void Root_MouseLeave(object sender, MouseEventArgs e)
     {
         _hovered = false;
         if (IsShowingBubble) { _autoHideTimer.Stop(); _autoHideTimer.Start(); }
+        if (_celebrating && _outroSb == null)
+        {
+            // Hover-out: the user has seen it; wind down shortly.
+            _celebTimer.Stop();
+            _celebTimer.Interval = TimeSpan.FromSeconds(1.4);
+            _celebTimer.Start();
+        }
     }
 
     private void Mascot_MouseEnter(object sender, MouseEventArgs e)

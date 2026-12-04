@@ -51,3 +51,19 @@ Custom plugins live in `%LOCALAPPDATA%\nstart77\extensions\<your-plugin>\extensi
   ]
 }
 ```
+
+## Nova app-activity sources
+
+Nova celebrates when an app it recognizes finishes something. It jumps holding a green check (an amber "!" when the app needs the user, a red "x" on failure) and shows the task in a thought cloud. Clicking the cloud runs the event's `OnOpen`. The code lives in `host/Services/Activity/`:
+
+- `IActivitySource`: one class per app. It has `Start`/`Stop`, a cheap `IsAvailable()` (the app is installed and its own integration is enabled), and the `ActivityCompleted` event carrying an `ActivityEvent(Source, AppName, TaskTitle, Detail, Kind, OnOpen) { Key }`. `Kind` is `Done`, `NeedsInput` or `Failed`; `Key` identifies the thing that changed and is used for dedupe.
+- `ActivityHub`: starts and stops sources to match the settings (re-checked every 10 s and right after a `novaActivity*` setting changes). It dedupes the same source + key + kind within 20 s, allows at most 8 events a minute, and hands events to `TipsAssistantService.Celebrate`. Nova queues them and collapses a pile-up into "3 tasks done". While tips are snoozed, the user is busy (fullscreen, presentation, quiet hours) or Nova is hidden, events become missed notes behind the badge instead.
+- `HerdrActivitySource`: the reference implementation. It streams `herdr-core events --json` and falls back to polling `herdr-app ls`. It ignores the first snapshot and "working" blips shorter than `novaActivity.herdr.minWorkSeconds` (default 5). Its child process is tied to nstart77's lifetime through `ChildProcessJob`, a kill-on-close job object.
+
+To add an app:
+
+1. Create `host/Services/Activity/<App>ActivitySource.cs` implementing `IActivitySource`, with a short `Id` (e.g. `"docker"`) and a `DisplayName` (e.g. `"Docker builds"`). Treat the state you find on start as a baseline and never raise events for it. Kill every process you spawn in `Stop()`, and pass long-running ones to `ChildProcessJob.Add`. You may raise `ActivityCompleted` from any thread.
+2. Register it in `ActivityHub.CreateDefault`: `hub.Register(new <App>ActivitySource(db));`.
+3. No UI work is needed: its toggle (`novaActivity.<id>`, default on) appears under Settings → General → Nova automatically, because the list comes from `tips.activityStatus`.
+
+Settings: `novaActivity` (master switch), `novaActivity.<id>` (per source), `novaActivityNeedsInput` and `novaActivitySound`, all on by default. To try it without any app, right-click Nova → **Preview done animation**, use the **Preview** buttons in Settings, or call the bridge method `tips.previewActivity` with `{ kind: "done" | "needsInput" | "failed" | "multi" }`.

@@ -29,6 +29,7 @@ public sealed class BridgeDispatcher
     private readonly GeminiDesktopService _gemini;
     private PasswordManagerService? _passwordsSvc;
     private PasswordManagerService Passwords => _passwordsSvc ??= new PasswordManagerService(_db, _clipboard);
+    private readonly AppPackService _appPacks = new();
 
     private readonly Func<nint> _getMainHandle;
     private readonly Action _showLauncher;
@@ -1236,6 +1237,15 @@ public sealed class BridgeDispatcher
                     var (ok, message) = _packages.InstallChocolatey();
                     if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
                     return new { ok, message };
+                }
+
+            // Recommended App Packs (sequential winget/choco installs)
+            case var appPackMethod when appPackMethod.StartsWith("apppacks.", StringComparison.Ordinal):
+                {
+                    var res = await _appPacks.HandleAsync(appPackMethod, p, _broadcastEvent);
+                    if (appPackMethod == "apppacks.install")
+                        _ = Task.Run(() => { try { _broadcastEvent("apps:changed", _apps.GetApps(true)); } catch { } });
+                    return res;
                 }
 
             // Keyboard Remapper

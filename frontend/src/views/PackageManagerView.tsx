@@ -16,6 +16,7 @@ interface Props {
   setActions: (actions: ActionItem[]) => void;
   showToast: (msg: string) => void;
   onSetQuery: (q: string) => void;
+  onOpenAppPacks?: () => void;
 }
 
 const POPULAR_PICKS = [
@@ -39,6 +40,7 @@ export const PackageManagerView: React.FC<Props> = ({
   setActions,
   showToast,
   onSetQuery,
+  onOpenAppPacks,
 }) => {
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [status, setStatus] = useState<PackageManagerStatus | null>(null);
@@ -142,6 +144,9 @@ export const PackageManagerView: React.FC<Props> = ({
               },
             ]
           : []),
+        ...(onOpenAppPacks
+          ? [{ id: 'app-packs', title: 'Recommended App Packs', shortcut: ['Ctrl', 'P'], icon: <Package size={14} />, onSelect: onOpenAppPacks }]
+          : []),
       ]);
       return;
     }
@@ -232,7 +237,7 @@ export const PackageManagerView: React.FC<Props> = ({
           ]
         : []),
     ]);
-  }, [current, currentPick, installPkg, isEmptyMode, onSetQuery, query, runSearch, setActions, showToast, sourceFilter, status?.chocoAvailable]);
+  }, [current, currentPick, installPkg, isEmptyMode, onOpenAppPacks, onSetQuery, query, runSearch, setActions, showToast, sourceFilter, status?.chocoAvailable]);
 
   const badgeForSource = (src: string) => {
     const s = src.toLowerCase();
@@ -272,6 +277,13 @@ export const PackageManagerView: React.FC<Props> = ({
 
       {isEmptyMode ? (
         <div className="ray-scroll" style={{ flex: 1, minHeight: 0 }}>
+          {onOpenAppPacks && (
+            <div style={{ padding: '8px 12px 0' }}>
+              <button className="ray-btn primary" style={{ height: 26, padding: '0 10px', fontSize: 11.5, width: '100%', justifyContent: 'center' }} onClick={onOpenAppPacks}>
+                <Package size={12} /> Recommended App Packs: install Essentials, Developer, AI Tools... in one click (Ctrl+P)
+              </button>
+            </div>
+          )}
           <div className="ray-section-title">Popular Packages (Click or press Enter to search)</div>
           {POPULAR_PICKS.map((p, idx) => (
             <div

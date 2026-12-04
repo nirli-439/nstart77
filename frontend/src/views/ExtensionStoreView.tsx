@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { selectOnHover } from '../lib/hoverSelect';
 import {
   Activity, BookOpen, Box, Camera, Check, Clipboard, Clock, Code2, Cpu, Download, FolderGit2, FolderOpen, FolderSearch, GitBranch, Globe, HardDrive,
-  Keyboard, Languages, LayoutGrid, Link2, Network, Package, Pipette, Plus, Scissors, Search, Server, Smile, Terminal, Timer, Trash2, Variable, Wand2, Wrench,
+  KeyRound, Keyboard, Languages, LayoutGrid, Link2, Network, Package, Pipette, Plus, Scissors, Search, Server, Smile, Terminal, Timer, Trash2, Variable, Wand2, Wrench,
 } from 'lucide-react';
 import { STORE_EXTENSIONS, StoreExtensionDef } from '../data/extensions';
 import { BuiltinRoute } from '../data/commands';
@@ -25,6 +25,7 @@ function renderStoreIcon(name: string) {
   switch (name) {
     case 'activity': return <Activity size={15} />;
     case 'pipette': return <Pipette size={15} />;
+    case 'key': return <KeyRound size={15} />;
     case 'chrome':
     case 'globe': return <Globe size={15} />;
     case 'languages': return <Languages size={15} />;
@@ -446,6 +447,9 @@ export const ExtensionStoreView: React.FC<Props> = ({
             </button>
             <button className="ray-btn" style={{ height: 22, padding: '0 8px', fontSize: 11 }} onClick={() => installTemplate('system-tools', 'Windows Power Tools')}>
               <Plus size={10} /> Windows Power Tools (Shell)
+            </button>
+            <button className="ray-btn" style={{ height: 22, padding: '0 8px', fontSize: 11 }} onClick={() => onOpenRoute('app-packs')}>
+              <Package size={10} /> Install Apps: Recommended App Packs
             </button>
           </div>
         </div>

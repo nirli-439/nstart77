@@ -59,7 +59,7 @@ Apps, passwords, projects, SSH hosts, tasks and Docker containers all show up in
 
 ## 🟣 Meet Nova
 
-A small on-screen buddy above your taskbar. Click it to search. It shares tips now and then and shows your notifications (timers, reminders, updates). Drag it anywhere, snooze it, or hide it from the tray.
+A small on-screen buddy above your taskbar. Click it to search. It shares tips now and then and shows your notifications (timers, reminders, updates). Drag it anywhere, snooze it, or hide it from the tray. Nova asks your name on first run and greets you by it, cheers your streaks and milestones, and has a little personality (which you can turn down in Settings).
 
 <p align="center">
   <img src="docs/images/features/nova-tip.png" alt="Nova shares a tip" width="49%" />
@@ -115,6 +115,12 @@ Themes, fonts, density, and a compact mode that shows just your top picks.
 
 ---
 
+## 🎙️ Dictation, fully offline
+
+Press <kbd>Alt</kbd>+<kbd>H</kbd> in any text box and just talk. A small pill shows a live sound wave and your words as you speak; press again and the text lands where your cursor was. Powered by open-source Whisper running on your own PC, so nothing leaves your machine. Works in Hebrew and English, toggle or push-to-talk.
+
+---
+
 ## ⌨️ Handy shortcuts
 
 | | |
@@ -122,6 +128,7 @@ Themes, fonts, density, and a compact mode that shows just your top picks.
 | <kbd>Alt</kbd>+<kbd>Space</kbd> or <kbd>Win</kbd> | Open nstart77 |
 | <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Run result 1–9 |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> | More actions |
+| <kbd>Alt</kbd>+<kbd>H</kbd> | Dictation |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> | Clipboard history |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> | Floating notes |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |

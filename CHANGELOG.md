@@ -3,6 +3,21 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.27.0] - 2026-12-04
+
+### Added
+- **Built-in dictation, fully offline (open-source Wispr Flow alternative).** Press **Alt+H** in any text box and talk.
+  - A small pill shows a live sound wave, a timer and your words as you speak; press Alt+H again (or ✓) and the text is inserted where your cursor was. **Esc** or ✕ cancels.
+  - Runs on your own PC with open-source **Whisper** (whisper.cpp via Whisper.net) — nothing is sent to the cloud. Hebrew and English, auto-detected.
+  - Toggle mode (press to start / stop) or push-to-talk (hold, release to insert).
+  - **Settings → Dictation:** hotkey, mode, language, microphone, sounds, optional live typing, a test box, and one-click model download (tiny / base / small / large-v3-turbo; base ≈ 142 MB is the default).
+  - Also as **Start Dictation** in search and a Dictation switch in the tray menu.
+- **Nova knows your name.** On first run Nova asks what to call you (or skip). It greets you by name by time of day (in Hebrew for Hebrew names), uses it in some tips and notifications, and the launcher shows a subtle "Good evening, …" above suggestions.
+- **More Nova personality:** varied greetings, rare light remarks (late night, Friday, weekend), and celebrations for day streaks, launch milestones and first uses of features. Turn it down with **Settings → Nova Personality**; change your name in Settings or from Nova's right-click menu.
+
+### Removed
+- The Gemini voice assistant on Alt+H (from 1.25.0). Alt+H is now local dictation.
+
 ## [1.26.0] - 2026-12-04
 
 ### Added

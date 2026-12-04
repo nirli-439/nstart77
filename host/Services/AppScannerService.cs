@@ -438,6 +438,8 @@ public sealed class AppScannerService : IDisposable
         if (string.IsNullOrWhiteSpace(path)) return false;
         try
         {
+            Win32Native.AllowSetForegroundWindow(Win32Native.ASFW_ANY);
+
             if (path.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase))
             {
                 var aumid = path["shell:AppsFolder\\".Length..];

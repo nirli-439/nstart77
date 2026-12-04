@@ -176,8 +176,7 @@ public partial class App : Application
         _gdrive.IndexProgressChanged += status => BroadcastEvent("gdrive:indexProgress", status);
         _ = Task.Run(async () =>
         {
-            await Task.Delay(1500);
-            _files?.StartIndexing();
+            _files?.StartScheduler();
             await Task.Delay(1500);
             _gdrive?.StartIndexing();
         });
@@ -467,24 +466,48 @@ public partial class App : Application
         return SystemIcons.Application;
     }
 
+    /// <summary>
+    /// Windows 11 hides new tray icons in the overflow. Explorer writes our
+    /// NotifyIconSettings entry some time after the icon first appears, so keep
+    /// retrying (and re-check periodically, e.g. after Explorer restarts or an
+    /// update changes the exe) until it is promoted to the visible tray.
+    /// </summary>
     private static async Task PromoteTrayIconInWindows11Async()
     {
-        await Task.Delay(600);
+        int[] delaysMs = { 600, 3000, 10000, 30000, 120000 };
+        foreach (var d in delaysMs)
+        {
+            await Task.Delay(d);
+            if (TryPromoteTrayIcon()) break;
+        }
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromMinutes(10));
+            TryPromoteTrayIcon();
+        }
+    }
+
+    private static bool TryPromoteTrayIcon()
+    {
+        var found = false;
         try
         {
             using var root = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings", writable: false);
-            if (root == null) return;
+            if (root == null) return false;
             foreach (var subName in root.GetSubKeyNames())
             {
                 using var sub = Registry.CurrentUser.OpenSubKey($@"Control Panel\NotifyIconSettings\{subName}", writable: true);
                 var exe = sub?.GetValue("ExecutablePath") as string;
                 if (!string.IsNullOrEmpty(exe) && exe.EndsWith("nstart77.exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    sub?.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                    if (sub?.GetValue("IsPromoted") is not int v || v != 1)
+                        sub?.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
+                    found = true;
                 }
             }
         }
         catch { }
+        return found;
     }
 
     private async Task CheckForUpdatesAndNotifyAsync()

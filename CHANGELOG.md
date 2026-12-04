@@ -3,6 +3,28 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.17.0] - 2026-12-04
+
+### Added
+- **Ask ChatGPT** and **Ask Claude** search fallbacks. Type `gpt <prompt>` or `claude <prompt>` (or `cl <prompt>`) to send straight to them.
+- **Launching spinner:** a row shows a spinner while its app starts, so you know the click registered.
+
+### Changed
+- **Screenshot preview redesigned:** smaller, sits next to the taskbar clock, and closes itself after 30 seconds with a circular countdown. The countdown pauses while you hover; pin it to keep it open.
+  - Click the thumbnail to open the editor (draw, arrow, highlight, text, redact).
+  - Shortcuts: `Esc` close · `Ctrl+C` copy · `Ctrl+S` save · `E`/`Enter` edit · `T` OCR · `O` open · `P` pin · `Del` delete.
+  - Taking a new screenshot replaces the previous preview instead of stacking another one.
+- **Single click launches** a result. Double-click is no longer needed.
+- **Denser results list:** 34px rows with tighter section spacing, so more results fit.
+- **Search fallback order:** Google first, then Gemini, ChatGPT and Claude.
+- **File indexing runs on a schedule:** no full disk rescan on every startup. The index refreshes in the background only when it's older than the chosen interval (default 6 hours; set it in *Settings → File Search*, or choose Manual only). Scans run at Windows background CPU and disk priority with short pauses, so they don't slow the system.
+
+### Fixed
+- Apps sometimes opened behind other windows and looked like they hadn't launched. Launched apps now come to the front.
+- Pressing `Enter` sometimes did nothing after the results list shrank, because the selection pointed past the end of the list.
+- Quick repeated clicks or `Enter` presses could launch an app twice.
+- The tray icon stayed hidden in the Windows 11 overflow menu. "Always show" is now retried until Windows registers the icon.
+
 ## [1.16.0] - 2026-12-04
 
 ### Added
@@ -53,4 +75,5 @@ Release notes for 1.0.0 – 1.15.0 are on the [GitHub Releases page](https://git
 [1.1.0](https://github.com/nirli-439/nstart77/releases/tag/v1.1.0) ·
 [1.0.0](https://github.com/nirli-439/nstart77/releases/tag/v1.0.0) (2026-11-27)
 
+[1.17.0]: https://github.com/nirli-439/nstart77/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/nirli-439/nstart77/compare/v1.15.0...v1.16.0

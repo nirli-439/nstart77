@@ -234,7 +234,71 @@ public sealed class FileSearchService
 
         EmitStatus();
 
-        _ = Task.Run(() => RunIndexingPass(_lastScopes, token), token);
+        var scopes = _lastScopes;
+        var worker = new Thread(() => RunIndexingPassInBackground(scopes, token))
+        {
+            IsBackground = true,
+            Priority = ThreadPriority.Lowest,
+            Name = "nstart77 file indexer"
+        };
+        worker.Start();
+    }
+
+    /// <summary>Default hours between automatic re-indexes (setting: fileIndexIntervalHours, 0 = manual only).</summary>
+    private const double DefaultIndexIntervalHours = 6;
+    private bool _schedulerStarted;
+
+    private TimeSpan? GetIndexInterval()
+    {
+        var raw = _db.GetSetting("fileIndexIntervalHours");
+        var hours = double.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h) ? h : DefaultIndexIntervalHours;
+        return hours <= 0 ? null : TimeSpan.FromHours(hours);
+    }
+
+    private bool IsIndexStale()
+    {
+        if (_index.Length == 0 || _lastIndexedAt == 0) return true;
+        var interval = GetIndexInterval();
+        if (interval is null) return false;
+        var age = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(_lastIndexedAt);
+        return age >= interval.Value;
+    }
+
+    /// <summary>
+    /// Re-indexes only when the cached index is older than the configured interval,
+    /// instead of rescanning the whole disk on every startup.
+    /// </summary>
+    public void StartScheduler()
+    {
+        if (_schedulerStarted) return;
+        _schedulerStarted = true;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20)); // let startup finish first
+            while (true)
+            {
+                try
+                {
+                    if (!_isIndexing && IsIndexStale()) StartIndexing();
+                }
+                catch { }
+                await Task.Delay(TimeSpan.FromMinutes(15));
+            }
+        });
+    }
+
+    private void RunIndexingPassInBackground(List<string> scopes, CancellationToken ct)
+    {
+        // Background mode lowers both CPU and disk I/O priority for this thread.
+        var bg = Win32Native.SetThreadPriority(Win32Native.GetCurrentThread(), Win32Native.THREAD_MODE_BACKGROUND_BEGIN);
+        try
+        {
+            RunIndexingPass(scopes, ct);
+        }
+        finally
+        {
+            if (bg) Win32Native.SetThreadPriority(Win32Native.GetCurrentThread(), Win32Native.THREAD_MODE_BACKGROUND_END);
+        }
     }
 
     private void RunIndexingPass(List<string> scopes, CancellationToken ct)
@@ -320,6 +384,7 @@ public sealed class FileSearchService
                         if (string.IsNullOrEmpty(_currentFolder)) _currentFolder = dir;
                         dirsNow = _directoriesScanned;
                     }
+                    if (dirsNow % 25 == 0) Thread.Sleep(2); // give the disk and CPU a breather
 
                     foreach (var entry in entries)
                     {
@@ -403,7 +468,7 @@ public sealed class FileSearchService
 
     public List<FileSearchResultDto> Search(string query, int limit = 60)
     {
-        if (_index.Length == 0 && !_hasStarted)
+        if (_index.Length == 0 && !_hasStarted && !File.Exists(_cachePath))
             StartIndexing();
 
         var snapshot = _index;

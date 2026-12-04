@@ -7,6 +7,18 @@ namespace RaycastPersonal.Services;
 
 internal static class Win32Native
 {
+    public const int ASFW_ANY = -1;
+
+    public const int THREAD_MODE_BACKGROUND_BEGIN = 0x00010000;
+    public const int THREAD_MODE_BACKGROUND_END = 0x00020000;
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32.dll")]
+    public static extern bool SetThreadPriority(IntPtr hThread, int nPriority);
+    /// <summary>Lets the next launched process take the foreground (the launcher hides right after).</summary>
+    [DllImport("user32.dll")]
+    public static extern bool AllowSetForegroundWindow(int dwProcessId);
+
     public const int WM_HOTKEY = 0x0312;
     public const int WM_CLIPBOARDUPDATE = 0x031D;
     public const int WM_KEYDOWN = 0x0100;

@@ -2,25 +2,30 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="nstart77 Capture"
-        Width="496"
-        Height="270"
+        Width="288"
+        SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"
-        ResizeMode="NoResize">
+        ResizeMode="NoResize"
+        Opacity="0"
+        KeyDown="Window_KeyDown"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave">
     <Window.Resources>
-        <Style x:Key="HudButton" TargetType="Button">
-            <Setter Property="Foreground" Value="#F4F4F5" />
-            <Setter Property="Background" Value="#1EFFFFFF" />
-            <Setter Property="BorderBrush" Value="#24FFFFFF" />
+        <Style x:Key="HudIcon" TargetType="Button">
+            <Setter Property="Foreground" Value="#E4E4E7" />
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Margin" Value="0,0,4,0" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -28,16 +33,15 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9"
-                                Padding="{TemplateBinding Padding}">
+                                CornerRadius="7">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                <Setter TargetName="Bd" Property="Background" Value="#2EFFFFFF" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.7" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
@@ -49,39 +53,58 @@
         </Style>
     </Window.Resources>
 
-    <Border CornerRadius="16" Background="#F516161B" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="11" MouseLeftButtonDown="Drag_MouseDown">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <Border Grid.Row="0" CornerRadius="10" ClipToBounds="True" Background="#0E0E12" BorderBrush="#18FFFFFF" BorderThickness="1" Margin="0,0,0,10">
+    <Border CornerRadius="13" Background="#F516161B" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="7"
+            MouseLeftButtonDown="Drag_MouseDown">
+        <StackPanel>
+            <!-- Thumbnail: click opens the editor, drag moves the HUD -->
+            <Border x:Name="Thumb" CornerRadius="8" ClipToBounds="True" Background="#0E0E12"
+                    BorderBrush="#18FFFFFF" BorderThickness="1" Height="150" Cursor="Hand"
+                    ToolTip="Click to edit (draw, arrow, highlight, text, redact)  ·  E / Enter"
+                    MouseLeftButtonDown="Thumb_MouseDown" MouseMove="Thumb_MouseMove" MouseLeftButtonUp="Thumb_MouseUp">
                 <Grid>
                     <Image x:Name="PreviewImg" Stretch="Uniform" />
-                    <Border Background="#CC16161B" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="8" Padding="8,3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7">
-                        <TextBlock x:Name="MetaText" Text="Copied to clipboard" Foreground="#34D399" FontSize="10.5" FontWeight="SemiBold" />
+
+                    <!-- Hover hint -->
+                    <Border x:Name="EditHint" Background="#99000000" Opacity="0" IsHitTestVisible="False">
+                        <TextBlock Text="✏️  Click to edit" Foreground="White" FontSize="12" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
+
+                    <!-- Status badge -->
+                    <Border Background="#CC16161B" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="6"
+                            Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5" IsHitTestVisible="False">
+                        <TextBlock x:Name="MetaText" Text="Copied to clipboard" Foreground="#34D399" FontSize="10" FontWeight="SemiBold" />
+                    </Border>
+
+                    <!-- Countdown ring -->
+                    <Grid x:Name="TimerRing" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Top"
+                          Margin="5" IsHitTestVisible="False">
+                        <Ellipse Fill="#CC16161B" />
+                        <Ellipse Stroke="#33FFFFFF" StrokeThickness="2.5" Margin="1.5" />
+                        <Path x:Name="RingArc" Stroke="#60A5FA" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <TextBlock x:Name="RingText" Text="30" Foreground="#E4E4E7" FontSize="9" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
                 </Grid>
             </Border>
 
-            <Grid Grid.Row="1">
+            <!-- Compact icon toolbar -->
+            <Grid Margin="0,6,0,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button Grid.Column="0" x:Name="PinBtn" Style="{StaticResource HudButton}" Content="📌" Width="30" Padding="0" Margin="0,0,6,0" Opacity="0.72" Click="Pin_Click" ToolTip="Pin on Screen (Always on Top)" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Button x:Name="MarkBtn" Style="{StaticResource HudButton}" Content="✏️ Mark" Padding="9,0" Margin="0,0,5,0" Background="#36FF6363" BorderBrush="#55FF6363" Foreground="#FFCACA" Click="Mark_Click" ToolTip="Draw, arrow, highlight, text &amp; redact" />
-                    <Button x:Name="CopyBtn" Style="{StaticResource HudButton}" Content="📋 Copy" Padding="9,0" Margin="0,0,5,0" Click="Copy_Click" />
-                    <Button x:Name="OcrBtn" Style="{StaticResource HudButton}" Content="🔤 OCR" Padding="9,0" Margin="0,0,5,0" Background="#2E10B981" BorderBrush="#4D10B981" Foreground="#6EE7B7" Click="Ocr_Click" ToolTip="Extract &amp; copy text from screenshot" />
-                    <Button x:Name="SaveBtn" Style="{StaticResource HudButton}" Content="💾 Save" Padding="9,0" Margin="0,0,5,0" Click="Save_Click" />
-                    <Button x:Name="OpenBtn" Style="{StaticResource HudButton}" Content="↗ Open" Padding="9,0" Margin="0,0,5,0" Click="Open_Click" />
-                    <Button x:Name="DeleteBtn" Style="{StaticResource HudButton}" Content="🗑️" Width="30" Padding="0" Background="#2CEF4444" BorderBrush="#4DEF4444" Foreground="#FCA5A5" Click="Delete_Click" ToolTip="Delete screenshot" />
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="MarkBtn" Style="{StaticResource HudIcon}" Content="✏️" Background="#36FF6363" BorderBrush="#55FF6363" Click="Mark_Click" ToolTip="Edit / annotate  (E or Enter)" />
+                    <Button x:Name="CopyBtn" Style="{StaticResource HudIcon}" Content="📋" Click="Copy_Click" ToolTip="Copy image  (Ctrl+C)" />
+                    <Button x:Name="OcrBtn" Style="{StaticResource HudIcon}" Content="🔤" Background="#2E10B981" BorderBrush="#4D10B981" Click="Ocr_Click" ToolTip="Copy text with OCR  (T)" />
+                    <Button x:Name="SaveBtn" Style="{StaticResource HudIcon}" Content="💾" Click="Save_Click" ToolTip="Save to Pictures\Screenshots  (Ctrl+S)" />
+                    <Button x:Name="OpenBtn" Style="{StaticResource HudIcon}" Content="↗" Click="Open_Click" ToolTip="Open in default viewer  (O)" />
+                    <Button x:Name="PinBtn" Style="{StaticResource HudIcon}" Content="📌" Opacity="0.65" Click="Pin_Click" ToolTip="Pin (stop auto-close)  (P)" />
+                    <Button x:Name="DeleteBtn" Style="{StaticResource HudIcon}" Content="🗑️" Background="#2CEF4444" BorderBrush="#4DEF4444" Click="Delete_Click" ToolTip="Delete screenshot  (Del)" />
                 </StackPanel>
-                <Button Grid.Column="2" Style="{StaticResource HudButton}" Content="✕" Width="30" Padding="0" Margin="6,0,0,0" Click="Close_Click" ToolTip="Dismiss" />
+                <Button Grid.Column="1" Style="{StaticResource HudIcon}" Content="✕" Margin="0" Click="Close_Click" ToolTip="Close  (Esc)" />
             </Grid>
-        </Grid>
+        </StackPanel>
     </Border>
 </Window>

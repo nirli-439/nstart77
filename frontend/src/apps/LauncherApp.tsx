@@ -158,6 +158,8 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'keyboard': return <Keyboard size={15} />;
     case 'sparkles': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#A855F7,#7E22CE)' }}><Sparkles size={12} /></span>;
     case 'gemini': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(135deg,#4285F4,#8B5CF6,#EC4899)' }}><Sparkles size={12} /></span>;
+    case 'chatgpt': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#10A37F,#0B7A5F)', fontSize: 8, fontWeight: 800 }}>GPT</span>;
+    case 'claude': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#D97757,#B5573A)', fontSize: 13, fontWeight: 700 }}>✳</span>;
     case 'network': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#10B981,#047857)' }}><Network size={12} /></span>;
     case 'code': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#F59E0B,#B45309)' }}><Code2 size={12} /></span>;
     case 'github': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#18181B)', border: '1px solid rgba(255,255,255,0.16)' }}><GitBranch size={12} /></span>;
@@ -194,6 +196,24 @@ export const LauncherApp: React.FC = () => {
   const [query, setQuery] = useState('');
   const [route, setRoute] = useState<BuiltinRoute | 'root'>('root');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [launchingId, setLaunchingId] = useState<string | null>(null);
+  const launchBusyRef = useRef(false);
+  /** Runs a root row once: ignores repeat clicks/Enter while it's starting and shows a spinner. */
+  const runRow = useCallback(async (row: { id: string; onExecute: () => unknown }) => {
+    if (launchBusyRef.current) return;
+    launchBusyRef.current = true;
+    setLaunchingId(row.id);
+    try {
+      await row.onExecute();
+    } catch {
+      /* the row reports its own errors */
+    } finally {
+      window.setTimeout(() => {
+        launchBusyRef.current = false;
+        setLaunchingId(null);
+      }, 350);
+    }
+  }, []);
   const [actionPanelOpen, setActionPanelOpen] = useState(false);
   const [subviewActions, setSubviewActions] = useState<ActionItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -1342,6 +1362,35 @@ export const LauncherApp: React.FC = () => {
         if (gPrefix) trimmed.unshift(geminiRow);
         else trimmed.push(geminiRow);
       }
+      const aiChats: { id: string; name: string; icon: string; prefix: RegExp; url: (p: string) => string; home: string }[] = [
+        { id: 'chatgpt', name: 'ChatGPT', icon: 'chatgpt', prefix: /^(?:gpt|chatgpt)\s+(.+)$/i, url: (p) => `https://chatgpt.com/?q=${encodeURIComponent(p)}`, home: 'https://chatgpt.com/' },
+        { id: 'claude', name: 'Claude', icon: 'claude', prefix: /^(?:cl|claude)\s+(.+)$/i, url: (p) => `https://claude.ai/new?q=${encodeURIComponent(p)}`, home: 'https://claude.ai/new' },
+      ];
+      for (const ai of aiChats) {
+        const m = q.match(ai.prefix);
+        const prompt = m ? m[1].trim() : q;
+        const row: RootRow = {
+          id: `fallback:${ai.id}`,
+          title: `Ask ${ai.name} "${prompt}"`,
+          subtitle: `${ai.name} in browser`,
+          section: m ? 'Suggestions' : useSection,
+          tag: ai.name,
+          score: m ? 2100 : -8,
+          icon: renderCommandIcon(ai.icon),
+          primaryLabel: `Ask ${ai.name}`,
+          onExecute: () => callBridge('quicklinks.open', { url: ai.url(prompt) }),
+          extraActions: [
+            {
+              id: `${ai.id}-home`,
+              title: `Open ${ai.name}`,
+              shortcut: ['Ctrl', 'O'],
+              onSelect: () => callBridge('quicklinks.open', { url: ai.home }),
+            },
+          ],
+        };
+        if (m) trimmed.unshift(row);
+        else trimmed.push(row);
+      }
       trimmed.push(
         {
           id: 'fallback:files',
@@ -1410,6 +1459,15 @@ export const LauncherApp: React.FC = () => {
       }
     }
 
+    if (q) {
+      const fallbackOrder = ['fallback:google', 'fallback:gemini', 'fallback:chatgpt', 'fallback:claude', 'fallback:packages', 'fallback:files', 'fallback:define', 'fallback:ddg'];
+      const rank = (r: RootRow) => { const i = fallbackOrder.indexOf(r.id); return i < 0 ? fallbackOrder.length : i; };
+      const useSection = `Use "${q}" with...`;
+      const fallbacks = trimmed.filter((r) => r.section === useSection).sort((a, b) => rank(a) - rank(b));
+      const rest = trimmed.filter((r) => r.section !== useSection);
+      trimmed.splice(0, trimmed.length, ...rest, ...fallbacks);
+    }
+
     return trimmed;
   }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, executeBuiltin, recordUse, showToast]);
 
@@ -1437,6 +1495,9 @@ export const LauncherApp: React.FC = () => {
 
   // Offset index 0 for calculator card when present
   const totalRootCount = flatRootRows.length + (calcResult ? 1 : 0);
+  useEffect(() => {
+    if (route === 'root' && totalRootCount > 0 && selectedIndex >= totalRootCount) setSelectedIndex(totalRootCount - 1);
+  }, [route, totalRootCount, selectedIndex]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -1506,11 +1567,11 @@ export const LauncherApp: React.FC = () => {
         id: 'primary',
         title: currentRootRow.primaryLabel,
         shortcut: ['↵'],
-        onSelect: () => currentRootRow.onExecute(),
+        onSelect: () => runRow(currentRootRow),
       },
       ...(currentRootRow.extraActions ?? []),
     ];
-  }, [route, subviewActions, calcResult, selectedIndex, currentRootRow, showToast]);
+  }, [route, subviewActions, calcResult, selectedIndex, currentRootRow, showToast, runRow]);
 
   const handleGlobalKeyDown = (e: KeyboardEvent) => {
     if (actionPanelOpen) return;
@@ -1533,7 +1594,7 @@ export const LauncherApp: React.FC = () => {
           const targetRow = flatRootRows[rowIdx];
           if (targetRow) {
             setSelectedIndex(idx);
-            targetRow.onExecute();
+            runRow(targetRow);
           }
         }
       } else {
@@ -2110,7 +2171,7 @@ export const LauncherApp: React.FC = () => {
                     <div
                       key={row.id}
                       ref={(el) => { rowRefs.current[flatIdx] = el; }}
-                      className={`ray-row ${flatIdx === selectedIndex ? 'is-selected' : ''}`}
+                      className={`ray-row ${flatIdx === selectedIndex ? 'is-selected' : ''} ${launchingId === row.id ? 'is-launching' : ''}`}
                       onMouseMove={(e) => selectOnHover(e, flatIdx, selectedIndex, setSelectedIndex)}
                       onContextMenu={(e) => {
                         e.preventDefault();
@@ -2120,8 +2181,8 @@ export const LauncherApp: React.FC = () => {
                       onClick={() => {
                         setSelectedIndex(flatIdx);
                         searchRef.current?.focus();
+                        runRow(row);
                       }}
-                      onDoubleClick={() => row.onExecute()}
                     >
                       <div className="ray-row-icon">{row.icon}</div>
                       <div className="ray-row-main">
@@ -2131,6 +2192,7 @@ export const LauncherApp: React.FC = () => {
                         {row.subtitle && <span className="ray-row-subtitle">{row.subtitle}</span>}
                       </div>
                       <div className="ray-row-accessories">
+                        {launchingId === row.id && <span className="ray-row-spinner" title="Launching..." />}
                         {row.alias && <span className="ray-tag">{row.alias}</span>}
                         {row.hotkey && <span className="ray-tag">{row.hotkey}</span>}
                         {flatIdx < 9 && (

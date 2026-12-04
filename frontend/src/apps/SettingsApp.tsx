@@ -1657,6 +1657,24 @@ export const SettingsApp: React.FC = () => {
                       Reset to Home
                     </button>
                   </Row>
+                  <Row
+                    title="Automatic Re-index"
+                    desc="Re-scans in the background at low CPU and disk priority, only when the index is older than this"
+                  >
+                    <select
+                      className="ray-input"
+                      style={{ width: 170 }}
+                      value={settings.fileIndexIntervalHours ?? '6'}
+                      onChange={(e) => updateSetting('fileIndexIntervalHours', e.target.value)}
+                    >
+                      <option value="1">Every hour</option>
+                      <option value="3">Every 3 hours</option>
+                      <option value="6">Every 6 hours</option>
+                      <option value="12">Every 12 hours</option>
+                      <option value="24">Once a day</option>
+                      <option value="0">Manual only</option>
+                    </select>
+                  </Row>
                   {fileIndex?.isIndexing && (
                     <div style={{ padding: '0 16px 12px' }}>
                       <div style={{ width: '100%', height: 5, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>

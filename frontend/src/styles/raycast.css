@@ -236,20 +236,43 @@ html, body, #root {
   font-size: 11px;
   font-weight: 600;
   color: var(--color-text-tertiary);
-  padding: 8px 10px 4px;
+  padding: 6px 10px 2px;
   letter-spacing: 0.01em;
 }
 
 /* List Items */
 .ray-row {
-  height: 40px;
-  padding: 0 10px;
-  border-radius: 8px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 7px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   cursor: pointer;
-  transition: background 75ms ease;
+  user-select: none;
+  transition: background 60ms ease, transform 90ms ease;
+}
+
+.ray-row:active {
+  transform: scale(0.992);
+}
+
+.ray-row.is-launching {
+  background: var(--accent-10, var(--color-surface-selection));
+}
+
+.ray-row-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--fg-10);
+  border-top-color: var(--accent);
+  animation: ray-spin 0.6s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes ray-spin {
+  to { transform: rotate(360deg); }
 }
 
 .ray-row:hover {
@@ -302,7 +325,7 @@ html, body, #root {
 }
 
 .ray-row-subtitle {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--color-text-tertiary);
   white-space: nowrap;
   overflow: hidden;

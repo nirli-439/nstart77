@@ -3,6 +3,34 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.22.0] - 2026-12-04
+
+### Added
+- **Nova, the on-screen tips assistant.** A small animated helper pops up above the taskbar with "Try this…" tips about nstart77 features. **Try it** opens the launcher with the example ready to run; **Next tip** shows another.
+  - The first tip appears 2 minutes after startup, then one every 45 minutes. Never while a fullscreen app is open, and tips you've seen aren't repeated.
+  - Hide it anytime: **right-click the tray icon → Show tips assistant**. The same menu has *Show a tip now*. Also in Settings → General.
+- **Suggestions when the search is empty.** The launcher now shows *Suggested* (what you usually use at this time of day and weekday) and *Recent*, with hints like "Often used around 9:00" or "Used 20m ago".
+  - Compact mode shows your top 5 suggestions instead of only the search bar. Turn this off in Settings → *Show Suggestions in Compact Mode*.
+  - Snippets, quicklinks, scripts, notes, SSH hosts, projects, Docker containers and WSL distros now count toward suggestions too.
+
+### Changed
+- **Screenshot preview:**
+  - Closes after **10 seconds**.
+  - The screen flashes white with a shutter sound, then the shot **zooms down into the preview**.
+  - The toolbar now has only **Mark, Copy, Delete and Close**. The other actions are still on hotkeys.
+  - Turn the effects or the sound off with the settings `captureEffects` / `captureSound`.
+
+### Fixed
+- *Kill process* in Network Ports always failed.
+- Password copies could slip into clipboard history in rare cases. Copies marked as excluded by other password managers (KeePassXC, 1Password) are now skipped too.
+- A failed password copy no longer drops your next real copy from clipboard history.
+- Copied vault notes are now treated as secrets: kept out of history and cleared after 30s.
+- Stricter checks on WSL distro names, Docker container IDs and Bitwarden server URLs before they're passed to a command line.
+- Opening a terminal at a drive root (e.g. `C:\`) now works.
+- An npm CLI install that times out is now stopped, with a clear message.
+- Marking a task done from search now removes it from the results right away.
+- Failed project, CLI, SSH and vault actions now show an error instead of failing silently.
+
 ## [1.21.0] - 2026-12-04
 
 ### Added

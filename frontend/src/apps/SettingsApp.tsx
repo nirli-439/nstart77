@@ -474,6 +474,9 @@ export const SettingsApp: React.FC = () => {
     const u10 = onBridgeEvent<CurrencyRatesResponse>('currency:ratesUpdated', (res) => {
       if (res) setCurrencyRates(res);
     });
+    const u11 = onBridgeEvent<HotkeyStatus>('hotkey:status', (st) => {
+      if (st) setHotkeyStatus(st);
+    });
     return () => {
       u1();
       u2();
@@ -485,6 +488,7 @@ export const SettingsApp: React.FC = () => {
       u8();
       u9();
       u10();
+      u11();
     };
   }, []);
 
@@ -1240,6 +1244,25 @@ export const SettingsApp: React.FC = () => {
                     </Row>
                     <Row title="Clipboard History Hotkey" desc="Open Clipboard History directly">
                       <HotkeyInput value={settings.clipboardHotkey ?? 'Alt+Shift+V'} onChange={(v) => updateSetting('clipboardHotkey', v)} />
+                    </Row>
+                    <Row
+                      title="Gemini Voice Assistant Hotkey"
+                      desc={hotkeyStatus?.geminiVoiceConflict
+                        ? `⚠ ${hotkeyStatus.geminiVoiceConflict}`
+                        : (settings.geminiVoiceHotkey ?? 'Alt+H')
+                          ? 'Open Gemini Desktop and start talking (press again to stop)'
+                          : 'Disabled'}
+                    >
+                      <HotkeyInput value={settings.geminiVoiceHotkey ?? 'Alt+H'} onChange={(v) => updateSetting('geminiVoiceHotkey', v)} />
+                      {(settings.geminiVoiceHotkey ?? 'Alt+H') && (
+                        <button
+                          className="ray-btn"
+                          style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
+                          onClick={() => updateSetting('geminiVoiceHotkey', '')}
+                        >
+                          Disable
+                        </button>
+                      )}
                     </Row>
                   </div>
 
@@ -2274,6 +2297,40 @@ export const SettingsApp: React.FC = () => {
                       }}
                     >
                       <Sparkles size={13} /> Open Popup
+                    </button>
+                  </Row>
+                </div>
+
+                <div className="ray-settings-section-title">Voice Assistant</div>
+                <div className="ray-settings-group">
+                  <Row
+                    title="Gemini Voice Assistant Hotkey"
+                    desc={hotkeyStatus?.geminiVoiceConflict
+                      ? `⚠ ${hotkeyStatus.geminiVoiceConflict}`
+                      : (settings.geminiVoiceHotkey ?? 'Alt+H')
+                        ? 'Open Gemini Desktop and start talking (press again to stop)'
+                        : 'Disabled'}
+                  >
+                    <HotkeyInput value={settings.geminiVoiceHotkey ?? 'Alt+H'} onChange={(v) => updateSetting('geminiVoiceHotkey', v)} />
+                    {(settings.geminiVoiceHotkey ?? 'Alt+H') && (
+                      <button
+                        className="ray-btn"
+                        style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
+                        onClick={() => updateSetting('geminiVoiceHotkey', '')}
+                      >
+                        Disable
+                      </button>
+                    )}
+                  </Row>
+                  <Row title="Try Voice Now" desc="Toggles the microphone (Dictate, Ctrl+Shift+D) in Gemini Desktop. Falls back to Windows voice typing (Win+H). Gemini Live isn't available on Windows.">
+                    <button
+                      className="ray-btn"
+                      onClick={async () => {
+                        const res = await callBridge<{ ok: boolean; message: string }>('gemini.voice');
+                        if (res?.message) flash(res.message);
+                      }}
+                    >
+                      <Sparkles size={13} /> Start Voice
                     </button>
                   </Row>
                 </div>

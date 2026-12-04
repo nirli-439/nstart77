@@ -80,6 +80,18 @@ public sealed class HotkeyService : IDisposable
         TryRegister("notes:toggle", notesHotkey);
         TryRegister("clipboard:open", clipboardHotkey);
 
+        // Gemini voice assistant: "None"/empty disables it; a taken combo is reported, never fatal.
+        var geminiVoiceHotkey = (_db.GetSetting("geminiVoiceHotkey") ?? "Alt+H").Trim();
+        status.GeminiVoiceHotkey = string.IsNullOrWhiteSpace(geminiVoiceHotkey) ? "None" : geminiVoiceHotkey;
+        if (!string.IsNullOrWhiteSpace(geminiVoiceHotkey) &&
+            !string.Equals(geminiVoiceHotkey, "None", StringComparison.OrdinalIgnoreCase) &&
+            !TryRegister("gemini:voice", geminiVoiceHotkey))
+        {
+            status.GeminiVoiceConflict = TryParseHotkey(geminiVoiceHotkey, out _, out _)
+                ? $"{geminiVoiceHotkey} is already in use by another app. Pick a different Gemini voice hotkey."
+                : $"\"{geminiVoiceHotkey}\" isn't a valid hotkey (it needs a modifier and a key).";
+        }
+
         // Per-command custom global hotkeys
         foreach (var ov in _db.GetCommandOverrides())
         {

@@ -160,6 +160,8 @@ export interface HotkeyStatus {
   conflictMessage?: string;
   notesHotkey: string;
   clipboardHotkey: string;
+  geminiVoiceHotkey?: string;
+  geminiVoiceConflict?: string;
 }
 
 export interface ChromeEntry {
@@ -576,6 +578,7 @@ const mockStore = {
     launcherHotkey: 'Alt+Space',
     notesHotkey: 'Alt+Shift+N',
     clipboardHotkey: 'Alt+Shift+V',
+    geminiVoiceHotkey: 'Alt+H',
     themeId: 'raycast-dark',
     compactMode: 'false',
     snippetAutoExpand: 'true',
@@ -707,6 +710,8 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
       } as T;
     case 'gemini.ask':
       return { ok: true, message: 'Opened Gemini Desktop popup' } as T;
+    case 'gemini.voice':
+      return { ok: true, message: 'Gemini is listening. Speak now' } as T;
     case 'gemini.pickExe':
       return null as T;
     case 'focus.sessions': return [] as T;

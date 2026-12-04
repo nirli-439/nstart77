@@ -312,6 +312,17 @@ public partial class App : Application
         {
             ShowLauncherWithRoute("clipboard");
         }
+        else if (actionKey == "gemini:voice")
+        {
+            var gemini = _gemini;
+            if (gemini != null)
+                _ = Task.Run(() => gemini.StartVoiceAsync(() =>
+                {
+                    _winKey?.CancelAltTabSession();
+                    _mainWindow?.SetSuppressDeactivate(false);
+                    _mainWindow?.HideLauncher();
+                }));
+        }
         else if (actionKey.StartsWith("cmd:", StringComparison.Ordinal))
         {
             var cmdId = actionKey[4..];

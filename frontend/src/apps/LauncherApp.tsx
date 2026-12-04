@@ -862,6 +862,12 @@ export const LauncherApp: React.FC = () => {
             if (res?.message) showToast(res.message);
           }
           break;
+        case 'gemini-voice':
+          {
+            const res = await callBridge<{ ok: boolean; message: string }>('gemini.voice');
+            if (res?.message) showToast(res.message);
+          }
+          break;
         case 'gemini-clipboard':
           {
             const clip = await callBridge<string>('clipboard.readText');

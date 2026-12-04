@@ -214,9 +214,9 @@ public sealed class HotkeyStatusDto
     public string? ConflictMessage { get; set; }
     public string NotesHotkey { get; set; } = "Alt+Shift+N";
     public string ClipboardHotkey { get; set; } = "Alt+Shift+V";
-    public string GeminiVoiceHotkey { get; set; } = "Alt+H";
-    /// <summary>Set when the Gemini voice hotkey couldn't be registered (held by another app or invalid).</summary>
-    public string? GeminiVoiceConflict { get; set; }
+    public string DictationHotkey { get; set; } = "Alt+H";
+    /// <summary>Set when the dictation hotkey couldn't be registered (held by another app or invalid).</summary>
+    public string? DictationConflict { get; set; }
 }
 
 public sealed class ChromeEntryDto

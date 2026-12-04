@@ -160,8 +160,8 @@ export interface HotkeyStatus {
   conflictMessage?: string;
   notesHotkey: string;
   clipboardHotkey: string;
-  geminiVoiceHotkey?: string;
-  geminiVoiceConflict?: string;
+  dictationHotkey?: string;
+  dictationConflict?: string;
 }
 
 export interface ChromeEntry {
@@ -578,7 +578,7 @@ const mockStore = {
     launcherHotkey: 'Alt+Space',
     notesHotkey: 'Alt+Shift+N',
     clipboardHotkey: 'Alt+Shift+V',
-    geminiVoiceHotkey: 'Alt+H',
+    dictationHotkey: 'Alt+H',
     themeId: 'raycast-dark',
     compactMode: 'false',
     snippetAutoExpand: 'true',
@@ -710,8 +710,18 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
       } as T;
     case 'gemini.ask':
       return { ok: true, message: 'Opened Gemini Desktop popup' } as T;
-    case 'gemini.voice':
-      return { ok: true, message: 'Gemini is listening. Speak now' } as T;
+    case 'dictation.toggle':
+    case 'dictation.cancel':
+    case 'dictation.downloadModel':
+    case 'dictation.deleteModel':
+      return { ok: true, message: '' } as T;
+    case 'dictation.models':
+      return [
+        { id: 'tiny', label: 'Tiny', note: 'Fastest, least accurate', sizeBytes: 77691713, installed: false, selected: false, downloading: false, received: 0, total: 77691713 },
+        { id: 'base', label: 'Base', note: 'Fast and good (recommended)', sizeBytes: 147951465, installed: true, selected: true, downloading: false, received: 0, total: 147951465 },
+      ] as T;
+    case 'dictation.microphones':
+      return [{ index: 0, name: 'Microphone (Mock)', channels: 1 }] as T;
     case 'gemini.pickExe':
       return null as T;
     case 'focus.sessions': return [] as T;

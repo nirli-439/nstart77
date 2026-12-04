@@ -253,8 +253,12 @@ public sealed class BridgeDispatcher
                     var val = GetString(p, "value") ?? "";
                     _db.SetSetting(key, val);
 
-                    if (key is "launcherHotkey" or "notesHotkey" or "clipboardHotkey" or "geminiVoiceHotkey")
-                        System.Windows.Application.Current.Dispatcher.Invoke(_hotkeys.ReloadAllHotkeys);
+                    if (key is "launcherHotkey" or "notesHotkey" or "clipboardHotkey" or DictationService.HotkeyKey or DictationService.EnabledKey)
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            if (key == DictationService.EnabledKey && val == "false") DictationService.Current?.Cancel();
+                            _hotkeys.ReloadAllHotkeys();
+                        });
                     else if (key == "replaceStartMenu")
                         _winKey.SetEnabled(val == "true");
                     else if (key == TipsAssistantService.EnabledSettingKey)
@@ -779,10 +783,64 @@ public sealed class BridgeDispatcher
                     return new { ok, message };
                 }
 
-            case "gemini.voice":
+            // Local dictation (Whisper)
+            case "dictation.status":
+                return DictationService.Current?.GetStatus();
+
+            case "dictation.toggle":
                 {
-                    var (ok, message) = await _gemini.StartVoiceAsync(_hideLauncher);
+                    var dict = DictationService.Current;
+                    if (dict == null) return new { ok = false, message = "Dictation isn't available" };
+                    if (GetBool(p, "fromLauncher"))
+                    {
+                        System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                        await System.Windows.Application.Current.Dispatcher.InvokeAsync(() => dict.StartFromLauncherAsync()).Task.Unwrap();
+                    }
+                    else
+                    {
+                        System.Windows.Application.Current.Dispatcher.Invoke(() => dict.Toggle());
+                    }
+                    return new { ok = true, message = "" };
+                }
+
+            case "dictation.cancel":
+                System.Windows.Application.Current.Dispatcher.Invoke(() => DictationService.Current?.Cancel());
+                return new { ok = true };
+
+            case "dictation.models":
+                return DictationService.Current?.GetModels() ?? new List<object>();
+
+            case "dictation.microphones":
+                return await Task.Run(() => DictationService.Current?.GetMicrophones() ?? new List<object>());
+
+            case "dictation.downloadModel":
+                {
+                    var dict = DictationService.Current;
+                    if (dict == null) return new { ok = false, message = "Dictation isn't available" };
+                    var id = GetString(p, "id") ?? DictationService.DefaultModel;
+                    // Runs in the background; progress arrives as dictation:modelProgress events.
+                    _ = Task.Run(() => dict.DownloadModelAsync(id));
+                    return new { ok = true, message = "Downloading…" };
+                }
+
+            case "dictation.cancelDownload":
+                return new { ok = DictationService.Current?.CancelDownload(GetString(p, "id") ?? "") ?? false };
+
+            case "dictation.deleteModel":
+                {
+                    var dict = DictationService.Current;
+                    if (dict == null) return new { ok = false, message = "Dictation isn't available" };
+                    var (ok, message) = await dict.DeleteModelAsync(GetString(p, "id") ?? "");
                     return new { ok, message };
+                }
+
+            case "dictation.openModelsFolder":
+                {
+                    var dict = DictationService.Current;
+                    if (dict == null) return false;
+                    System.IO.Directory.CreateDirectory(dict.ModelsDirectory);
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = dict.ModelsDirectory, UseShellExecute = true });
+                    return true;
                 }
 
             // Herdr (terminal workspaces for AI coding agents)

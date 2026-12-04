@@ -3,7 +3,7 @@ import { parseKeyRemaps } from '../lib/keyRemaps';
 import {
   Activity, KeyRound, ArrowLeft, ArrowRight, BookOpen, Box, Calculator, Camera, Clipboard, Clock, Code2, Command, Cpu, Crop, ExternalLink, EyeOff,
   FolderGit2, FolderSearch, Gamepad2, GitBranch, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Network, Package, Paintbrush,
-  Pipette, Play, Power, RefreshCw, RotateCcw, Scissors, Search, Server, Settings, SkipBack, SkipForward, Sliders, Smile,
+  Mic, Pipette, Play, Power, RefreshCw, RotateCcw, Scissors, Search, Server, Settings, SkipBack, SkipForward, Sliders, Smile,
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Variable, Volume1, Volume2, VolumeX, Wand2, AppWindow,
 } from 'lucide-react';
 import {
@@ -214,6 +214,7 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'code': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#F59E0B,#B45309)' }}><Code2 size={12} /></span>;
     case 'github': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#18181B)', border: '1px solid rgba(255,255,255,0.16)' }}><GitBranch size={12} /></span>;
     case 'clock': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#38BDF8,#0284C7)' }}><Clock size={12} /></span>;
+    case 'mic': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#F43F5E,#BE123C)' }}><Mic size={12} /></span>;
     case 'server': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#6366F1,#4338CA)' }}><Server size={12} /></span>;
     case 'projects': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#0EA5E9,#0369A1)' }}><FolderGit2 size={12} /></span>;
     case 'play': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#EC4899,#9D174D)' }}><Play size={12} /></span>;
@@ -873,10 +874,10 @@ export const LauncherApp: React.FC = () => {
             if (res?.message) showToast(res.message);
           }
           break;
-        case 'gemini-voice':
+        case 'start-dictation':
           {
-            const res = await callBridge<{ ok: boolean; message: string }>('gemini.voice');
-            if (res?.message) showToast(res.message);
+            const res = await callBridge<{ ok: boolean; message: string }>('dictation.toggle', { fromLauncher: true });
+            if (res && !res.ok && res.message) showToast(res.message);
           }
           break;
         case 'gemini-clipboard':

@@ -49,6 +49,7 @@ public partial class App : Application
     private BridgeDispatcher? _dispatcher;
     private TipsAssistantService? _tips;
     private ToolStripMenuItem? _tipsMenuItem;
+    private DictationService? _dictation;
 
     private MainWindow? _mainWindow;
     private NotesWindow? _notesWindow;
@@ -236,6 +237,10 @@ public partial class App : Application
         _hotkeys.StatusChanged += status => BroadcastEvent("hotkey:status", status);
         _hotkeys.Initialize();
 
+        _dictation = new DictationService(_db, _clipboard, _windowManager, _hotkeys, BroadcastEvent,
+            tab => Dispatcher.BeginInvoke(() => _settingsWindow?.OpenTab(tab)));
+        DictationService.Current = _dictation;
+
         _tips = new TipsAssistantService(
             _db,
             openLauncher: ShowLauncherWithRoute,
@@ -312,16 +317,13 @@ public partial class App : Application
         {
             ShowLauncherWithRoute("clipboard");
         }
-        else if (actionKey == "gemini:voice")
+        else if (actionKey == DictationService.HotkeyAction)
         {
-            var gemini = _gemini;
-            if (gemini != null)
-                _ = Task.Run(() => gemini.StartVoiceAsync(() =>
-                {
-                    _winKey?.CancelAltTabSession();
-                    _mainWindow?.SetSuppressDeactivate(false);
-                    _mainWindow?.HideLauncher();
-                }));
+            _dictation?.OnHotkey();
+        }
+        else if (actionKey == DictationService.CancelAction)
+        {
+            _dictation?.Cancel();
         }
         else if (actionKey.StartsWith("cmd:", StringComparison.Ordinal))
         {
@@ -458,8 +460,30 @@ public partial class App : Application
             BroadcastEvent("settings:changed", new { key = TipsAssistantService.VoiceSettingKey, value = on ? "true" : "false", all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
         };
         menu.Items.Add(voiceItem);
+        menu.Items.Add(new ToolStripSeparator());
+        var dictationItem = new ToolStripMenuItem("Dictation") { CheckOnClick = false };
+        dictationItem.Click += (_, _) =>
+        {
+            if (_db == null) return;
+            var on = (_db.GetSetting(DictationService.EnabledKey) ?? "true") == "false";
+            _db.SetSetting(DictationService.EnabledKey, on ? "true" : "false");
+            dictationItem.Checked = on;
+            if (!on) _dictation?.Cancel();
+            _hotkeys?.ReloadAllHotkeys();
+            BroadcastEvent("settings:changed", new { key = DictationService.EnabledKey, value = on ? "true" : "false", all = _db.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
+        };
+        menu.Items.Add(dictationItem);
         menu.Opening += (_, _) =>
         {
+            if (_db != null)
+            {
+                var enabled = (_db.GetSetting(DictationService.EnabledKey) ?? "true") != "false";
+                var hk = _hotkeys?.CurrentStatus.DictationHotkey;
+                dictationItem.Checked = enabled;
+                dictationItem.Text = enabled && !string.IsNullOrWhiteSpace(hk) && hk != "None"
+                    ? $"Dictation ({hk})"
+                    : "Dictation";
+            }
             if (_tipsMenuItem != null && _tips != null) _tipsMenuItem.Checked = _tips.IsEnabled;
             if (_tips != null) { voiceItem.Checked = _tips.VoiceEnabled; voiceItem.Enabled = _tips.IsEnabled; }
         };
@@ -639,6 +663,7 @@ public partial class App : Application
         }
         _trayIconGraphic?.Dispose();
         _appControl?.Dispose();
+        try { _dictation?.Dispose(); } catch { }
         _hotkeys?.Dispose();
         _winKey?.Dispose();
         _snippets?.Dispose();

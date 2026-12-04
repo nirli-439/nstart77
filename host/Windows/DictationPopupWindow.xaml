@@ -1,0 +1,110 @@
+<Window x:Class="RaycastPersonal.Windows.DictationPopupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="nstart77 Dictation"
+        Width="460"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        ResizeMode="NoResize"
+        Opacity="0">
+    <Window.Resources>
+        <Style x:Key="PillButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#E4E4E7" />
+            <Setter Property="Background" Value="#1AFFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Margin" Value="5,0,0,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="14">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.7" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- Outer margin leaves room for the drop shadow -->
+    <Grid Margin="16,12,16,16">
+        <Border x:Name="Pill"
+                CornerRadius="23"
+                Background="#F516161B"
+                BorderBrush="#30FFFFFF"
+                BorderThickness="1"
+                Padding="14,8,9,8"
+                RenderTransformOrigin="0.5,1">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="20" ShadowDepth="4" Direction="270" Opacity="0.5" Color="Black" />
+            </Border.Effect>
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="PillScale" ScaleX="1" ScaleY="1" />
+                    <TranslateTransform x:Name="PillShift" />
+                </TransformGroup>
+            </Border.RenderTransform>
+            <StackPanel>
+                <Grid Height="30">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0" Width="14" Height="14" VerticalAlignment="Center">
+                        <Ellipse x:Name="RecGlow" Width="14" Height="14" Fill="#55FF4D4D" />
+                        <Ellipse x:Name="RecDot" Width="8" Height="8" Fill="#FF4D4D" />
+                    </Grid>
+
+                    <TextBlock x:Name="TimerText" Grid.Column="1" Text="0:00" VerticalAlignment="Center"
+                               Margin="8,0,10,0" FontSize="12" Foreground="#B3FFFFFF"
+                               FontFamily="Segoe UI Variable Text, Segoe UI" />
+
+                    <Canvas x:Name="WaveCanvas" Grid.Column="2" Height="28" VerticalAlignment="Center" ClipToBounds="True" />
+                    <TextBlock x:Name="StatusText" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Center"
+                               HorizontalAlignment="Center" FontSize="12.5" Foreground="#D9FFFFFF"
+                               FontFamily="Segoe UI Variable Text, Segoe UI" Text="Transcribing…" />
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Button x:Name="CancelButton" Style="{StaticResource PillButton}" ToolTip="Cancel (Esc)" Click="CancelButton_Click">
+                            <TextBlock Text="✕" FontSize="12" Foreground="#D4D4D8" />
+                        </Button>
+                        <Button x:Name="DoneButton" Style="{StaticResource PillButton}" Background="#E6FFFFFF" ToolTip="Stop and insert" Click="DoneButton_Click">
+                            <TextBlock Text="✓" FontSize="14" FontWeight="SemiBold" Foreground="#16161B" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock x:Name="TranscriptText"
+                           Visibility="Collapsed"
+                           Margin="2,6,6,3"
+                           TextWrapping="Wrap"
+                           MaxHeight="40"
+                           FontSize="13"
+                           LineHeight="19"
+                           Foreground="#E6FFFFFF"
+                           FontFamily="Segoe UI Variable Text, Segoe UI" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

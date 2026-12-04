@@ -281,7 +281,7 @@ public sealed class DatabaseService
             ["keyRemaps"] = DefaultKeyRemapsJson(),
             ["notesHotkey"] = "Alt+Shift+N",
             ["clipboardHotkey"] = "Alt+Shift+V",
-            ["geminiVoiceHotkey"] = "Alt+H",
+            ["dictationHotkey"] = "Alt+H",
             ["themeId"] = "raycast-dark",
             ["followSystemAppearance"] = "false",
             ["darkThemeId"] = "raycast-dark",

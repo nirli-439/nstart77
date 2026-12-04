@@ -3,7 +3,7 @@ import { parseKeyRemaps } from '../lib/keyRemaps';
 import {
   AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Coins, Command, Compass,
   Cpu, Download, Eye, EyeOff, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
-  Link2, Paintbrush, Plus, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
+  Link2, Mic, Paintbrush, Plus, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
   Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
 } from 'lucide-react';
 import {
@@ -12,6 +12,7 @@ import {
 } from '../lib/bridge';
 import { AiSettingsSection } from '../components/AiSettingsSection';
 import { HerdrSettingsSection } from '../components/HerdrSettingsSection';
+import { DictationSettingsSection } from '../components/DictationSettingsSection';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
 import { LookAndFeelSettings } from '../components/LookAndFeelSettings';
 import { SearchBarSettings } from '../components/SearchBarSettings';
@@ -31,6 +32,7 @@ type NavId =
   | 'calculator'
   | 'clipboard'
   | 'developer'
+  | 'dictation'
   | 'emoji'
   | 'file-search'
   | 'gemini'
@@ -86,6 +88,7 @@ const NAV_ITEMS: NavDef[] = [
   { id: 'calculator', label: 'Calculator', section: 'ext', iconBg: 'linear-gradient(180deg, #F59E0B, #B45309)', keywords: ['math', 'units', 'currency', 'exchange', 'rates', 'usd', 'ils', 'eur', 'timezone'], renderIcon: () => <Sliders size={12} color="#fff" /> },
   { id: 'clipboard', label: 'Clipboard History', section: 'ext', iconBg: 'linear-gradient(180deg, #F97316, #C2410C)', keywords: ['copy', 'paste', 'ocr', 'retention', 'excluded apps'], renderIcon: () => <Clipboard size={12} color="#fff" /> },
   { id: 'developer', label: 'Developer', section: 'ext', extensionId: 'color-picker', iconBg: 'linear-gradient(180deg, #10B981, #047857)', keywords: ['color picker', 'kill process'], renderIcon: () => <Code2 size={12} color="#fff" /> },
+  { id: 'dictation', label: 'Dictation', section: 'ext', iconBg: 'linear-gradient(180deg, #F43F5E, #BE123C)', keywords: ['dictation', 'dictate', 'voice', 'speech', 'speech to text', 'whisper', 'wispr', 'flow', 'microphone', 'mic', 'transcribe', 'push to talk', 'hebrew'], renderIcon: () => <Mic size={12} color="#fff" /> },
   { id: 'emoji', label: 'Emoji & Symbols', section: 'ext', iconBg: 'linear-gradient(180deg, #EC4899, #BE185D)', keywords: ['skin tone', 'unicode'], renderIcon: () => <Smile size={12} color="#fff" /> },
   { id: 'file-search', label: 'File Search', section: 'ext', iconBg: 'linear-gradient(180deg, #60A5FA, #2563EB)', keywords: ['folders', 'scopes', 'index', 'ignore', 'exclude', 'ignored folders'], renderIcon: () => <FolderSearch size={12} color="#fff" /> },
   { id: 'gemini', label: 'Gemini Desktop', section: 'ext', iconBg: 'linear-gradient(135deg, #4285F4, #8B5CF6, #EC4899)', keywords: ['gemini', 'google', 'popup', 'desktop', 'ask', 'chat', 'ai', 'chatgpt', 'claude', 'ai commands'], renderIcon: () => <Sparkles size={12} color="#fff" /> },
@@ -1252,19 +1255,19 @@ export const SettingsApp: React.FC = () => {
                       <HotkeyInput value={settings.clipboardHotkey ?? 'Alt+Shift+V'} onChange={(v) => updateSetting('clipboardHotkey', v)} />
                     </Row>
                     <Row
-                      title="Gemini Voice Assistant Hotkey"
-                      desc={hotkeyStatus?.geminiVoiceConflict
-                        ? `⚠ ${hotkeyStatus.geminiVoiceConflict}`
-                        : (settings.geminiVoiceHotkey ?? 'Alt+H')
-                          ? 'Open Gemini Desktop and start talking (press again to stop)'
+                      title="Dictation Hotkey"
+                      desc={hotkeyStatus?.dictationConflict
+                        ? `⚠ ${hotkeyStatus.dictationConflict}`
+                        : (settings.dictationHotkey ?? 'Alt+H')
+                          ? 'Local speech-to-text into the focused text box (Settings → Dictation)'
                           : 'Disabled'}
                     >
-                      <HotkeyInput value={settings.geminiVoiceHotkey ?? 'Alt+H'} onChange={(v) => updateSetting('geminiVoiceHotkey', v)} />
-                      {(settings.geminiVoiceHotkey ?? 'Alt+H') && (
+                      <HotkeyInput value={settings.dictationHotkey ?? 'Alt+H'} onChange={(v) => updateSetting('dictationHotkey', v)} />
+                      {(settings.dictationHotkey ?? 'Alt+H') && (
                         <button
                           className="ray-btn"
                           style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
-                          onClick={() => updateSetting('geminiVoiceHotkey', '')}
+                          onClick={() => updateSetting('dictationHotkey', '')}
                         >
                           Disable
                         </button>
@@ -2307,40 +2310,6 @@ export const SettingsApp: React.FC = () => {
                   </Row>
                 </div>
 
-                <div className="ray-settings-section-title">Voice Assistant</div>
-                <div className="ray-settings-group">
-                  <Row
-                    title="Gemini Voice Assistant Hotkey"
-                    desc={hotkeyStatus?.geminiVoiceConflict
-                      ? `⚠ ${hotkeyStatus.geminiVoiceConflict}`
-                      : (settings.geminiVoiceHotkey ?? 'Alt+H')
-                        ? 'Open Gemini Desktop and start talking (press again to stop)'
-                        : 'Disabled'}
-                  >
-                    <HotkeyInput value={settings.geminiVoiceHotkey ?? 'Alt+H'} onChange={(v) => updateSetting('geminiVoiceHotkey', v)} />
-                    {(settings.geminiVoiceHotkey ?? 'Alt+H') && (
-                      <button
-                        className="ray-btn"
-                        style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
-                        onClick={() => updateSetting('geminiVoiceHotkey', '')}
-                      >
-                        Disable
-                      </button>
-                    )}
-                  </Row>
-                  <Row title="Try Voice Now" desc="Toggles the microphone (Dictate, Ctrl+Shift+D) in Gemini Desktop. Falls back to Windows voice typing (Win+H). Gemini Live isn't available on Windows.">
-                    <button
-                      className="ray-btn"
-                      onClick={async () => {
-                        const res = await callBridge<{ ok: boolean; message: string }>('gemini.voice');
-                        if (res?.message) flash(res.message);
-                      }}
-                    >
-                      <Sparkles size={13} /> Start Voice
-                    </button>
-                  </Row>
-                </div>
-
                 <div className="ray-settings-section-title">Behavior</div>
                 <div className="ray-settings-group">
                   <Row
@@ -2422,6 +2391,9 @@ export const SettingsApp: React.FC = () => {
               </>
             )}
             {nav === 'herdr' && <HerdrSettingsSection settings={settings} updateSetting={updateSetting} flash={flash} />}
+            {nav === 'dictation' && (
+              <DictationSettingsSection settings={settings} updateSetting={updateSetting} flash={flash} hotkeyStatus={hotkeyStatus} HotkeyInput={HotkeyInput} />
+            )}
             {nav === 'calculator' && (() => {
               const currencies = parseCurrenciesSetting(settings.calculatorCurrencies);
               const saveCurrencies = (next: CurrencyConfig[]) => {

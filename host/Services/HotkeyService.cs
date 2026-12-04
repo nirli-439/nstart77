@@ -80,16 +80,18 @@ public sealed class HotkeyService : IDisposable
         TryRegister("notes:toggle", notesHotkey);
         TryRegister("clipboard:open", clipboardHotkey);
 
-        // Gemini voice assistant: "None"/empty disables it; a taken combo is reported, never fatal.
-        var geminiVoiceHotkey = (_db.GetSetting("geminiVoiceHotkey") ?? "Alt+H").Trim();
-        status.GeminiVoiceHotkey = string.IsNullOrWhiteSpace(geminiVoiceHotkey) ? "None" : geminiVoiceHotkey;
-        if (!string.IsNullOrWhiteSpace(geminiVoiceHotkey) &&
-            !string.Equals(geminiVoiceHotkey, "None", StringComparison.OrdinalIgnoreCase) &&
-            !TryRegister("gemini:voice", geminiVoiceHotkey))
+        // Local dictation (Whisper): "None"/empty or dictationEnabled=false disables it; a taken combo is reported, never fatal.
+        var dictationEnabled = (_db.GetSetting(DictationService.EnabledKey) ?? "true") != "false";
+        var dictationHotkey = (_db.GetSetting(DictationService.HotkeyKey) ?? DictationService.DefaultHotkey).Trim();
+        status.DictationHotkey = !dictationEnabled || string.IsNullOrWhiteSpace(dictationHotkey) ? "None" : dictationHotkey;
+        if (dictationEnabled &&
+            !string.IsNullOrWhiteSpace(dictationHotkey) &&
+            !string.Equals(dictationHotkey, "None", StringComparison.OrdinalIgnoreCase) &&
+            !TryRegister(DictationService.HotkeyAction, dictationHotkey))
         {
-            status.GeminiVoiceConflict = TryParseHotkey(geminiVoiceHotkey, out _, out _)
-                ? $"{geminiVoiceHotkey} is already in use by another app. Pick a different Gemini voice hotkey."
-                : $"\"{geminiVoiceHotkey}\" isn't a valid hotkey (it needs a modifier and a key).";
+            status.DictationConflict = TryParseHotkey(dictationHotkey, out _, out _)
+                ? $"{dictationHotkey} is already in use by another app. Pick a different dictation hotkey."
+                : $"\"{dictationHotkey}\" isn't a valid hotkey (it needs a modifier and a key).";
         }
 
         // Per-command custom global hotkeys
@@ -118,6 +120,29 @@ public sealed class HotkeyService : IDisposable
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Registers a short-lived hotkey (e.g. Esc while dictating; modifiers may be 0). Released with
+    /// <see cref="UnregisterTransient"/>; a full reload also drops it.
+    /// </summary>
+    public bool RegisterTransient(string actionKey, uint modifiers, uint vk)
+    {
+        if (_hwndSource == null || vk == 0) return false;
+        if (_actionToId.ContainsKey(actionKey)) return true;
+        int id = ++_nextId;
+        if (!Win32Native.RegisterHotKey(_hwndSource.Handle, id, modifiers | Win32Native.MOD_NOREPEAT, vk)) return false;
+        _idToAction[id] = actionKey;
+        _actionToId[actionKey] = id;
+        return true;
+    }
+
+    public void UnregisterTransient(string actionKey)
+    {
+        if (_hwndSource == null || !_actionToId.TryGetValue(actionKey, out var id)) return;
+        Win32Native.UnregisterHotKey(_hwndSource.Handle, id);
+        _actionToId.Remove(actionKey);
+        _idToAction.Remove(id);
     }
 
     private void UnregisterAll()

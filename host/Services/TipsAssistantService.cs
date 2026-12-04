@@ -101,7 +101,7 @@ public sealed class TipsAssistantService
         _presenceTimer.Tick += (_, _) => UpdatePresence();
     }
 
-    public bool VoiceEnabled => (_db.GetSetting(VoiceSettingKey) ?? "true") != "false";
+    public bool VoiceEnabled => (_db.GetSetting(VoiceSettingKey) ?? "false") == "true";
 
     public void SetVoiceEnabled(bool enabled)
     {

@@ -737,7 +737,7 @@ export const SettingsApp: React.FC = () => {
                     </div>
                   </Row>
                   <Row title="Nova Reads Notifications Aloud" desc="Nova speaks notifications (timers, reminders, updates) using the Windows voice">
-                    <Toggle checked={settings.tipsVoice !== 'false'} onChange={(v) => updateSetting('tipsVoice', String(v))} />
+                    <Toggle checked={settings.tipsVoice === 'true'} onChange={(v) => updateSetting('tipsVoice', String(v))} />
                   </Row>
                   <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">
                     <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />

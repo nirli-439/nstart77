@@ -126,8 +126,12 @@ export function buildAiCliActions(
         shortcut: meta.shortcut,
         icon: meta.icon,
         onSelect: async () => {
-          const res = await callBridge<{ ok: boolean; message: string }>('ai.openCliInFolder', { cli: c.id, folder });
-          if (res && !res.ok) showToast(res.message || `Could not open ${c.name}`);
+          try {
+            const res = await callBridge<{ ok: boolean; message: string }>('ai.openCliInFolder', { cli: c.id, folder });
+            if (res && !res.ok) showToast(res.message || `Could not open ${c.name}`);
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : `Could not open ${c.name}`);
+          }
         },
       };
     });
@@ -231,7 +235,10 @@ export function buildWslRootRows(q: string, distros: WslDistroDetail[], showToas
           title: `Open ${d.name} Home Folder in Explorer`,
           shortcut: ['Ctrl', 'E'],
           icon: <FolderOpen size={14} />,
-          onSelect: () => wslAction(d.name, 'explorer'),
+          onSelect: async () => {
+            const res = await wslAction(d.name, 'explorer');
+            if (res && !res.ok) showToast(res.message);
+          },
         },
         {
           id: 'wsl-vscode',

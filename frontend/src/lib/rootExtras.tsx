@@ -89,6 +89,13 @@ export function buildPasswordRootRows(
 ): ExtraRootRow[] {
   /** Copies a field; for a locked entry, asks for the master password right in the search bar first. */
   const copy = async (it: VaultMatch, field: string) => {
+    try {
+      await copyInner(it, field);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Password manager error');
+    }
+  };
+  const copyInner = async (it: VaultMatch, field: string) => {
     if (it.locked) {
       const vault = it.source === 'keepass' ? 'KeePass' : 'Bitwarden';
       const pw = await askSecret(`Unlock ${vault}`, `${vault} master password, then Enter to copy`);

@@ -259,7 +259,10 @@ public static class PowerFeaturesHelper
             if (editor == "terminal")
             {
                 var dir = File.Exists(path) ? (Path.GetDirectoryName(path) ?? path) : path;
-                Process.Start(new ProcessStartInfo { FileName = "wt.exe", Arguments = $"-d \"{dir}\"", UseShellExecute = true });
+                // A trailing backslash would escape the closing quote ("C:\" -> C:"); wt also treats ';' as a separator.
+                dir = dir.TrimEnd('\\', '/');
+                if (dir.Length == 2 && dir[1] == ':') dir += "\\.";
+                Process.Start(new ProcessStartInfo { FileName = "wt.exe", Arguments = $"-d \"{dir.Replace(";", "\\;")}\"", UseShellExecute = true });
                 return true;
             }
             if (editor == "explorer")

@@ -74,10 +74,12 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
       const st = await callBridge<ProviderStatus[]>('passwords.status');
       setProviders(Array.isArray(st) ? st : []);
       notifyVaultChanged();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not read password manager status');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => { loadStatus(); }, [loadStatus]);
   // Refresh as soon as a required CLI finishes installing.
@@ -139,8 +141,12 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
   const current = rows[selectedIndex];
 
   const copy = useCallback(async (item: VaultItem, field: 'password' | 'username' | 'totp' | 'url') => {
-    const res = await callBridge<{ ok: boolean; message: string }>('passwords.copy', { id: item.id, field });
-    if (res?.message) showToast(res.message);
+    try {
+      const res = await callBridge<{ ok: boolean; message: string }>('passwords.copy', { id: item.id, field });
+      if (res?.message) showToast(res.message);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Copy failed');
+    }
   }, [showToast]);
 
   const reveal = useCallback(async (item: VaultItem) => {

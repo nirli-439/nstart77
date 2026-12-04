@@ -125,7 +125,7 @@ public sealed class RequiredToolsService
             (bool Ok, string Message) res;
             if (t.WingetId != null) res = await InstallWingetAsync(t, Progress, broadcast);
             else if (t.NpmPackage != null) res = await InstallNpmAsync(t, Progress);
-            else res = (false, "No automatic installer — opening the download page");
+            else res = (false, t.Homepage != null ? $"No automatic installer. Download it from {t.Homepage}" : "No automatic installer");
 
             if (res.Ok && Locate(t) == null)
                 res = (true, $"{t.Name} installed. If it isn't detected yet, restart nstart77.");
@@ -182,7 +182,12 @@ public sealed class RequiredToolsService
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-            await p.WaitForExitAsync(cts.Token);
+            try { await p.WaitForExitAsync(cts.Token); }
+            catch (OperationCanceledException)
+            {
+                try { p.Kill(true); } catch { }
+                return (false, "npm install timed out after 10 minutes");
+            }
             return p.ExitCode == 0 ? (true, $"{t.Name} installed") : (false, $"npm exited with code {p.ExitCode}");
         }
         catch (Exception ex)

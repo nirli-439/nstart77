@@ -250,6 +250,10 @@ public sealed class PasswordManagerService
             "eu" => "https://vault.bitwarden.eu",
             var s => s.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? s : $"https://{s}",
         };
+        // The URL goes on a command line (through cmd.exe when bw is the npm shim): only accept a plain http(s) URL.
+        if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out var su) || (su.Scheme != Uri.UriSchemeHttps && su.Scheme != Uri.UriSchemeHttp)
+            || serverUrl.IndexOfAny(new[] { ' ', '"', '&', '|', '<', '>', '^', '%' }) >= 0)
+            return (false, "Invalid server URL", "");
         var (stCode, stOut, _) = await RunAsync(bw, "status", null, null, 15000);
         var alreadyLoggedIn = stCode == 0 && !stOut.Contains("\"unauthenticated\"", StringComparison.OrdinalIgnoreCase);
         if (alreadyLoggedIn)
@@ -613,9 +617,10 @@ public sealed class PasswordManagerService
     {
         var value = await GetFieldAsync(id, field);
         if (string.IsNullOrEmpty(value)) return (false, $"No {field} saved for this item");
-        var sensitive = field is "password" or "totp";
+        // Notes often hold recovery codes / secrets too.
+        var sensitive = field is "password" or "totp" or "notes";
         Application.Current.Dispatcher.Invoke(() => CopySecret(value, sensitive));
-        var label = field switch { "totp" => "One-time code", "password" => "Password", "username" => "Username", "url" => "URL", _ => "Value" };
+        var label = field switch { "totp" => "One-time code", "password" => "Password", "username" => "Username", "url" => "URL", "notes" => "Notes", _ => "Value" };
         return (true, sensitive ? $"{label} copied · clears in {ClipboardClearSeconds}s" : $"{label} copied");
     }
 
@@ -631,7 +636,13 @@ public sealed class PasswordManagerService
             data.SetData("CanIncludeInClipboardHistory", new MemoryStream(BitConverter.GetBytes(0)));
             data.SetData("CanUploadToCloudClipboard", new MemoryStream(BitConverter.GetBytes(0)));
         }
-        try { Clipboard.SetDataObject(data, true); } catch { return; }
+        try { Clipboard.SetDataObject(data, true); }
+        catch
+        {
+            // Nothing was copied, so don't swallow the user's next real copy.
+            _clipboard.ClearSuppression();
+            return;
+        }
 
         if (!sensitive) return;
         _clipClearCts?.Cancel();

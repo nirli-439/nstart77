@@ -108,6 +108,8 @@ export function useRequiredTools(): Snapshot {
   useEffect(() => {
     hookProgress();
     subscribers.add(setState);
+    // Pick up anything emitted between the first render and this subscription.
+    setState(snapshot);
     if (Object.keys(snapshot.tools).length === 0) refreshTools();
     return () => {
       subscribers.delete(setState);

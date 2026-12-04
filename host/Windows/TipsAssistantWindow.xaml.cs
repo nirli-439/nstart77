@@ -87,6 +87,12 @@ public partial class TipsAssistantWindow : Window
     public event Action? MascotClicked;
     public event Action? BadgeClicked;
     public event Action<System.Drawing.Point>? MascotRightClicked;
+    /// <summary>The user saved a name in the name prompt (raw text; the service sanitizes it).</summary>
+    public event Action<string>? NameSubmitted;
+    /// <summary>The user pressed Skip / Esc / ✕ in the name prompt.</summary>
+    public event Action? NameSkipped;
+    /// <summary>Nova woke up from a nap on its own (hover or the user being back); arg = how long it slept.</summary>
+    public event Action<TimeSpan>? WokeUp;
     /// <summary>Raised after a drag (serialized position) or a reset (null).</summary>
     public event Action<string?>? PositionCommitted;
 
@@ -103,6 +109,8 @@ public partial class TipsAssistantWindow : Window
         _autoHideTimer.Tick += (_, _) =>
         {
             _autoHideTimer.Stop();
+            // Never pull the name box away while the user is typing in it.
+            if (_namePromptActive && NameBox.IsKeyboardFocused) { _autoHideTimer.Start(); return; }
             if (!_hovered) BubbleTimedOut?.Invoke();
         };
 
@@ -138,18 +146,105 @@ public partial class TipsAssistantWindow : Window
     }
 
     /// <summary>Shows the speech bubble. <paramref name="counter"/> (e.g. "1/3") is shown as a small pill when set.</summary>
-    public void ShowBubble(string title, string text, string primaryLabel, bool showNext, string? counter, TimeSpan duration, bool attention)
+    /// <paramref name="primaryLabel"/> null hides the primary button (small talk); <paramref name="rtl"/> lays the text out right-to-left.
+    public void ShowBubble(string title, string text, string? primaryLabel, bool showNext, string? counter, TimeSpan duration, bool attention, bool rtl = false)
+    {
+        EndNamePrompt();
+        TitleText.Text = title;
+        BodyText.Text = text;
+        SetDirection(rtl);
+        TryBtn.Content = primaryLabel ?? "";
+        TryBtn.Visibility = primaryLabel == null ? Visibility.Collapsed : Visibility.Visible;
+        NextBtn.Visibility = showNext ? Visibility.Visible : Visibility.Collapsed;
+        ActionsRow.Visibility = primaryLabel == null && !showNext ? Visibility.Collapsed : Visibility.Visible;
+        BodyText.Margin = ActionsRow.Visibility == Visibility.Visible ? new Thickness(0, 5, 0, 10) : new Thickness(0, 5, 0, 2);
+        CounterPill.Visibility = string.IsNullOrEmpty(counter) ? Visibility.Collapsed : Visibility.Visible;
+        CounterText.Text = counter ?? "";
+        PresentBubble(duration, attention);
+    }
+
+    /// <summary>
+    /// Shows the "What should I call you?" prompt with an inline text box. Nova drops its no-activate style
+    /// for as long as the prompt is up (so clicking the box gives it keyboard focus); with
+    /// <paramref name="activateNow"/> (user just interacted with Nova) it also takes focus right away.
+    /// </summary>
+    public void ShowNamePrompt(string title, string text, string? current, bool activateNow, TimeSpan duration)
     {
         TitleText.Text = title;
         BodyText.Text = text;
-        TryBtn.Content = primaryLabel;
-        NextBtn.Visibility = showNext ? Visibility.Visible : Visibility.Collapsed;
-        CounterPill.Visibility = string.IsNullOrEmpty(counter) ? Visibility.Collapsed : Visibility.Visible;
-        CounterText.Text = counter ?? "";
+        SetDirection(false);
+        BodyText.Margin = new Thickness(0, 5, 0, 8);
+        ActionsRow.Visibility = Visibility.Collapsed;
+        CounterPill.Visibility = Visibility.Collapsed;
+        NamePanel.Visibility = Visibility.Visible;
+        NameBox.Text = current ?? "";
+        NameBox.SelectAll();
+        UpdateNameBoxLook();
+        _namePromptActive = true;
+        SetActivatable(true);
+        PresentBubble(duration, attention: false);
+        if (activateNow) FocusNameBox();
+    }
+
+    public bool IsNamePromptActive => _namePromptActive;
+
+    /// <summary>Leaves name-prompt mode and goes back to a non-activating window.</summary>
+    public void EndNamePrompt()
+    {
+        if (!_namePromptActive) return;
+        _namePromptActive = false;
+        NamePanel.Visibility = Visibility.Collapsed;
+        ActionsRow.Visibility = Visibility.Visible;
+        Keyboard.ClearFocus();
+        SetActivatable(false);
+    }
+
+    private bool _namePromptActive;
+
+    private void SetActivatable(bool on)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == 0) return;
+            var ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+            SetWindowLong(hwnd, GWL_EXSTYLE, on ? ex & ~WS_EX_NOACTIVATE : ex | WS_EX_NOACTIVATE);
+            Focusable = on;
+        }
+        catch { }
+    }
+
+    private void FocusNameBox()
+    {
+        try
+        {
+            Activate();
+            NameBox.Focus();
+            Keyboard.Focus(NameBox);
+        }
+        catch { }
+    }
+
+    private void SetDirection(bool rtl)
+    {
+        var dir = rtl ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
+        BodyText.FlowDirection = dir;
+        TitleText.FlowDirection = dir;
+    }
+
+    private void UpdateNameBoxLook()
+    {
+        var t = NameBox.Text ?? "";
+        NamePlaceholder.Visibility = t.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NameBox.FlowDirection = NovaPersonality.HasHebrew(t) ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
+    }
+
+    private void PresentBubble(TimeSpan duration, bool attention)
+    {
         BubbleHost.Visibility = Visibility.Visible;
         IsShowingBubble = true;
         SetHint(false);
-        if (_sleeping) Wake(hop: false);
+        if (_sleeping) Wake(hop: false, notify: false);
 
         if (!IsVisible || Opacity < 1 || !_animating)
         {
@@ -174,6 +269,7 @@ public partial class TipsAssistantWindow : Window
     /// <summary>Hides only the speech bubble; Nova stays.</summary>
     public void HideBubble()
     {
+        EndNamePrompt();
         IsShowingBubble = false;
         _autoHideTimer.Stop();
         if (BubbleHost.Visibility == Visibility.Collapsed) return;
@@ -186,6 +282,7 @@ public partial class TipsAssistantWindow : Window
     /// <summary>Hides without animation (assistant turned off, or a fullscreen app came to the front).</summary>
     public void HideImmediately()
     {
+        EndNamePrompt();
         IsShowingBubble = false;
         _autoHideTimer.Stop();
         BubbleHost.Visibility = Visibility.Collapsed;
@@ -577,9 +674,12 @@ public partial class TipsAssistantWindow : Window
         else _activeChecks = 0;
     }
 
+    private DateTime _sleptAt;
+
     private void FallAsleep()
     {
         _sleeping = true;
+        _sleptAt = DateTime.Now;
         _activeChecks = 0;
         _eyeTimer.Stop();
         _blinkTimer.Stop();
@@ -592,7 +692,7 @@ public partial class TipsAssistantWindow : Window
         StartIdleAnimations();
     }
 
-    private void Wake(bool hop)
+    private void Wake(bool hop, bool notify = true)
     {
         if (!_sleeping) return;
         _sleeping = false;
@@ -603,6 +703,7 @@ public partial class TipsAssistantWindow : Window
         _settled = false;
         if (_animating) StartIdleAnimations();
         if (hop) Bounce(small: true);
+        if (notify) WokeUp?.Invoke(DateTime.Now - _sleptAt);
     }
 
     private void StartZzz()
@@ -750,5 +851,29 @@ public partial class TipsAssistantWindow : Window
 
     private void Next_Click(object sender, RoutedEventArgs e) => NextRequested?.Invoke();
 
-    private void Dismiss_Click(object sender, RoutedEventArgs e) => DismissRequested?.Invoke();
+    private void Dismiss_Click(object sender, RoutedEventArgs e)
+    {
+        if (_namePromptActive) { NameSkipped?.Invoke(); return; }
+        DismissRequested?.Invoke();
+    }
+
+    // ---------- Name prompt input ----------
+
+    private void NameBox_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // Nova is normally no-activate; while the prompt is up a click on the box brings keyboard focus here.
+        if (_namePromptActive && !NameBox.IsKeyboardFocused) FocusNameBox();
+    }
+
+    private void NameBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateNameBoxLook();
+
+    private void NameBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { e.Handled = true; NameSubmitted?.Invoke(NameBox.Text ?? ""); }
+        else if (e.Key == Key.Escape) { e.Handled = true; NameSkipped?.Invoke(); }
+    }
+
+    private void NameSave_Click(object sender, RoutedEventArgs e) => NameSubmitted?.Invoke(NameBox.Text ?? "");
+
+    private void NameSkip_Click(object sender, RoutedEventArgs e) => NameSkipped?.Invoke();
 }

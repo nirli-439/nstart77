@@ -105,6 +105,22 @@ public sealed class TipsAssistantService
     private int _batchShown; // how many notes this bubble session has shown (for the "2/3" counter)
     private bool _hiddenForFullscreen;
 
+    // Personality: name prompt, greetings, quips, celebrations (see NovaPersonality for the words).
+    private static readonly TimeSpan ChatDuration = TimeSpan.FromSeconds(9);
+    private static readonly TimeSpan NamePromptDuration = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan QuipInterval = TimeSpan.FromMinutes(45);
+    private static readonly TimeSpan QuietGap = TimeSpan.FromMinutes(10);
+    private readonly NovaPersonality _persona;
+    private readonly DispatcherTimer _chatTimer;
+    private bool _namePromptTried;          // asked (or tried to) this session
+    private (NovaLine Line, DateTime At)? _pendingCelebration;
+    private DateTime _lastBubbleAt = DateTime.MinValue;
+    private DateTime _nextQuipAt;
+    private DateTime _lastWakeLineAt = DateTime.MinValue;
+    private readonly Random _rng = new();
+
+    public NovaPersonality Personality => _persona;
+
     public TipsAssistantService(DatabaseService db, Action<string?> openLauncher, Func<bool> isLauncherVisible, Func<string> getLauncherHotkey)
     {
         _db = db;
@@ -116,6 +132,109 @@ public sealed class TipsAssistantService
         // Nova lives on screen permanently; step aside while a fullscreen app is in front of its monitor.
         _presenceTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
         _presenceTimer.Tick += (_, _) => UpdatePresence();
+
+        _persona = new NovaPersonality(db);
+        _nextQuipAt = DateTime.Now + QuipInterval + TimeSpan.FromMinutes(_rng.Next(0, 30));
+        _chatTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) };
+        _chatTimer.Tick += (_, _) => { _chatTimer.Interval = TimeSpan.FromSeconds(30); OnChatTick(); };
+        _db.FrecencyRecorded += OnFrecencyRecorded;
+    }
+
+    // ---------- Personality ----------
+
+    private void OnFrecencyRecorded(string itemId, int useCount)
+    {
+        NovaLine? line;
+        try { line = _persona.RecordLaunch(itemId, useCount, DateTime.Now); }
+        catch { return; }
+        if (line == null) return;
+        OnUi(() => _pendingCelebration = (line, DateTime.Now));
+    }
+
+    /// <summary>Every 30 s: name prompt (first run), the daily greeting, pending celebrations and rare idle quips.</summary>
+    private void OnChatTick()
+    {
+        if (!IsEnabled) { _chatTimer.Stop(); return; }
+        if (_window == null || !_window.IsVisible || _hiddenForFullscreen) return;
+        if (_window.IsShowingBubble || _isLauncherVisible()) return;
+        var now = DateTime.Now;
+
+        if (!_namePromptTried && _persona.NeedsNamePrompt)
+        {
+            if (IsUserBusy()) return;
+            _namePromptTried = true;
+            ShowNamePrompt(change: false, activateNow: false);
+            return;
+        }
+
+        if (TipsSnoozedUntil != null || IsUserBusy()) return;
+
+        if (now - _lastBubbleAt >= QuietGap && _persona.TryClaimDailyGreeting(now))
+        {
+            ShowChat(_persona.DailyGreeting(now));
+            return;
+        }
+
+        if (!_persona.PersonalityEnabled) { _pendingCelebration = null; return; }
+
+        if (_pendingCelebration is { } c)
+        {
+            _pendingCelebration = null;
+            if (now - c.At < TimeSpan.FromHours(1)) { ShowChat(c.Line, attention: true); return; }
+        }
+
+        if (now >= _nextQuipAt && now - _lastBubbleAt >= QuietGap)
+        {
+            _nextQuipAt = now + QuipInterval + TimeSpan.FromMinutes(_rng.Next(0, 30));
+            ShowChat(_persona.IdleQuip(now));
+        }
+    }
+
+    private void OnWokeUp(TimeSpan slept)
+    {
+        if (_window == null || _window.IsShowingBubble || _showingNote) return;
+        if (slept < TimeSpan.FromMinutes(15) || DateTime.Now - _lastWakeLineAt < TimeSpan.FromHours(2)) return;
+        if (!_persona.PersonalityEnabled || TipsSnoozedUntil != null || _isLauncherVisible() || IsUserBusy()) return;
+        _lastWakeLineAt = DateTime.Now;
+        ShowChat(_persona.WakeLine());
+    }
+
+    /// <summary>A short line of small talk: no buttons, no voice, fades after a few seconds.</summary>
+    private void ShowChat(NovaLine line, bool attention = false)
+    {
+        if (_window == null) return;
+        _currentTip = null;
+        _lastBubbleAt = DateTime.Now;
+        _window.ShowBubble(line.Title, line.Text, null, false, null, ChatDuration, attention, line.Rtl);
+    }
+
+    /// <summary>Opens the "What should I call you?" prompt (first run, or "Change my name..." from the menu).</summary>
+    public void ShowNamePrompt(bool change, bool activateNow) => OnUi(() =>
+    {
+        _window ??= CreateWindow();
+        if (!_window.IsVisible) return;
+        if (_showingNote)
+        {
+            // Keep the notes for later (badge), like a manual tip request does.
+            _missed.AddRange(_queue);
+            _queue.Clear();
+            _showingNote = false;
+            StopSpeaking();
+        }
+        _currentTip = null;
+        _lastBubbleAt = DateTime.Now;
+        var prompt = NovaPersonality.NamePrompt(change);
+        _window.ShowNamePrompt(prompt.Title, prompt.Text, change ? _persona.UserName : "", activateNow, NamePromptDuration);
+        UpdateBadge();
+    });
+
+    private void FinishNamePrompt(NovaLine? reply)
+    {
+        if (_window == null) return;
+        _window.EndNamePrompt();
+        if (_queue.Count > 0) { _batchShown = 0; ShowCurrentNote(attention: true); return; }
+        if (reply != null) ShowChat(reply);
+        else _window.HideBubble();
     }
 
     /// <summary>Voice is opt-in: off unless <c>tipsVoice</c> is explicitly "true".</summary>
@@ -181,7 +300,7 @@ public sealed class TipsAssistantService
         OnUi(() =>
         {
             _window ??= CreateWindow();
-            _queue.Add(new NovaNote(title, body, onOpen));
+            _queue.Add(new NovaNote(title, _persona.PersonalizeNotification(body), onOpen));
             while (_queue.Count > MaxQueuedNotes) _queue.RemoveAt(_showingNote ? 1 : 0);
 
             // If Nova was hidden, UpdatePresence brings it back and shows the queue itself
@@ -189,6 +308,9 @@ public sealed class TipsAssistantService
             var wasVisible = _window.IsVisible;
             UpdatePresence();
             if (!wasVisible || !_window.IsVisible) { UpdateBadge(); return; }
+
+            // Don't yank the name box away mid-typing: the note waits (badge) until the prompt closes.
+            if (_window.IsNamePromptActive) { UpdateBadge(); return; }
 
             if (_showingNote)
             {
@@ -221,6 +343,7 @@ public sealed class TipsAssistantService
         _currentTip = null;
         int total = _batchShown - 1 + _queue.Count;
         var counter = total > 1 ? $"{_batchShown}/{total}" : null;
+        _lastBubbleAt = DateTime.Now;
         _window.ShowBubble(note.Title, note.Body, "Open", false, counter, TipsAssistantWindow.NoteDuration, attention);
         if (speak) Speak($"{note.Title}. {note.Body}");
         UpdateBadge();
@@ -289,6 +412,7 @@ public sealed class TipsAssistantService
         {
             _timer.Start();
             _presenceTimer.Start();
+            _chatTimer.Start();
             OnUi(UpdatePresence);
         }
     }
@@ -324,12 +448,14 @@ public sealed class TipsAssistantService
                     _timer.Start();
                 }
                 _presenceTimer.Start();
+                if (!_chatTimer.IsEnabled) _chatTimer.Start();
                 UpdatePresence();
             }
             else
             {
                 _timer.Stop();
                 _presenceTimer.Stop();
+                _chatTimer.Stop();
                 StopSpeaking();
                 _showingNote = false;
                 _queue.Clear();
@@ -416,7 +542,8 @@ public sealed class TipsAssistantService
         var tip = PickNextTip();
         _currentTip = tip;
         MarkSeen(tip.Id);
-        _window.ShowBubble(tip.Title, FormatText(tip.Text), "Try it", true, null, TipsAssistantWindow.TipDuration, attention: false);
+        _lastBubbleAt = DateTime.Now;
+        _window.ShowBubble(tip.Title, _persona.PersonalizeTip(FormatText(tip.Text)), "Try it", true, null, TipsAssistantWindow.TipDuration, attention: false);
         UpdateBadge();
     }
 
@@ -455,8 +582,23 @@ public sealed class TipsAssistantService
         {
             if (_showingNote) { AdvanceNotes(missed: true); return; }
             _currentTip = null;
+            // An unanswered name prompt just closes; Nova asks again next session.
+            if (w.IsNamePromptActive) { FinishNamePrompt(null); return; }
             w.HideBubble();
         };
+        w.NameSubmitted += raw =>
+        {
+            var name = _persona.SaveName(raw);
+            SettingChanged?.Invoke(NovaPersonality.UserNameKey, name);
+            FinishNamePrompt(_persona.NameSaved(name));
+        };
+        w.NameSkipped += () =>
+        {
+            _persona.SkipName();
+            SettingChanged?.Invoke(NovaPersonality.NameAskedKey, "true");
+            FinishNamePrompt(null);
+        };
+        w.WokeUp += OnWokeUp;
         return w;
     }
 
@@ -485,6 +627,9 @@ public sealed class TipsAssistantService
         size.DropDownItems.Add(NovaMenu.Item("Normal", () => SetSize(false), isChecked: !small));
         menu.Items.Add(size);
         menu.Items.Add(NovaMenu.Item("Reset position", () => _window?.ResetPosition(), enabled: _window?.HasCustomPosition == true));
+        menu.Items.Add(NovaMenu.Item(_persona.HasName ? "Change my name…" : "Tell Nova your name…", () =>
+            // After the menu has fully closed, so taking focus for the text box sticks.
+            Application.Current?.Dispatcher.BeginInvoke(() => ShowNamePrompt(change: true, activateNow: true), DispatcherPriority.Background)));
         menu.Items.Add(NovaMenu.Item("Read notifications aloud", () =>
         {
             var on = !VoiceEnabled;

@@ -877,20 +877,30 @@ public sealed class DatabaseService
         }
     }
 
+    /// <summary>Raised after a use is recorded: (itemId, use count including this one). Fired outside the DB lock.</summary>
+    public event Action<string, int>? FrecencyRecorded;
+
     public void RecordFrecency(string itemId)
     {
+        int newCount;
         lock (_lock)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             using var conn = Open();
             string? prevHistory = null;
+            int prevCount = 0;
             using (var sel = conn.CreateCommand())
             {
-                sel.CommandText = "SELECT history FROM frecency WHERE item_id = $id";
+                sel.CommandText = "SELECT history, count FROM frecency WHERE item_id = $id";
                 sel.Parameters.AddWithValue("$id", itemId);
-                var v = sel.ExecuteScalar();
-                if (v is string sv) prevHistory = sv;
+                using var rd = sel.ExecuteReader();
+                if (rd.Read())
+                {
+                    if (!rd.IsDBNull(0)) prevHistory = rd.GetString(0);
+                    if (!rd.IsDBNull(1)) prevCount = rd.GetInt32(1);
+                }
             }
+            newCount = prevCount + 1;
             var hist = prevHistory is null ? new List<long>() : ParseHistory(prevHistory);
             hist.Add(now);
             if (hist.Count > FrecencyHistoryMax) hist.RemoveRange(0, hist.Count - FrecencyHistoryMax);
@@ -906,6 +916,7 @@ public sealed class DatabaseService
             cmd.Parameters.AddWithValue("$hist", histStr);
             cmd.ExecuteNonQuery();
         }
+        try { FrecencyRecorded?.Invoke(itemId, newCount); } catch { }
     }
 
     private const int FrecencyHistoryMax = 20;

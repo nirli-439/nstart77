@@ -104,7 +104,50 @@
                                TextWrapping="Wrap"
                                LineHeight="18"
                                Margin="0,5,0,10" />
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <!-- Name prompt (first run / "Change my name..."): the only time Nova takes keyboard focus -->
+                    <StackPanel x:Name="NamePanel" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,8">
+                            <TextBox x:Name="NameBox"
+                                     MaxLength="30"
+                                     FontSize="13"
+                                     Padding="7,5"
+                                     Foreground="#F4F4F5"
+                                     Background="#14FFFFFF"
+                                     BorderBrush="#66A78BFA"
+                                     BorderThickness="1"
+                                     CaretBrush="#C4B5FD"
+                                     SelectionBrush="#8B5CF6"
+                                     Focusable="True"
+                                     PreviewMouseDown="NameBox_PreviewMouseDown"
+                                     TextChanged="NameBox_TextChanged"
+                                     PreviewKeyDown="NameBox_KeyDown" />
+                            <TextBlock x:Name="NamePlaceholder"
+                                       Text="Your name"
+                                       Foreground="#71717A"
+                                       FontSize="13"
+                                       Margin="9,6,9,0"
+                                       IsHitTestVisible="False" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Skip"
+                                    Style="{StaticResource TipButton}"
+                                    Margin="0,0,6,0"
+                                    Click="NameSkip_Click" />
+                            <Button Content="Save"
+                                    Style="{StaticResource TipButton}"
+                                    Foreground="White"
+                                    FontWeight="SemiBold"
+                                    Click="NameSave_Click">
+                                <Button.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#8B5CF6" Offset="0" />
+                                        <GradientStop Color="#EC4899" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Button.Background>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="ActionsRow" Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button x:Name="NextBtn"
                                 Content="Next tip"
                                 Style="{StaticResource TipButton}"

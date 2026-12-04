@@ -243,6 +243,7 @@ public partial class App : Application
             getLauncherHotkey: () => _hotkeys?.CurrentStatus.ActiveLauncherHotkey ?? "Alt+Space");
         TipsAssistantService.Current = _tips;
         _tips.EnabledChanged += enabled => BroadcastEvent("settings:changed", new { key = TipsAssistantService.EnabledSettingKey, value = enabled ? "true" : "false", all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
+        _tips.SettingChanged += (key, value) => BroadcastEvent("settings:changed", new { key, value, all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
         if (!IsTempSmokeRun()) _tips.Start();
 
         SetupTrayIcon();

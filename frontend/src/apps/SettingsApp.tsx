@@ -736,7 +736,28 @@ export const SettingsApp: React.FC = () => {
                       <Toggle checked={settings.tipsAssistant !== 'false'} onChange={(v) => updateSetting('tipsAssistant', String(v))} />
                     </div>
                   </Row>
-                  <Row title="Nova Reads Notifications Aloud" desc="Nova speaks notifications (timers, reminders, updates) using the Windows voice">
+                  <Row title="Nova Size" desc="Drag Nova anywhere to move it; double-click (or right-click > Reset position) puts it back in the corner">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <button
+                        className="ray-btn"
+                        disabled={settings.tipsAssistant === 'false' || !settings.novaPosition}
+                        onClick={() => updateSetting('novaPosition', '')}
+                      >
+                        Reset Position
+                      </button>
+                      <select
+                        className="ray-input"
+                        style={{ width: 120 }}
+                        disabled={settings.tipsAssistant === 'false'}
+                        value={settings.novaSize === 'small' ? 'small' : 'normal'}
+                        onChange={(e) => updateSetting('novaSize', e.target.value)}
+                      >
+                        <option value="normal">Normal</option>
+                        <option value="small">Small</option>
+                      </select>
+                    </div>
+                  </Row>
+                  <Row title="Nova Reads Notifications Aloud" desc="Off by default. When on, Nova also speaks notifications using the Windows voice">
                     <Toggle checked={settings.tipsVoice === 'true'} onChange={(v) => updateSetting('tipsVoice', String(v))} />
                   </Row>
                   <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">

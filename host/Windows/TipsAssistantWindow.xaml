@@ -43,11 +43,11 @@
 
     <Grid x:Name="RootGrid" Margin="6" MouseEnter="Root_MouseEnter" MouseLeave="Root_MouseLeave">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!-- Speech bubble (collapsed while Nova idles) -->
+        <!-- Speech bubble (collapsed while Nova idles). Flips sides / to the top when Nova sits near a screen edge. -->
         <Grid x:Name="BubbleHost" Grid.Column="0" Width="340" VerticalAlignment="Bottom" Margin="0,0,0,26" Visibility="Collapsed">
             <Border x:Name="Bubble"
                     CornerRadius="14"
@@ -64,6 +64,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="TitleText"
                                    Grid.Column="0"
@@ -73,13 +74,23 @@
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" />
-                        <Button Grid.Column="1"
+                        <Border x:Name="CounterPill"
+                                Grid.Column="1"
+                                Visibility="Collapsed"
+                                Background="#26A78BFA"
+                                CornerRadius="6"
+                                Padding="6,1"
+                                Margin="8,-2,0,0"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="CounterText" Text="1/2" Foreground="#C4B5FD" FontSize="10.5" FontWeight="SemiBold" />
+                        </Border>
+                        <Button Grid.Column="2"
                                 Content="✕"
                                 ToolTip="Dismiss"
                                 Width="22"
                                 Height="22"
                                 Padding="0"
-                                Margin="8,-3,-3,0"
+                                Margin="6,-3,-3,0"
                                 FontSize="10"
                                 Foreground="#A1A1AA"
                                 Background="#00FFFFFF"
@@ -116,105 +127,183 @@
                 </StackPanel>
             </Border>
             <!-- Bubble tail pointing at the mascot -->
-            <Path Data="M 0,0 L 11,7 L 0,14 Z"
+            <Path x:Name="BubbleTail"
+                  Data="M 0,0 L 11,7 L 0,14 Z"
                   Fill="#F71A1A22"
                   Stroke="#40A78BFA"
                   StrokeThickness="1"
                   HorizontalAlignment="Right"
                   VerticalAlignment="Bottom"
-                  Margin="0,0,0,16" />
+                  Margin="0,0,0,16"
+                  RenderTransformOrigin="0.5,0.5">
+                <Path.RenderTransform>
+                    <ScaleTransform x:Name="TailFlip" ScaleX="1" />
+                </Path.RenderTransform>
+            </Path>
         </Grid>
 
-        <!-- Mascot: "Nova", a little star-blob with an antenna -->
-        <Canvas x:Name="Mascot"
-                Grid.Column="1"
-                Width="80"
-                Height="96"
-                VerticalAlignment="Bottom"
-                Cursor="Hand"
-                Background="#01000000"
-                ToolTip="Nova: click to open nstart77 · right-click for options"
-                MouseLeftButtonUp="Mascot_Click"
-                MouseRightButtonUp="Mascot_RightClick">
-            <!-- Ground shadow (shrinks as the body bobs up) -->
-            <Ellipse x:Name="GroundShadow" Canvas.Left="16" Canvas.Top="86" Width="48" Height="8" Fill="#55000000" RenderTransformOrigin="0.5,0.5">
-                <Ellipse.RenderTransform>
-                    <ScaleTransform x:Name="ShadowScale" ScaleX="1" ScaleY="1" />
-                </Ellipse.RenderTransform>
-            </Ellipse>
+        <!-- Mascot host: un-transformed outer box, so its ActualWidth/Height is the on-screen (scaled) size -->
+        <Border x:Name="MascotHost" Grid.Column="1" VerticalAlignment="Bottom">
+            <Grid Width="96">
+                <Grid.LayoutTransform>
+                    <ScaleTransform x:Name="SizeScale" ScaleX="1" ScaleY="1" />
+                </Grid.LayoutTransform>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="22" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-            <Canvas x:Name="Body" Width="80" Height="86">
-                <Canvas.RenderTransform>
-                    <TranslateTransform x:Name="BobTranslate" Y="0" />
-                </Canvas.RenderTransform>
+                <!-- Hover hint (transparent space otherwise, so clicks pass through) -->
+                <Border x:Name="HintLabel"
+                        Grid.Row="0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Bottom"
+                        CornerRadius="7"
+                        Background="#EE1A1A22"
+                        BorderBrush="#40A78BFA"
+                        BorderThickness="1"
+                        Padding="7,1,7,2"
+                        Opacity="0"
+                        IsHitTestVisible="False">
+                    <TextBlock Text="Click to search" Foreground="#E4E4E7" FontSize="10.5" />
+                </Border>
 
-                <!-- Antenna with a glowing star tip -->
-                <Path Data="M 40,24 C 41,16 46,12 50,8" Stroke="#A78BFA" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                <Path x:Name="StarTip"
-                      Data="M 51,0 L 53,5 L 58,5.5 L 54,8.5 L 55.5,13.5 L 51,10.5 L 46.5,13.5 L 48,8.5 L 44,5.5 L 49,5 Z"
-                      Fill="#FDE047"
-                      Stroke="#F59E0B"
-                      StrokeThickness="0.8"
-                      StrokeLineJoin="Round"
-                      RenderTransformOrigin="0.5,0.55">
-                    <Path.RenderTransform>
-                        <ScaleTransform x:Name="StarScale" ScaleX="1" ScaleY="1" />
-                    </Path.RenderTransform>
-                    <Path.Effect>
-                        <DropShadowEffect BlurRadius="8" ShadowDepth="0" Color="#FDE047" Opacity="0.9" />
-                    </Path.Effect>
-                </Path>
+                <!-- Mascot: "Nova", a little star-blob with an antenna -->
+                <Canvas x:Name="Mascot"
+                        Grid.Row="1"
+                        Width="80"
+                        Height="96"
+                        HorizontalAlignment="Center"
+                        Cursor="Hand"
+                        Background="#01000000"
+                        MouseEnter="Mascot_MouseEnter"
+                        MouseLeave="Mascot_MouseLeave"
+                        MouseLeftButtonDown="Mascot_MouseDown"
+                        MouseMove="Mascot_MouseMove"
+                        MouseLeftButtonUp="Mascot_MouseUp"
+                        LostMouseCapture="Mascot_LostCapture"
+                        MouseRightButtonUp="Mascot_RightClick">
+                    <!-- Ground shadow (shrinks as the body bobs up) -->
+                    <Ellipse x:Name="GroundShadow" Canvas.Left="16" Canvas.Top="86" Width="48" Height="8" Fill="#55000000" RenderTransformOrigin="0.5,0.5">
+                        <Ellipse.RenderTransform>
+                            <ScaleTransform x:Name="ShadowScale" ScaleX="1" ScaleY="1" />
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
 
-                <!-- Little arms -->
-                <Ellipse Canvas.Left="4" Canvas.Top="50" Width="14" Height="10" Fill="#8B5CF6" RenderTransformOrigin="0.5,0.5">
-                    <Ellipse.RenderTransform>
-                        <RotateTransform Angle="-30" />
-                    </Ellipse.RenderTransform>
-                </Ellipse>
-                <Ellipse x:Name="WaveArm" Canvas.Left="62" Canvas.Top="46" Width="14" Height="10" Fill="#D946EF" RenderTransformOrigin="0,0.5">
-                    <Ellipse.RenderTransform>
-                        <RotateTransform x:Name="WaveRotate" Angle="-25" />
-                    </Ellipse.RenderTransform>
-                </Ellipse>
+                    <Canvas x:Name="Body" Width="80" Height="86" RenderTransformOrigin="0.5,1">
+                        <Canvas.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="PerkScale" ScaleX="1" ScaleY="1" />
+                                <TranslateTransform x:Name="BobTranslate" Y="0" />
+                                <TranslateTransform x:Name="BounceTranslate" Y="0" />
+                            </TransformGroup>
+                        </Canvas.RenderTransform>
 
-                <!-- Body -->
-                <Ellipse Canvas.Left="10" Canvas.Top="22" Width="60" Height="62">
-                    <Ellipse.Fill>
-                        <RadialGradientBrush GradientOrigin="0.35,0.3" Center="0.45,0.4" RadiusX="0.7" RadiusY="0.7">
-                            <GradientStop Color="#C4B5FD" Offset="0" />
-                            <GradientStop Color="#8B5CF6" Offset="0.55" />
-                            <GradientStop Color="#DB2777" Offset="1" />
-                        </RadialGradientBrush>
-                    </Ellipse.Fill>
-                    <Ellipse.Effect>
-                        <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.35" Color="#000000" />
-                    </Ellipse.Effect>
-                </Ellipse>
-                <!-- Highlight -->
-                <Ellipse Canvas.Left="22" Canvas.Top="30" Width="16" Height="9" Fill="#55FFFFFF" RenderTransformOrigin="0.5,0.5">
-                    <Ellipse.RenderTransform>
-                        <RotateTransform Angle="-25" />
-                    </Ellipse.RenderTransform>
-                </Ellipse>
+                        <!-- Antenna with a glowing star tip -->
+                        <Path Data="M 40,24 C 41,16 46,12 50,8" Stroke="#A78BFA" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Path x:Name="StarTip"
+                              Data="M 51,0 L 53,5 L 58,5.5 L 54,8.5 L 55.5,13.5 L 51,10.5 L 46.5,13.5 L 48,8.5 L 44,5.5 L 49,5 Z"
+                              Fill="#FDE047"
+                              Stroke="#F59E0B"
+                              StrokeThickness="0.8"
+                              StrokeLineJoin="Round"
+                              RenderTransformOrigin="0.5,0.55">
+                            <Path.RenderTransform>
+                                <ScaleTransform x:Name="StarScale" ScaleX="1" ScaleY="1" />
+                            </Path.RenderTransform>
+                            <Path.Effect>
+                                <DropShadowEffect BlurRadius="8" ShadowDepth="0" Color="#FDE047" Opacity="0.9" />
+                            </Path.Effect>
+                        </Path>
 
-                <!-- Eyes (blink by squashing ScaleY) -->
-                <Canvas x:Name="Eyes" Width="80" Height="86">
-                    <Canvas.RenderTransform>
-                        <ScaleTransform x:Name="EyesScale" CenterY="53" ScaleY="1" />
-                    </Canvas.RenderTransform>
-                    <Ellipse Canvas.Left="27" Canvas.Top="45" Width="11" Height="15" Fill="White" />
-                    <Ellipse Canvas.Left="43" Canvas.Top="45" Width="11" Height="15" Fill="White" />
-                    <Ellipse Canvas.Left="31" Canvas.Top="50" Width="6" Height="8" Fill="#1E1B4B" />
-                    <Ellipse Canvas.Left="47" Canvas.Top="50" Width="6" Height="8" Fill="#1E1B4B" />
-                    <Ellipse Canvas.Left="33" Canvas.Top="51" Width="2.2" Height="2.2" Fill="White" />
-                    <Ellipse Canvas.Left="49" Canvas.Top="51" Width="2.2" Height="2.2" Fill="White" />
+                        <!-- Little arms -->
+                        <Ellipse Canvas.Left="4" Canvas.Top="50" Width="14" Height="10" Fill="#8B5CF6" RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform Angle="-30" />
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+                        <Ellipse x:Name="WaveArm" Canvas.Left="62" Canvas.Top="46" Width="14" Height="10" Fill="#D946EF" RenderTransformOrigin="0,0.5">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform x:Name="WaveRotate" Angle="-25" />
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+
+                        <!-- Body -->
+                        <Ellipse Canvas.Left="10" Canvas.Top="22" Width="60" Height="62">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush GradientOrigin="0.35,0.3" Center="0.45,0.4" RadiusX="0.7" RadiusY="0.7">
+                                    <GradientStop Color="#C4B5FD" Offset="0" />
+                                    <GradientStop Color="#8B5CF6" Offset="0.55" />
+                                    <GradientStop Color="#DB2777" Offset="1" />
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                            <Ellipse.Effect>
+                                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.35" Color="#000000" />
+                            </Ellipse.Effect>
+                        </Ellipse>
+                        <!-- Highlight -->
+                        <Ellipse Canvas.Left="22" Canvas.Top="30" Width="16" Height="9" Fill="#55FFFFFF" RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform Angle="-25" />
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+
+                        <!-- Eyes (blink/nap by squashing ScaleY; pupils follow the cursor a little) -->
+                        <Canvas x:Name="Eyes" Width="80" Height="86">
+                            <Canvas.RenderTransform>
+                                <ScaleTransform x:Name="EyesScale" CenterY="53" ScaleY="1" />
+                            </Canvas.RenderTransform>
+                            <Ellipse Canvas.Left="27" Canvas.Top="45" Width="11" Height="15" Fill="White" />
+                            <Ellipse Canvas.Left="43" Canvas.Top="45" Width="11" Height="15" Fill="White" />
+                            <Canvas x:Name="Pupils">
+                                <Canvas.RenderTransform>
+                                    <TranslateTransform x:Name="PupilShift" X="1" Y="1.2" />
+                                </Canvas.RenderTransform>
+                                <Ellipse Canvas.Left="29.5" Canvas.Top="48.5" Width="6" Height="8" Fill="#1E1B4B" />
+                                <Ellipse Canvas.Left="45.5" Canvas.Top="48.5" Width="6" Height="8" Fill="#1E1B4B" />
+                                <Ellipse Canvas.Left="31.5" Canvas.Top="49.5" Width="2.2" Height="2.2" Fill="White" />
+                                <Ellipse Canvas.Left="47.5" Canvas.Top="49.5" Width="2.2" Height="2.2" Fill="White" />
+                            </Canvas>
+                        </Canvas>
+
+                        <!-- Cheeks + smile -->
+                        <Ellipse Canvas.Left="20" Canvas.Top="60" Width="8" Height="5" Fill="#66F472B6" />
+                        <Ellipse Canvas.Left="53" Canvas.Top="60" Width="8" Height="5" Fill="#66F472B6" />
+                        <Path Data="M 35,65 Q 40.5,70 46,65" Stroke="#1E1B4B" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+
+                        <!-- Unread badge (missed notifications); click it to review them -->
+                        <Border x:Name="Badge"
+                                Canvas.Left="57"
+                                Canvas.Top="23"
+                                Width="13"
+                                Height="13"
+                                CornerRadius="6.5"
+                                Background="#F43F5E"
+                                BorderBrush="#1A1A22"
+                                BorderThickness="2"
+                                Cursor="Hand"
+                                Visibility="Collapsed"
+                                ToolTip="Missed notifications: click to view"
+                                MouseLeftButtonDown="Badge_MouseDown"
+                                MouseLeftButtonUp="Badge_MouseUp" />
+                    </Canvas>
+
+                    <!-- Sleepy "z" (only animates while Nova naps) -->
+                    <TextBlock x:Name="Zzz"
+                               Canvas.Left="60"
+                               Canvas.Top="16"
+                               Text="z"
+                               FontSize="13"
+                               FontWeight="Bold"
+                               Foreground="#C4B5FD"
+                               Opacity="0"
+                               IsHitTestVisible="False">
+                        <TextBlock.RenderTransform>
+                            <TranslateTransform x:Name="ZzzShift" />
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
                 </Canvas>
-
-                <!-- Cheeks + smile -->
-                <Ellipse Canvas.Left="20" Canvas.Top="60" Width="8" Height="5" Fill="#66F472B6" />
-                <Ellipse Canvas.Left="53" Canvas.Top="60" Width="8" Height="5" Fill="#66F472B6" />
-                <Path Data="M 35,65 Q 40.5,70 46,65" Stroke="#1E1B4B" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-            </Canvas>
-        </Canvas>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

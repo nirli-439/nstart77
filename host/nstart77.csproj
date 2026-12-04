@@ -22,6 +22,8 @@
     <!-- Local dictation: whisper.cpp bindings (MIT) + CPU native runtime, NAudio (MIT) for mic capture -->
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <!-- GPU acceleration via Vulkan (any vendor). Whisper.net tries Vulkan first and falls back to the CPU runtime. -->
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
     <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>
 
@@ -34,6 +36,14 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+
+  <!-- The app ships win-x64 only: drop the Whisper native libraries for linux / win-x86 / win-arm64 that the
+       runtime packages copy unconditionally (~60 MB of linux .so files from the Vulkan package alone). -->
+  <Target Name="TrimWhisperNativeRuntimes" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(None.FullPath)').ToLowerInvariant().Contains('whisper.net.runtime')) and !$([System.String]::Copy('%(None.TargetPath)').Contains('win-x64'))" />
+    </ItemGroup>
+  </Target>
 
 </Project>
 

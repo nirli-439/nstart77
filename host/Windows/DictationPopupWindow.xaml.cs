@@ -54,6 +54,7 @@ public partial class DictationPopupWindow : Window
 
     public event Action? DoneRequested;
     public event Action? CancelRequested;
+    public event Action? LanguageRequested;
 
     public DictationPopupWindow()
     {
@@ -112,6 +113,7 @@ public partial class DictationPopupWindow : Window
         RecGlow.Fill = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0x4D, 0x4D));
         DoneButton.IsEnabled = true;
         CancelButton.IsEnabled = true;
+        LanguageButton.IsEnabled = true;
 
         _monitor = PickMonitor(targetHwnd);
         BeginAnimation(OpacityProperty, null);
@@ -170,6 +172,7 @@ public partial class DictationPopupWindow : Window
         RecDot.Fill = new SolidColorBrush(Color.FromRgb(0xA5, 0xB4, 0xFC));
         RecGlow.Fill = new SolidColorBrush(Color.FromArgb(0x55, 0xA5, 0xB4, 0xFC));
         DoneButton.IsEnabled = false;
+        LanguageButton.IsEnabled = false;
     }
 
     /// <summary>Shows a short status line (e.g. "No speech detected") then hides.</summary>
@@ -313,6 +316,14 @@ public partial class DictationPopupWindow : Window
         return false;
     }
 
+    /// <summary>Label of the language chip ("HE", "EN", "AUTO", or any other code).</summary>
+    public void SetLanguage(string label)
+    {
+        LanguageText.Text = label;
+        LanguageButton.ToolTip = $"Dictation language: {label} (click to switch HE / EN / AUTO)";
+    }
+
+    private void LanguageButton_Click(object sender, RoutedEventArgs e) => LanguageRequested?.Invoke();
     private void DoneButton_Click(object sender, RoutedEventArgs e) => DoneRequested?.Invoke();
     private void CancelButton_Click(object sender, RoutedEventArgs e) => CancelRequested?.Invoke();
 }

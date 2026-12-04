@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Download, FolderOpen, Mic, RefreshCw, Square, Trash2, X } from 'lucide-react';
+import { Check, Download, FolderOpen, Mic, RefreshCw, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { callBridge, onBridgeEvent, type HotkeyStatus } from '../lib/bridge';
+import { WHISPER_LANGUAGES, languageLabel, resolveDictationLanguage } from '../data/whisperLanguages';
 
 interface Props {
   settings: Record<string, string>;
@@ -14,12 +15,16 @@ export interface DictationModel {
   id: string;
   label: string;
   note: string;
+  badge: string;
+  credit: string;
+  isLarge: boolean;
   sizeBytes: number;
   installed: boolean;
   selected: boolean;
   downloading: boolean;
   received: number;
   total: number;
+  resumable: boolean;
 }
 
 interface Microphone {
@@ -45,12 +50,16 @@ function normalizeModels(raw: any): DictationModel[] {
       id: str(pick(m, 'id')),
       label: str(pick(m, 'label'), str(pick(m, 'id'))),
       note: str(pick(m, 'note')),
+      badge: str(pick(m, 'badge')),
+      credit: str(pick(m, 'credit')),
+      isLarge: pick(m, 'isLarge') === true,
       sizeBytes: num(pick(m, 'sizeBytes')),
       installed: pick(m, 'installed') === true,
       selected: pick(m, 'selected') === true,
       downloading: pick(m, 'downloading') === true,
       received: num(pick(m, 'received')),
       total: num(pick(m, 'total')),
+      resumable: pick(m, 'resumable') === true,
     }))
     .filter((m) => m.id);
 }
@@ -91,13 +100,16 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
   const enabled = settings.dictationEnabled !== 'false';
   const hotkey = settings.dictationHotkey ?? 'Alt+H';
   const mode = settings.dictationMode === 'push' ? 'push' : 'toggle';
-  const language = ['en', 'he'].includes(settings.dictationLanguage ?? '') ? settings.dictationLanguage! : 'auto';
-  const selectedModelId = settings.dictationModel || 'base';
+  const language = resolveDictationLanguage(settings.dictationLanguage);
+  const autoStop = ['2', '3', '5'].includes(settings.dictationAutoStopSilence ?? '') ? settings.dictationAutoStopSilence! : 'off';
 
   const [models, setModels] = useState<DictationModel[]>([]);
   const [mics, setMics] = useState<Microphone[]>([]);
   const [state, setState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const [testText, setTestText] = useState('');
+  const [backend, setBackend] = useState<string | null>(null);
+  const [customWords, setCustomWords] = useState(settings.dictationPrompt ?? '');
+  useEffect(() => setCustomWords(settings.dictationPrompt ?? ''), [settings.dictationPrompt]);
   const testRef = useRef<HTMLTextAreaElement>(null);
   const flashRef = useRef(flash);
   flashRef.current = flash;
@@ -105,6 +117,11 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
   const loadModels = useCallback(async () => {
     const raw = await callBridge<any>('dictation.models').catch(() => null);
     setModels(normalizeModels(raw));
+  }, []);
+  const loadStatus = useCallback(async () => {
+    const raw = await callBridge<any>('dictation.status').catch(() => null);
+    const b = str(pick(raw, 'backend'));
+    setBackend(b || null);
   }, []);
   const loadMics = useCallback(async () => {
     const raw = await callBridge<any>('dictation.microphones').catch(() => null);
@@ -114,6 +131,7 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
   useEffect(() => {
     loadModels();
     loadMics();
+    loadStatus();
     const u1 = onBridgeEvent<any>('dictation:modelProgress', (p) => {
       const id = str(pick(p, 'id'));
       if (!id) return;
@@ -131,15 +149,38 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
     const u2 = onBridgeEvent<any>('dictation:state', (p) => {
       const s = str(pick(p, 'state'), 'idle');
       setState(s === 'recording' || s === 'transcribing' ? s : 'idle');
+      if (s === 'idle') loadStatus();
     });
     return () => {
       u1();
       u2();
     };
-  }, [loadModels, loadMics]);
+  }, [loadModels, loadMics, loadStatus]);
 
-  const selectedModel = models.find((m) => m.id === selectedModelId) ?? models.find((m) => m.selected);
+  // The host decides the effective model (stored choice, else the Hebrew default unless only an older model is installed).
+  useEffect(() => {
+    loadModels();
+  }, [settings.dictationModel, loadModels]);
+
+  const selectedModel = models.find((m) => m.selected) ?? models.find((m) => m.id === settings.dictationModel);
+  const selectedModelId = selectedModel?.id ?? settings.dictationModel ?? 'ivrit-large-v3-turbo';
   const selectedInstalled = !!selectedModel?.installed;
+  const hebrewModel = models.find((m) => m.id === 'ivrit-large-v3-turbo');
+  const smallModel = models.find((m) => m.id === 'base');
+  const showHebrewHint = language === 'he' && !!selectedModel && !selectedModel.isLarge && !!hebrewModel;
+  const showFirstUse = !!selectedModel && !selectedModel.installed && !selectedModel.downloading && !models.some((m) => m.installed);
+
+  const selectModel = (id: string) => Promise.resolve(updateSetting('dictationModel', id)).then(loadModels);
+  const useHebrewModel = async () => {
+    if (!hebrewModel) return;
+    await selectModel(hebrewModel.id);
+    if (!hebrewModel.installed && !hebrewModel.downloading) download(hebrewModel.id);
+  };
+  const useSmallModel = async () => {
+    if (!smallModel) return;
+    await selectModel(smallModel.id);
+    if (!smallModel.installed && !smallModel.downloading) download(smallModel.id);
+  };
 
   const download = async (id: string) => {
     setModels((prev) => prev.map((m) => (m.id === id ? { ...m, downloading: true, received: 0 } : m)));
@@ -200,13 +241,65 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
             <option value="push">Push-to-talk</option>
           </select>
         </Row>
-        <Row title="Language" desc="Auto-detect handles English and Hebrew. Pick one to make short phrases more reliable.">
-          <select className="ray-input" style={{ width: 150 }} value={language} onChange={(e) => updateSetting('dictationLanguage', e.target.value)}>
-            <option value="auto">Auto-detect</option>
-            <option value="en">English</option>
-            <option value="he">Hebrew (עברית)</option>
+        <Row
+          title="Language"
+          desc="The language you speak. Picking it (instead of Auto-detect) makes short phrases and punctuation much more reliable. The HE / EN chip on the dictation pill switches it on the fly."
+        >
+          <select className="ray-input" style={{ width: 220 }} value={language} onChange={(e) => updateSetting('dictationLanguage', e.target.value)}>
+            <optgroup label="Common">
+              <option value="he">עברית (Hebrew)</option>
+              <option value="en">English</option>
+              <option value="auto">Auto-detect</option>
+            </optgroup>
+            <optgroup label="All languages">
+              {WHISPER_LANGUAGES.filter((l) => l.code !== 'he' && l.code !== 'en')
+                .slice()
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {languageLabel(l)}
+                  </option>
+                ))}
+            </optgroup>
+            {!WHISPER_LANGUAGES.some((l) => l.code === language) && language !== 'auto' && <option value={language}>{language}</option>}
           </select>
         </Row>
+        {showHebrewHint && hebrewModel && (
+          <div className="ray-settings-row" style={{ background: 'rgba(99,102,241,0.10)' }}>
+            <div className="ray-settings-row-info">
+              <div className="ray-settings-row-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Sparkles size={13} /> For much better Hebrew, download the ivrit.ai model
+              </div>
+              <div className="ray-settings-row-desc">
+                {selectedModel?.label ?? 'This'} is a general model and makes many Hebrew mistakes. The ivrit.ai model is trained on Hebrew speech
+                ({formatSize(hebrewModel.sizeBytes)}{hebrewModel.installed ? ', already downloaded' : ', one-time download'}).
+              </div>
+            </div>
+            <button className="ray-btn primary" disabled={hebrewModel.downloading} onClick={useHebrewModel}>
+              {hebrewModel.installed ? <><Check size={13} /> Use ivrit.ai</> : hebrewModel.downloading ? 'Downloading…' : <><Download size={13} /> Download &amp; use</>}
+            </button>
+          </div>
+        )}
+        <Row
+          title="Custom Words"
+          desc="Names and terms you use often (comma-separated). They're given to Whisper as context so it spells them right."
+        >
+          <span />
+        </Row>
+        <div className="ray-settings-row" style={{ paddingTop: 0 }}>
+          <textarea
+            className="ray-input"
+            dir="auto"
+            rows={2}
+            value={customWords}
+            placeholder="e.g. nstart77, ניר, Raycast, WebView2"
+            onChange={(e) => setCustomWords(e.target.value)}
+            onBlur={() => {
+              if (customWords !== (settings.dictationPrompt ?? '')) updateSetting('dictationPrompt', customWords.trim());
+            }}
+            style={{ width: '100%', resize: 'vertical', minHeight: 44, padding: '7px 10px', lineHeight: 1.4, fontSize: 13, boxSizing: 'border-box' }}
+          />
+        </div>
         <Row title="Microphone" desc="Input device used for dictation.">
           <select
             className="ray-input"
@@ -234,10 +327,61 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
         <Row title="Live Typing" desc="Type finished sentences into the text box while you're still talking (instead of pasting everything at the end).">
           <Toggle checked={settings.dictationLiveTyping === 'true'} onChange={(v) => updateSetting('dictationLiveTyping', String(v))} />
         </Row>
+        <Row title="Auto-Stop on Silence" desc="Stop and insert automatically after you stop talking for a few seconds.">
+          <select className="ray-input" style={{ width: 150 }} value={autoStop} onChange={(e) => updateSetting('dictationAutoStopSilence', e.target.value)}>
+            <option value="off">Off</option>
+            <option value="2">After 2 seconds</option>
+            <option value="3">After 3 seconds</option>
+            <option value="5">After 5 seconds</option>
+          </select>
+        </Row>
+        <Row
+          title="Voice Commands"
+          desc={'Say "new line", "new paragraph", "period", "comma" or "question mark" (or "שורה חדשה", "פסקה חדשה", "נקודה", "פסיק", "סימן שאלה") at the end of a phrase.'}
+        >
+          <Toggle checked={settings.dictationVoiceCommands !== 'false'} onChange={(v) => updateSetting('dictationVoiceCommands', String(v))} />
+        </Row>
+        <Row
+          title="GPU Acceleration"
+          desc={
+            (backend === 'vulkan'
+              ? 'Active: GPU (Vulkan). '
+              : backend === 'cuda'
+                ? 'Active: GPU (CUDA). '
+                : backend === 'cpu'
+                  ? 'Active: CPU. '
+                  : 'Shows the active engine after the first dictation. ') +
+            'Uses the graphics card through Vulkan when available (much faster with large models), with automatic CPU fallback. Changes apply after restarting nstart77.'
+          }
+        >
+          <Toggle checked={settings.dictationGpu !== 'false'} onChange={(v) => updateSetting('dictationGpu', String(v))} />
+        </Row>
       </div>
 
       <div className="ray-settings-section-title">Speech Model</div>
       <div className="ray-settings-group">
+        {showFirstUse && selectedModel && (
+          <div className="ray-settings-row" style={{ background: 'rgba(99,102,241,0.10)', alignItems: 'center' }}>
+            <div className="ray-settings-row-info">
+              <div className="ray-settings-row-title">Get started: download a speech model</div>
+              <div className="ray-settings-row-desc">
+                {selectedModel.id === hebrewModel?.id
+                  ? `The Hebrew model by ivrit.ai gives the best Hebrew results. It's a one-time ${formatSize(selectedModel.sizeBytes)} download and runs fully offline.`
+                  : `${selectedModel.label}: a one-time ${formatSize(selectedModel.sizeBytes)} download. Runs fully offline.`}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+              {selectedModel.id === hebrewModel?.id && smallModel && (
+                <button className="ray-btn" onClick={useSmallModel} title="Faster download, weaker Hebrew">
+                  Smaller model instead ({formatSize(smallModel.sizeBytes)})
+                </button>
+              )}
+              <button className="ray-btn primary" onClick={() => download(selectedModel.id)}>
+                <Download size={13} /> Download ({formatSize(selectedModel.sizeBytes)})
+              </button>
+            </div>
+          </div>
+        )}
         {models.length === 0 && <Row title="Loading models…"><span /></Row>}
         {models.map((m) => {
           const isSelected = m.id === (selectedModel?.id ?? selectedModelId);
@@ -250,14 +394,32 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
                     type="radio"
                     name="dictation-model"
                     checked={isSelected}
-                    onChange={() => { Promise.resolve(updateSetting('dictationModel', m.id)).then(loadModels); }}
+                    onChange={() => { selectModel(m.id); }}
                     style={{ accentColor: 'var(--accent, #FF6363)' }}
                   />
                   {m.label}
                   <span style={{ opacity: 0.55, fontWeight: 400, fontSize: 12 }}>{formatSize(m.sizeBytes)}</span>
+                  {m.badge && (
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 600,
+                        padding: '1px 7px',
+                        borderRadius: 8,
+                        background: 'rgba(99,102,241,0.18)',
+                        color: '#A5B4FC',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {m.badge}
+                    </span>
+                  )}
                   {m.installed && <span style={{ color: '#34D399', fontSize: 11.5, fontWeight: 500 }}>Installed</span>}
                 </div>
-                <div className="ray-settings-row-desc">{m.note}</div>
+                <div className="ray-settings-row-desc">
+                  {m.note}
+                  {m.credit && <span style={{ opacity: 0.7 }}> · {m.credit}</span>}
+                </div>
                 {m.downloading && (
                   <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <div style={{ flex: 1, height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.1)', overflow: 'hidden', maxWidth: 260 }}>
@@ -280,14 +442,14 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
                   </button>
                 ) : (
                   <button className={`ray-btn ${isSelected ? 'primary' : ''}`} onClick={() => download(m.id)}>
-                    <Download size={13} /> Download
+                    <Download size={13} /> {m.resumable ? `Resume (${formatSize(m.received)})` : 'Download'}
                   </button>
                 )}
               </div>
             </div>
           );
         })}
-        <Row title="Models Folder" desc="ggml Whisper models from huggingface.co/ggerganov/whisper.cpp, stored in %LOCALAPPDATA%\nstart77\models.">
+        <Row title="Models Folder" desc="ggml Whisper models from huggingface.co (ggerganov/whisper.cpp and ivrit-ai), stored in %LOCALAPPDATA%\nstart77\models.">
           <button className="ray-btn" onClick={() => callBridge('dictation.openModelsFolder')}>
             <FolderOpen size={13} /> Open
           </button>
@@ -304,7 +466,7 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
                 {!enabled
                   ? 'Dictation is turned off.'
                   : !selectedInstalled
-                    ? `Download the ${selectedModel?.label ?? 'Base'} model above first.`
+                    ? `Download the ${selectedModel?.label ?? 'speech'} model above first.`
                     : state === 'recording'
                       ? 'Listening… speak, then press Stop (or the hotkey / ✓). Esc cancels.'
                       : state === 'transcribing'

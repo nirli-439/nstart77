@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using NAudio.Wave;
 using RaycastPersonal.Windows;
 using Whisper.net;
+using Whisper.net.LibraryLoader;
 using Application = System.Windows.Application;
 using DataFormats = System.Windows.DataFormats;
 using WpfClipboard = System.Windows.Clipboard;
@@ -22,9 +23,11 @@ namespace RaycastPersonal.Services;
 /// is pasted into the text box that had focus when dictation started. Speech recognition is whisper.cpp via
 /// Whisper.net, using ggml models downloaded on demand into %LOCALAPPDATA%\nstart77\models.
 ///
-/// Live transcription re-runs Whisper about every 1.2 s over the not-yet-committed tail of the audio (never
-/// overlapping). Once the tail is long, finished segments are committed and only the remainder is
-/// re-transcribed, so long dictations stay fast. The final pass only covers the uncommitted tail.
+/// Live transcription re-runs Whisper over the not-yet-committed tail of the audio (never overlapping; the next
+/// pass is scheduled at max(1.2 s, 1.5 × the last pass) so big models on a CPU never pile up). Once the tail is
+/// long, finished segments are committed and only the remainder is re-transcribed, so long dictations stay fast.
+/// The final pass only covers the uncommitted tail (or reuses the last live pass when nothing was said since).
+/// GPU acceleration: Vulkan runtime first, CPU fallback (works with no GPU).
 /// All public members must be called on the UI thread (or they marshal themselves there).
 /// </summary>
 public sealed class DictationService : IDisposable
@@ -34,33 +37,60 @@ public sealed class DictationService : IDisposable
     public const string EnabledKey = "dictationEnabled";
     public const string HotkeyKey = "dictationHotkey";
     public const string ModeKey = "dictationMode";          // toggle | push
-    public const string LanguageKey = "dictationLanguage";  // auto | en | he
-    public const string ModelKey = "dictationModel";        // tiny | base | small | large-v3-turbo
+    public const string LanguageKey = "dictationLanguage";  // auto | Whisper language code (he, en, ar, ...)
+    public const string ModelKey = "dictationModel";        // model id (see Models)
     public const string MicKey = "dictationMic";            // device product name, "" = system default
     public const string SoundsKey = "dictationSounds";
     public const string LiveTypingKey = "dictationLiveTyping";
+    public const string PromptKey = "dictationPrompt";      // custom words (names, terms) appended to the initial prompt
+    public const string HebrewHintKey = "dictationHebrewHintShown";
+    public const string AutoStopKey = "dictationAutoStopSilence"; // off | 2 | 3 | 5 (seconds)
+    public const string VoiceCommandsKey = "dictationVoiceCommands";
+    public const string GpuKey = "dictationGpu";            // Vulkan GPU acceleration (applies on next app start)
     public const string DefaultHotkey = "Alt+H";
-    public const string DefaultModel = "base";
+    public const string DefaultModel = "ivrit-large-v3-turbo";
+    public const string HebrewModel = "ivrit-large-v3-turbo";
+    public const string SmallFallbackModel = "base";
+    public const string DefaultLanguage = "he";
 
     public const string HotkeyAction = "dictation:toggle";
     public const string CancelAction = "dictation:cancel";
 
-    public sealed record ModelDef(string Id, string Label, string FileName, long ApproxBytes, string Note);
+    private const string GgmlBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
+
+    public sealed record ModelDef(
+        string Id, string Label, string FileName, long ApproxBytes, string Note, string Url,
+        bool IsLarge = false, string? Badge = null, string? Credit = null);
 
     public static readonly ModelDef[] Models =
     {
-        new("tiny", "Tiny", "ggml-tiny.bin", 77_691_713, "Fastest, least accurate"),
-        new("base", "Base", "ggml-base.bin", 147_951_465, "Fast and good (recommended)"),
-        new("small", "Small", "ggml-small.bin", 487_601_967, "More accurate, slower live preview"),
-        new("large-v3-turbo", "Large v3 Turbo", "ggml-large-v3-turbo.bin", 1_624_555_275, "Most accurate, needs a fast CPU"),
+        new("ivrit-large-v3-turbo", "Hebrew – ivrit.ai (best for Hebrew)", "ggml-ivrit-large-v3-turbo.bin", 1_624_555_275,
+            "Whisper large-v3-turbo fine-tuned on thousands of hours of Hebrew. By far the most accurate for Hebrew.",
+            "https://huggingface.co/ivrit-ai/whisper-large-v3-turbo-ggml/resolve/main/ggml-model.bin",
+            IsLarge: true, Badge: "Recommended for Hebrew", Credit: "ivrit.ai · Apache-2.0"),
+        new("large-v3-turbo-q5_0", "Turbo (compact)", "ggml-large-v3-turbo-q5_0.bin", 574_041_195,
+            "Quantized large-v3-turbo: near-Large accuracy in all languages at a third of the size.",
+            GgmlBase + "ggml-large-v3-turbo-q5_0.bin", IsLarge: true),
+        new("large-v3-turbo", "Large v3 Turbo", "ggml-large-v3-turbo.bin", 1_624_555_275,
+            "Most accurate multilingual model. Best with a GPU or a fast CPU.", GgmlBase + "ggml-large-v3-turbo.bin", IsLarge: true),
+        new("small-q5_1", "Small (compact)", "ggml-small-q5_1.bin", 190_085_487,
+            "Quantized Small: more accurate than Base at a similar size.", GgmlBase + "ggml-small-q5_1.bin"),
+        new("small", "Small", "ggml-small.bin", 487_601_967, "More accurate, slower live preview", GgmlBase + "ggml-small.bin"),
+        new("base", "Base", "ggml-base.bin", 147_951_465, "Fast and good for English", GgmlBase + "ggml-base.bin"),
+        new("tiny", "Tiny", "ggml-tiny.bin", 77_691_713, "Fastest, least accurate", GgmlBase + "ggml-tiny.bin"),
     };
+
+    /// <summary>Initial prompts bias Whisper toward the language's punctuation and spelling.</summary>
+    private const string HebrewPrompt = "שלום, זהו תמלול בעברית עם פיסוק תקין.";
+    private const string EnglishPrompt = "Hello, this is a dictation in English with proper punctuation.";
 
     private const int SampleRate = 16000;
     private const int FrameSamples = 480;              // 30 ms VAD frames
-    private const int LiveIntervalMs = 1200;
-    private const double CommitAfterSeconds = 9;       // start committing once the tail is this long
-    private const double ForceCommitSeconds = 22;      // whisper works on 30 s windows; never let the tail reach that
+    private const int MinLiveIntervalMs = 1200;
+    private const int StopTailMs = 350;                // keep recording this long after stop so the last word isn't cut
     private static readonly TimeSpan IdleUnload = TimeSpan.FromMinutes(4);
+    private static readonly Regex LanguageCode = new("^[a-z]{2,3}$", RegexOptions.Compiled);
+    private static bool _runtimeConfigured;
 
     private enum DictationState { Idle, Recording, Transcribing }
 
@@ -82,11 +112,24 @@ public sealed class DictationService : IDisposable
     private DispatcherTimer? _pttTimer;
     private readonly Stopwatch _elapsed = new();
     private CancellationTokenSource? _liveCts;
-    private CancellationTokenSource? _finalCts;
+    private CancellationTokenSource? _sessionCts;   // cancelled only by Cancel(): aborts in-flight transcription
     private Task? _liveTask;
     private bool _liveTyping;
+    private bool _voiceCommands = true;
     private string _modelPath = "";
-    private string _language = "auto";
+    private ModelDef _model = Models[0];
+    private volatile string _language = DefaultLanguage;
+    private string _customWords = "";
+    private DispatcherTimer? _autoStopTimer;
+    private bool _heardVoice;
+
+    // Joining with the text box: text before the caret when dictation started (null = unknown), what this session
+    // typed so far, and the last insert (fallback when the caret context can't be read).
+    private string? _contextBefore;
+    private string _insertedThisSession = "";
+    private nint _lastInsertTarget;
+    private string _lastInsertTail = "";
+    private DateTime _lastInsertAt;
 
     // Audio (guarded by _audioLock)
     private readonly object _audioLock = new();
@@ -99,6 +142,9 @@ public sealed class DictationService : IDisposable
     private readonly List<string> _committedPieces = new();
     private int _typedPieces;
     private string _partial = "";
+    private int _partialStart;        // the last live pass covered samples [_partialStart, _partialEnd)
+    private int _partialEnd;
+    private double _lastPassMs;
 
     // Engine (guarded by _engineLock)
     private readonly SemaphoreSlim _engineLock = new(1, 1);
@@ -139,6 +185,74 @@ public sealed class DictationService : IDisposable
     {
         var v = _db.GetSetting(key);
         return string.IsNullOrWhiteSpace(v) ? fallback : v.Trim();
+    }
+
+    private void SaveSetting(string key, string value)
+    {
+        _db.SetSetting(key, value);
+        _broadcast("settings:changed", new { key, value, all = _db.GetAllSettings() });
+    }
+
+    /// <summary>
+    /// The model to use: the stored choice wins. With nothing stored, the Hebrew default, unless only an older
+    /// model is installed (users from before the default changed keep working without a 1.6 GB download).
+    /// </summary>
+    public ModelDef SelectedModel()
+    {
+        var stored = _db.GetSetting(ModelKey);
+        if (!string.IsNullOrWhiteSpace(stored)) return ResolveModel(stored);
+        var def = ResolveModel(DefaultModel);
+        if (File.Exists(ModelPath(def))) return def;
+        return Models.FirstOrDefault(m => File.Exists(ModelPath(m))) ?? def;
+    }
+
+    /// <summary>Stored language → Whisper code ("auto" = detect). Accepts legacy values (english / hebrew / iw).</summary>
+    public static string ResolveLanguage(string? stored)
+    {
+        var v = (stored ?? "").Trim().ToLowerInvariant();
+        return v switch
+        {
+            "" => DefaultLanguage,
+            "auto" or "detect" => "auto",
+            "english" => "en",
+            "hebrew" or "iw" => "he",
+            _ => LanguageCode.IsMatch(v) ? v : "auto",
+        };
+    }
+
+    public string CurrentLanguage() => ResolveLanguage(_db.GetSetting(LanguageKey));
+
+    /// <summary>Whisper runtimes: Vulkan (GPU) first, then CPU. Must run before the first factory is created.</summary>
+    private void ConfigureRuntime()
+    {
+        if (_runtimeConfigured) return;
+        _runtimeConfigured = true;
+        try
+        {
+            RuntimeOptions.RuntimeLibraryOrder = Setting(GpuKey, "true") == "false"
+                ? new List<RuntimeLibrary> { RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx }
+                : new List<RuntimeLibrary> { RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx };
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Dictation: couldn't set the runtime order: {ex.Message}");
+        }
+    }
+
+    /// <summary>"vulkan" / "cpu" once a model has been loaded this run; null before.</summary>
+    public static string? ActiveBackend()
+    {
+        try
+        {
+            return RuntimeOptions.LoadedLibrary switch
+            {
+                null => null,
+                RuntimeLibrary.Vulkan => "vulkan",
+                RuntimeLibrary.Cuda or RuntimeLibrary.Cuda12 => "cuda",
+                _ => "cpu",
+            };
+        }
+        catch { return null; }
     }
 
     // =============================================================================================
@@ -192,7 +306,8 @@ public sealed class DictationService : IDisposable
         _session++;
         StopCapture();
         _liveCts?.Cancel();
-        _finalCts?.Cancel();
+        _sessionCts?.Cancel();
+        _autoStopTimer?.Stop();
         _popup?.HideAnimated();
         if (wasRecording) PlaySound(SoundKind.Cancel);
         SetState(DictationState.Idle);
@@ -213,7 +328,7 @@ public sealed class DictationService : IDisposable
             return;
         }
 
-        var model = ResolveModel(Setting(ModelKey, DefaultModel));
+        var model = SelectedModel();
         var path = ModelPath(model);
         if (!File.Exists(path))
         {
@@ -232,13 +347,12 @@ public sealed class DictationService : IDisposable
 
         _target = target != 0 ? target : Win32Native.GetForegroundWindow();
         _modelPath = path;
-        _language = Setting(LanguageKey, "auto").ToLowerInvariant() switch
-        {
-            "en" or "english" => "en",
-            "he" or "hebrew" or "iw" => "he",
-            _ => "auto"
-        };
+        _model = model;
+        _language = CurrentLanguage();
         _liveTyping = Setting(LiveTypingKey, "false") == "true";
+        _voiceCommands = Setting(VoiceCommandsKey, "true") != "false";
+        var words = Setting(PromptKey, "").Replace('\r', ' ').Replace('\n', ' ');
+        _customWords = words.Length > 300 ? words[..300] : words;
 
         lock (_audioLock) _samples.Clear();
         lock (_textLock)
@@ -247,8 +361,19 @@ public sealed class DictationService : IDisposable
             _committedPieces.Clear();
             _typedPieces = 0;
             _partial = "";
+            _partialStart = _partialEnd = 0;
         }
+        _lastPassMs = 0;
         _level = 0;
+        _heardVoice = false;
+        _insertedThisSession = "";
+        _contextBefore = null;
+        var ctxTarget = _target;
+        var ctxSession = _session + 1;
+        _ = ReadTextBeforeCaretAsync().ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully && _session == ctxSession && _target == ctxTarget) _contextBefore = t.Result;
+        }, TaskScheduler.Default);
 
         // Open the microphone first: it's the most likely thing to fail.
         try
@@ -291,15 +416,18 @@ public sealed class DictationService : IDisposable
 
         _popup ??= CreatePopup();
         _popup.ShowRecording(_target, () => _level, () => _elapsed.Elapsed);
+        _popup.SetLanguage(LanguageChipLabel(_language));
 
         if (!_hotkeys.RegisterTransient(CancelAction, 0, Win32Native.VK_ESCAPE))
             Debug.WriteLine("Dictation: Esc is held by another app; use the ✕ button to cancel.");
 
         if (fromHotkey && Setting(ModeKey, "toggle") == "push")
             StartPushToTalkWatch(sessionId);
+        StartAutoStopWatch(sessionId);
 
         // Preload the model now so the first partial is ready quickly.
         _liveCts = new CancellationTokenSource();
+        _sessionCts = new CancellationTokenSource();
         var ct = _liveCts.Token;
         _liveTask = Task.Run(() => LiveLoopAsync(sessionId, ct));
     }
@@ -309,7 +437,57 @@ public sealed class DictationService : IDisposable
         var p = new DictationPopupWindow();
         p.DoneRequested += () => { if (_state == DictationState.Recording) _ = StopAsync(insert: true); };
         p.CancelRequested += Cancel;
+        p.LanguageRequested += CycleLanguage;
         return p;
+    }
+
+    private static readonly string[] ChipCycle = { "he", "en", "auto" };
+
+    private static string LanguageChipLabel(string lang) => lang == "auto" ? "AUTO" : lang.ToUpperInvariant();
+
+    /// <summary>Language chip in the pill: HE → EN → AUTO. Applies from the next live pass and is saved.</summary>
+    private void CycleLanguage()
+    {
+        if (_state != DictationState.Recording) return;
+        var i = Array.IndexOf(ChipCycle, _language);
+        var next = ChipCycle[(i + 1) % ChipCycle.Length];
+        _language = next;
+        SaveSetting(LanguageKey, next);
+        _popup?.SetLanguage(LanguageChipLabel(next));
+    }
+
+    /// <summary>Optional auto-stop after N seconds of silence (once the user has said something).</summary>
+    private void StartAutoStopWatch(int sessionId)
+    {
+        _autoStopTimer?.Stop();
+        var seconds = Setting(AutoStopKey, "off") switch { "2" => 2, "3" => 3, "5" => 5, _ => 0 };
+        if (seconds == 0) return;
+        _autoStopTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+        _autoStopTimer.Tick += (_, _) =>
+        {
+            if (_session != sessionId || _state != DictationState.Recording) { _autoStopTimer?.Stop(); return; }
+            float[] recent, window;
+            lock (_audioLock)
+            {
+                var n = _samples.Count;
+                var recentLen = Math.Min(n, SampleRate);
+                recent = new float[recentLen];
+                _samples.CopyTo(n - recentLen, recent, 0, recentLen);
+                var windowLen = seconds * SampleRate;
+                if (n < windowLen) { window = Array.Empty<float>(); }
+                else
+                {
+                    window = new float[windowLen];
+                    _samples.CopyTo(n - windowLen, window, 0, windowLen);
+                }
+            }
+            if (!_heardVoice && HasVoice(recent, out _)) _heardVoice = true;
+            if (!_heardVoice || window.Length == 0) return;
+            if (HasVoice(window, out _)) return;
+            _autoStopTimer?.Stop();
+            _ = StopAsync(insert: true);
+        };
+        _autoStopTimer.Start();
     }
 
     private void StartPushToTalkWatch(int sessionId)
@@ -337,23 +515,30 @@ public sealed class DictationService : IDisposable
         var sessionId = _session;
         SetState(DictationState.Transcribing);
         _pttTimer?.Stop();
+        _autoStopTimer?.Stop();
         _hotkeys.UnregisterTransient(CancelAction);
-        StopCapture();
         _elapsed.Stop();
-        PlaySound(SoundKind.Stop);
         _popup?.SetTranscribing();
+        // No new live passes; one already running finishes (and is reused when nothing was said after it).
+        _liveCts?.Cancel();
 
         // Esc still cancels while the final pass runs.
         _hotkeys.RegisterTransient(CancelAction, 0, Win32Native.VK_ESCAPE);
 
-        _liveCts?.Cancel();
-        try { if (_liveTask != null) await _liveTask; } catch { }
+        // Keep the mic open a moment so the last word isn't clipped, then play the chime (so it isn't recorded).
+        try { await Task.Delay(StopTailMs); } catch { }
+        if (_session != sessionId) return;
+        StopCapture();
+        PlaySound(SoundKind.Stop);
 
-        _finalCts = new CancellationTokenSource();
+        try { if (_liveTask != null) await _liveTask; } catch { }
+        if (_session != sessionId) return;
+
+        var ct = _sessionCts?.Token ?? CancellationToken.None;
         string toInsert;
         try
         {
-            toInsert = await Task.Run(() => FinalPassAsync(_finalCts.Token));
+            toInsert = await Task.Run(() => FinalPassAsync(ct), ct);
         }
         catch (OperationCanceledException)
         {
@@ -389,12 +574,17 @@ public sealed class DictationService : IDisposable
             return;
         }
 
+        // Show the final text for a beat while the pill fades out.
+        lock (_textLock) _popup?.SetTranscript(DictationTextFormatter.Join(_committedPieces.Take(_typedPieces).Append(toInsert)));
         _popup?.HideAnimated();
         try
         {
             await WaitForKeysReleasedAsync(1500);
-            await InsertTextAsync(toInsert);
-            _broadcast("dictation:result", new { text = toInsert });
+            var text = DictationTextFormatter.PrepareForInsert(toInsert, InsertContext());
+            await InsertTextAsync(text);
+            RecordInserted(text);
+            _broadcast("dictation:result", new { text });
+            MaybeShowHebrewHint();
         }
         catch (Exception ex)
         {
@@ -404,6 +594,47 @@ public sealed class DictationService : IDisposable
         {
             SetState(DictationState.Idle);
         }
+    }
+
+    /// <summary>
+    /// Text before the caret for joining: what this session already typed (live typing) on top of the caret context
+    /// read at start; falls back to the previous dictation into the same window (within 10 min). Null = unknown.
+    /// </summary>
+    private string? InsertContext()
+    {
+        var before = _contextBefore;
+        if (_insertedThisSession.Length > 0) return (before ?? "") + _insertedThisSession;
+        if (before != null) return before;
+        if (_target != 0 && _target == _lastInsertTarget && DateTime.UtcNow - _lastInsertAt < TimeSpan.FromMinutes(10))
+            return _lastInsertTail;
+        return null;
+    }
+
+    private void RecordInserted(string text)
+    {
+        if (text.Length == 0) return;
+        _insertedThisSession += text;
+        if (_insertedThisSession.Length > 64) _insertedThisSession = _insertedThisSession[^64..];
+        _lastInsertTarget = _target;
+        _lastInsertTail = _insertedThisSession;
+        _lastInsertAt = DateTime.UtcNow;
+    }
+
+    /// <summary>Once: after a Hebrew dictation with a small model, suggest the ivrit.ai model.</summary>
+    private void MaybeShowHebrewHint()
+    {
+        if (_language != "he" || _model.IsLarge) return;
+        if (Setting(HebrewHintKey, "false") == "true") return;
+        SaveSetting(HebrewHintKey, "true");
+        var heb = ResolveModel(HebrewModel);
+        Notify("Better Hebrew dictation",
+            $"For much better Hebrew, download the ivrit.ai model ({FormatSize(heb.ApproxBytes)}). Click to download it and switch to it.",
+            () =>
+            {
+                SaveSetting(ModelKey, heb.Id);
+                _ = DownloadModelAsync(heb.Id);
+                _openSettings("dictation");
+            });
     }
 
     private void StopCapture()
@@ -450,12 +681,20 @@ public sealed class DictationService : IDisposable
 
     private sealed record Seg(string Text, double Start, double End);
 
-    private async Task LiveLoopAsync(int sessionId, CancellationToken ct)
+    /// <summary>Start committing once the tail is this long. Big models commit sooner so each pass stays short.</summary>
+    private double CommitAfterSeconds => _model.IsLarge ? 5 : 9;
+    /// <summary>Whisper works on 30 s windows; never let the tail reach that.</summary>
+    private double ForceCommitSeconds => _model.IsLarge ? 14 : 22;
+
+    private async Task LiveLoopAsync(int sessionId, CancellationToken liveCt)
     {
+        // In-flight passes only stop on Cancel(); stopping recording lets the current pass finish so it can be reused.
+        var ct = _sessionCts?.Token ?? CancellationToken.None;
+
         // Load (or reuse) the model immediately, in parallel with the user starting to talk.
         try
         {
-            await _engineLock.WaitAsync(ct);
+            await _engineLock.WaitAsync(liveCt);
             try { EnsureFactory(_modelPath); }
             finally { _engineLock.Release(); }
         }
@@ -473,9 +712,11 @@ public sealed class DictationService : IDisposable
             return;
         }
 
-        while (!ct.IsCancellationRequested)
+        while (!liveCt.IsCancellationRequested)
         {
-            try { await Task.Delay(LiveIntervalMs, ct); }
+            // Adaptive pacing: next pass starts max(1.2 s, 1.5 × last pass) after the previous one started.
+            var waitMs = (int)Math.Max(MinLiveIntervalMs - _lastPassMs, _lastPassMs * 0.5);
+            try { await Task.Delay(Math.Max(150, waitMs), liveCt); }
             catch (OperationCanceledException) { return; }
 
             int tailStart;
@@ -499,9 +740,10 @@ public sealed class DictationService : IDisposable
             }
 
             List<Seg> segs;
+            var sw = Stopwatch.StartNew();
             try
             {
-                segs = await TranscribeAsync(tail, CommittedPrompt(), ct);
+                segs = await TranscribeAsync(tail, PromptFor(), ct);
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
@@ -509,13 +751,19 @@ public sealed class DictationService : IDisposable
                 Debug.WriteLine($"Dictation live pass failed: {ex.Message}");
                 continue;
             }
-            if (ct.IsCancellationRequested) return;
+            finally
+            {
+                _lastPassMs = sw.Elapsed.TotalMilliseconds;
+            }
+            if (ct.IsCancellationRequested || _session != sessionId) return;
 
-            segs = FilterSilentSegments(segs, tail);
+            segs = FilterSegments(segs, tail);
 
             // Sliding commit: freeze finished segments so only the tail is re-transcribed next time.
+            // Not after stop: the final pass decides what's left (so nothing is committed twice).
             string? newlyCommitted = null;
-            if (segs.Count > 0 && tailSec >= CommitAfterSeconds)
+            var commitStart = tailStart;
+            if (!liveCt.IsCancellationRequested && segs.Count > 0 && tailSec >= CommitAfterSeconds)
             {
                 var keep = segs.Count - 1;
                 var commit = segs.Take(keep).Where(s => s.End <= tailSec - 1.0).ToList();
@@ -524,43 +772,55 @@ public sealed class DictationService : IDisposable
                 if (commit.Count > 0)
                 {
                     var endSec = commit[^1].End;
-                    var text = CleanText(string.Concat(commit.Select(s => s.Text)));
+                    var text = SegmentsToText(commit);
                     lock (_textLock)
                     {
                         if (text.Length > 0) { _committedPieces.Add(text); newlyCommitted = text; }
                         _committedSamples = tailStart + Math.Min(tail.Length, (int)(endSec * SampleRate));
+                        commitStart = _committedSamples;
                     }
                     segs = segs.Skip(commit.Count).ToList();
                 }
             }
 
-            var partial = CleanText(string.Concat(segs.Select(s => s.Text)));
+            var partial = SegmentsToText(segs);
             string display;
             lock (_textLock)
             {
                 _partial = partial;
-                display = string.Join(" ", _committedPieces.Append(partial).Where(t => t.Length > 0));
+                _partialStart = commitStart;
+                _partialEnd = tailStart + tail.Length;
+                display = DictationTextFormatter.Join(_committedPieces.Append(partial));
             }
 
             Ui(() =>
             {
-                if (_session != sessionId || _state != DictationState.Recording) return;
+                if (_session != sessionId) return;
                 _popup?.SetTranscript(display);
-                if (_liveTyping && newlyCommitted != null) TypeCommittedPieces();
+                if (_state == DictationState.Recording && _liveTyping && newlyCommitted != null) TypeCommittedPieces();
             });
         }
     }
 
-    /// <summary>Final pass over the uncommitted tail; returns the text still to insert.</summary>
+    /// <summary>Final pass over the uncommitted tail; returns the text still to insert (not yet adapted to the caret).</summary>
     private async Task<string> FinalPassAsync(CancellationToken ct)
     {
-        int tailStart;
+        int tailStart, partialStart, partialEnd;
+        string partial;
         float[] all;
-        lock (_textLock) tailStart = _committedSamples;
+        lock (_textLock)
+        {
+            tailStart = _committedSamples;
+            partial = _partial;
+            partialStart = _partialStart;
+            partialEnd = _partialEnd;
+        }
         lock (_audioLock) all = _samples.ToArray();
 
+        bool anyCommitted;
+        lock (_textLock) anyCommitted = _committedPieces.Count > 0;
         // Voice-activity gate over the whole recording: silence inserts nothing.
-        if (!HasVoice(all, out _))
+        if (!anyCommitted && !HasVoice(all, out _))
             return "";
 
         var tailText = "";
@@ -569,19 +829,27 @@ public sealed class DictationService : IDisposable
             var tail = all.AsSpan(tailStart).ToArray();
             if (HasVoice(tail, out var voicedSec))
             {
-                // Pad short clips: whisper is unreliable on < 1 s of audio.
-                if (tail.Length < SampleRate)
+                if (partialStart == tailStart && partialEnd > tailStart && partial.Length > 0 && SilentAfter(all, partialEnd))
                 {
-                    var padded = new float[SampleRate + SampleRate / 2];
-                    tail.CopyTo(padded, SampleRate / 4);
-                    tail = padded;
+                    // The last live pass already covered everything that was said: reuse it (instant stop).
+                    tailText = partial;
                 }
-                await _engineLock.WaitAsync(ct);
-                try { EnsureFactory(_modelPath); }
-                finally { _engineLock.Release(); }
-                var segs = FilterSilentSegments(await TranscribeAsync(tail, CommittedPrompt(), ct), tail);
-                tailText = CleanText(string.Concat(segs.Select(s => s.Text)));
-                tailText = DropSilenceHallucination(tailText, voicedSec);
+                else
+                {
+                    // Pad short clips: whisper is unreliable on < 1 s of audio.
+                    if (tail.Length < SampleRate)
+                    {
+                        var padded = new float[SampleRate + SampleRate / 2];
+                        tail.CopyTo(padded, SampleRate / 4);
+                        tail = padded;
+                    }
+                    await _engineLock.WaitAsync(ct);
+                    try { EnsureFactory(_modelPath); }
+                    finally { _engineLock.Release(); }
+                    var segs = FilterSegments(await TranscribeAsync(tail, PromptFor(), ct), tail);
+                    tailText = SegmentsToText(segs);
+                }
+                if (voicedSec < 0.7 && DictationTextFormatter.IsSilencePhrase(tailText)) tailText = "";
             }
         }
 
@@ -589,20 +857,35 @@ public sealed class DictationService : IDisposable
         {
             var pending = _committedPieces.Skip(_typedPieces).ToList();
             if (tailText.Length > 0) pending.Add(tailText);
-            var text = string.Join(" ", pending.Where(t => t.Length > 0)).Trim();
-            if (text.Length > 0 && _typedPieces > 0) text = " " + text;
-            return text;
+            return DictationTextFormatter.Join(pending);
         }
     }
 
-    private string CommittedPrompt()
+    /// <summary>True when there's no speech in the audio after <paramref name="from"/> (with a little overlap).</summary>
+    private static bool SilentAfter(float[] all, int from)
     {
+        var start = Math.Max(0, from - SampleRate * 3 / 10);
+        if (all.Length - start < FrameSamples * 3) return true;
+        HasVoice(all.AsSpan(start).ToArray(), out var voiced);
+        return voiced < 0.1;
+    }
+
+    /// <summary>Initial prompt: language-specific punctuation primer + custom words + the recently committed text.</summary>
+    private string PromptFor()
+    {
+        var lang = _language;
+        var basePrompt = lang switch { "he" => HebrewPrompt, "en" => EnglishPrompt, _ => "" };
+        var context = "";
         lock (_textLock)
         {
-            if (_committedPieces.Count == 0) return "";
-            var p = string.Join(" ", _committedPieces);
-            return p.Length > 200 ? p[^200..] : p;
+            if (_committedPieces.Count > 0)
+            {
+                var p = string.Join(" ", _committedPieces);
+                var max = lang == "he" ? 120 : 200; // Hebrew costs more tokens per character
+                context = p.Length > max ? p[^max..] : p;
+            }
         }
+        return string.Join(" ", new[] { basePrompt, _customWords, context }.Where(x => !string.IsNullOrWhiteSpace(x))).Trim();
     }
 
     private async Task<List<Seg>> TranscribeAsync(float[] samples, string prompt, CancellationToken ct)
@@ -611,12 +894,14 @@ public sealed class DictationService : IDisposable
         try
         {
             EnsureFactory(_modelPath);
-            var key = _language + "\n" + prompt;
+            var lang = _language;
+            var key = lang + "\n" + prompt;
             if (_processor == null || _processorKey != key)
             {
                 DisposeProcessor();
+                // "auto" = whisper's per-pass language detection (WithLanguageDetection() would only detect, not transcribe).
                 var b = _factory!.CreateBuilder()
-                    .WithLanguage(_language)
+                    .WithLanguage(lang)
                     .WithThreads(Math.Clamp(Environment.ProcessorCount - 2, 2, 8));
                 if (prompt.Length > 0) b = b.WithPrompt(prompt);
                 _processor = b.Build();
@@ -644,6 +929,7 @@ public sealed class DictationService : IDisposable
         _factory = null;
         _factoryPath = null;
         if (!File.Exists(path)) throw new FileNotFoundException("The speech model file is missing.", path);
+        ConfigureRuntime();
         _factory = WhisperFactory.FromPath(path);
         _factoryPath = path;
         _lastEngineUse = DateTime.UtcNow;
@@ -679,7 +965,7 @@ public sealed class DictationService : IDisposable
     // =============================================================================================
 
     /// <summary>Simple energy VAD with an adaptive noise floor. True when there's at least ~0.25 s of voice.</summary>
-    private static bool HasVoice(float[] s, out double voicedSeconds)
+    internal static bool HasVoice(float[] s, out double voicedSeconds)
     {
         voicedSeconds = 0;
         var frames = s.Length / FrameSamples;
@@ -701,13 +987,17 @@ public sealed class DictationService : IDisposable
         return voicedSeconds >= 0.25;
     }
 
-    /// <summary>Drops segments whose audio is (nearly) silent: classic whisper hallucinations.</summary>
-    private static List<Seg> FilterSilentSegments(List<Seg> segs, float[] audio)
+    /// <summary>
+    /// Drops segments over (nearly) silent audio, silence hallucinations ("תודה רבה", "Thanks for watching") over
+    /// quiet audio, and echoes of the initial prompt: classic whisper artifacts.
+    /// </summary>
+    private static List<Seg> FilterSegments(List<Seg> segs, float[] audio)
     {
         if (segs.Count == 0) return segs;
         var result = new List<Seg>(segs.Count);
         foreach (var seg in segs)
         {
+            if (IsPromptEcho(seg.Text)) continue;
             var a = Math.Clamp((int)(seg.Start * SampleRate), 0, audio.Length);
             var b = Math.Clamp((int)(seg.End * SampleRate), a, audio.Length);
             if (b - a < FrameSamples * 2) { result.Add(seg); continue; } // too short to judge
@@ -717,47 +1007,28 @@ public sealed class DictationService : IDisposable
             var peak = 0f;
             foreach (var x in slice) { var ax = Math.Abs(x); if (ax > peak) peak = ax; }
             if (v < 0.1 && peak < 0.02) continue;
+            if (v < 0.6 && DictationTextFormatter.IsSilencePhrase(seg.Text)) continue;
             result.Add(seg);
         }
         return result;
     }
 
-    private static readonly Regex BracketTags = new(@"\[[^\]]{0,60}\]|\*[^*]{0,60}\*|[♪♫]+|<\|[^|]*\|>", RegexOptions.Compiled);
-    private static readonly Regex ShortParenTags = new(@"\(\s*[^()\d]{1,40}?\s*\)", RegexOptions.Compiled);
-    private static readonly Regex CreditLines = new(
-        @"(subtitles|captions|transcription|transcribed|translated)\s+by[^.\n]*\.?|amara\.org[^.\n]*\.?|כתוביות\s*(על ידי|:)?[^.\n]*\.?",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
-    private static readonly Regex SpaceBeforePunct = new(@"\s+([,.!?;:])", RegexOptions.Compiled);
-
-    private static readonly HashSet<string> SilencePhrases = new(StringComparer.OrdinalIgnoreCase)
+    private static bool IsPromptEcho(string text)
     {
-        "thank you", "thanks", "thank you very much", "thank you so much", "thanks for watching",
-        "thank you for watching", "thank you so much for watching", "please subscribe", "you", "bye",
-        "תודה", "תודה רבה", "תודה שצפיתם", "תודה רבה שצפיתם", "תודה על הצפייה",
-    };
-
-    internal static string CleanText(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return "";
-        var t = BracketTags.Replace(text, " ");
-        t = ShortParenTags.Replace(t, m => m.Value.Trim('(', ')', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 3 ? " " : m.Value);
-        t = CreditLines.Replace(t, " ");
-        t = Spaces.Replace(t, " ");
-        t = SpaceBeforePunct.Replace(t, "$1");
-        t = t.Trim();
-        // Lone punctuation / dashes left over from removed tags.
-        if (t.Trim('.', ',', '-', '!', '?', ' ', '…').Length == 0) return "";
-        return t;
+        var t = DictationTextFormatter.Normalize(text).Trim(' ', '.', ',');
+        if (t.Length < 8) return false;
+        return HebrewPrompt.Contains(t, StringComparison.Ordinal) || EnglishPrompt.Contains(t, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>"Thank you." and friends on near-silence are whisper artifacts, not speech.</summary>
-    private static string DropSilenceHallucination(string text, double voicedSeconds)
+    /// <summary>Segments → clean text: tags/credits removed, spoken commands applied, joined with proper spacing.</summary>
+    private string SegmentsToText(IEnumerable<Seg> segs)
     {
-        if (text.Length == 0) return text;
-        var norm = text.Trim().TrimEnd('.', '!', '?', ',', '…').Trim();
-        if (voicedSeconds < 0.7 && SilencePhrases.Contains(norm)) return "";
-        return text;
+        var voiceCommands = _voiceCommands;
+        return DictationTextFormatter.Join(segs.Select(s =>
+        {
+            var t = DictationTextFormatter.CleanSegment(s.Text);
+            return voiceCommands ? DictationTextFormatter.ApplyVoiceCommands(t) : t;
+        }));
     }
 
     // =============================================================================================
@@ -859,11 +1130,47 @@ public sealed class DictationService : IDisposable
         lock (_textLock)
         {
             if (_typedPieces >= _committedPieces.Count) return;
-            chunk = string.Join(" ", _committedPieces.Skip(_typedPieces));
-            if (_typedPieces > 0) chunk = " " + chunk;
+            chunk = DictationTextFormatter.Join(_committedPieces.Skip(_typedPieces));
             _typedPieces = _committedPieces.Count;
         }
+        chunk = DictationTextFormatter.PrepareForInsert(chunk, InsertContext());
         TypeUnicode(chunk);
+        RecordInserted(chunk);
+    }
+
+    /// <summary>
+    /// The few characters before the caret in the focused control (UI Automation TextPattern), so dictated text can
+    /// be joined with a space only when needed. "" = caret at the start of the field; null = unknown / unsupported.
+    /// Runs on a background MTA thread with a short timeout (some apps answer UIA slowly).
+    /// </summary>
+    private static Task<string?> ReadTextBeforeCaretAsync()
+    {
+        var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var el = System.Windows.Automation.AutomationElement.FocusedElement;
+                if (el == null || !el.TryGetCurrentPattern(System.Windows.Automation.TextPattern.Pattern, out var pat)) { tcs.TrySetResult(null); return; }
+                var tp = (System.Windows.Automation.TextPattern)pat;
+                var sel = tp.GetSelection();
+                if (sel == null || sel.Length == 0) { tcs.TrySetResult(null); return; }
+                var range = sel[0].Clone();
+                // Collapse to the selection start, then extend back a few characters.
+                range.MoveEndpointByRange(System.Windows.Automation.Text.TextPatternRangeEndpoint.End, range,
+                    System.Windows.Automation.Text.TextPatternRangeEndpoint.Start);
+                range.MoveEndpointByUnit(System.Windows.Automation.Text.TextPatternRangeEndpoint.Start,
+                    System.Windows.Automation.Text.TextUnit.Character, -4);
+                tcs.TrySetResult(range.GetText(8) ?? "");
+            }
+            catch
+            {
+                tcs.TrySetResult(null);
+            }
+        }) { IsBackground = true, Name = "dictation-caret-context" };
+        thread.SetApartmentState(ApartmentState.MTA);
+        thread.Start();
+        return Task.WhenAny(tcs.Task, Task.Delay(400)).ContinueWith(t => t.Result == tcs.Task ? tcs.Task.Result : null, TaskScheduler.Default);
     }
 
     private static void TypeUnicode(string text)
@@ -949,13 +1256,16 @@ public sealed class DictationService : IDisposable
 
     public object GetStatus()
     {
-        var selected = ResolveModel(_db.GetSetting(ModelKey));
+        var selected = SelectedModel();
         return new
         {
             enabled = IsEnabled,
             state = _state.ToString().ToLowerInvariant(),
             selectedModel = selected.Id,
             modelInstalled = File.Exists(ModelPath(selected)),
+            language = CurrentLanguage(),
+            backend = ActiveBackend(),
+            gpuEnabled = Setting(GpuKey, "true") != "false",
             modelsDir = ModelsDirectory,
             models = GetModels(),
         };
@@ -963,17 +1273,23 @@ public sealed class DictationService : IDisposable
 
     public List<object> GetModels()
     {
-        var selected = ResolveModel(_db.GetSetting(ModelKey)).Id;
+        var selected = SelectedModel().Id;
         var list = new List<object>();
         foreach (var m in Models)
         {
             var path = ModelPath(m);
             long size = m.ApproxBytes;
             var installed = false;
+            long partial = 0;
             try
             {
                 var fi = new FileInfo(path);
                 if (fi.Exists) { installed = true; size = fi.Length; }
+                else
+                {
+                    var part = new FileInfo(path + ".part");
+                    if (part.Exists) partial = part.Length;
+                }
             }
             catch { }
             bool downloading;
@@ -988,12 +1304,16 @@ public sealed class DictationService : IDisposable
                 id = m.Id,
                 label = m.Label,
                 note = m.Note,
+                badge = m.Badge,
+                credit = m.Credit,
+                isLarge = m.IsLarge,
                 sizeBytes = size,
                 installed,
                 selected = m.Id == selected,
                 downloading,
-                received,
+                received = downloading ? received : partial,
                 total = total > 0 ? total : m.ApproxBytes,
+                resumable = !downloading && partial > 0,
             });
         }
         return list;
@@ -1010,8 +1330,11 @@ public sealed class DictationService : IDisposable
                 () => _openSettings("dictation"));
             return;
         }
-        Notify("Dictation needs a speech model",
-            $"Click to download the {model.Label} model ({FormatSize(model.ApproxBytes)}). It runs fully offline on this PC.",
+        var body = model.Id == HebrewModel
+            ? $"Click to download the Hebrew speech model by ivrit.ai ({FormatSize(model.ApproxBytes)}, one time). It runs fully offline on this PC. " +
+              "Prefer a smaller download? Pick another model in Settings → Dictation."
+            : $"Click to download the {model.Label} model ({FormatSize(model.ApproxBytes)}). It runs fully offline on this PC.";
+        Notify("Dictation needs a speech model", body,
             () =>
             {
                 _ = DownloadModelAsync(model.Id);
@@ -1020,6 +1343,10 @@ public sealed class DictationService : IDisposable
             fallback: () => _openSettings("dictation"));
     }
 
+    /// <summary>
+    /// Downloads a model into the models folder (resuming a previous partial download when the server supports
+    /// ranges) and verifies the final size against the server's Content-Length.
+    /// </summary>
     public async Task<(bool Ok, string Message)> DownloadModelAsync(string id)
     {
         var m = ResolveModel(id);
@@ -1031,22 +1358,41 @@ public sealed class DictationService : IDisposable
         lock (_dlLock)
         {
             if (_downloads.ContainsKey(m.Id)) return (true, $"{m.Label} is already downloading");
-            _downloads[m.Id] = (cts, 0, 0);
+            _downloads[m.Id] = (cts, 0, m.ApproxBytes);
         }
 
         var part = path + ".part";
-        var url = $"https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{m.FileName}";
         try
         {
             Directory.CreateDirectory(ModelsDirectory);
-            using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            long existing = 0;
+            try { if (File.Exists(part)) existing = new FileInfo(part).Length; } catch { }
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, m.Url);
+            if (existing > 0) req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(existing, null);
+            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+
+            if (resp.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
+            {
+                // The partial file is complete (or bogus): verify it below / restart.
+                existing = 0;
+                try { File.Delete(part); } catch { }
+                throw new IOException("The partial download was invalid. Please try again.");
+            }
             resp.EnsureSuccessStatusCode();
-            var total = resp.Content.Headers.ContentLength ?? m.ApproxBytes;
+
+            var resumed = existing > 0 && resp.StatusCode == System.Net.HttpStatusCode.PartialContent;
+            if (!resumed) existing = 0;
+            var contentLength = resp.Content.Headers.ContentLength;
+            long total = resp.Content.Headers.ContentRange?.Length
+                         ?? (contentLength.HasValue ? contentLength.Value + existing : 0);
+            var expected = total > 0 ? total : m.ApproxBytes;
+
             await using (var src = await resp.Content.ReadAsStreamAsync(cts.Token))
-            await using (var dst = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
+            await using (var dst = new FileStream(part, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
             {
                 var buf = new byte[1 << 17];
-                long received = 0;
+                long received = existing;
                 var lastReport = Stopwatch.StartNew();
                 int n;
                 while ((n = await src.ReadAsync(buf, cts.Token)) > 0)
@@ -1056,13 +1402,21 @@ public sealed class DictationService : IDisposable
                     if (lastReport.ElapsedMilliseconds >= 250)
                     {
                         lastReport.Restart();
-                        lock (_dlLock) _downloads[m.Id] = (cts, received, total);
-                        _broadcast("dictation:modelProgress", new { id = m.Id, received, total, done = false });
+                        lock (_dlLock) _downloads[m.Id] = (cts, received, expected);
+                        _broadcast("dictation:modelProgress", new { id = m.Id, received, total = expected, done = false });
                     }
                 }
-                if (total > 0 && received < total * 0.98)
-                    throw new IOException("The download ended early. Please try again.");
             }
+
+            var finalSize = new FileInfo(part).Length;
+            if (finalSize < expected)
+                throw new IOException($"The download stopped early ({FormatSize(finalSize)} of {FormatSize(expected)}). Click Download to resume.");
+            if (finalSize > expected)
+            {
+                try { File.Delete(part); } catch { }
+                throw new IOException("The downloaded file has the wrong size. Please try again.");
+            }
+
             File.Move(part, path, overwrite: true);
             lock (_dlLock) _downloads.Remove(m.Id);
             _broadcast("dictation:modelProgress", new { id = m.Id, done = true, ok = true });
@@ -1074,8 +1428,9 @@ public sealed class DictationService : IDisposable
         catch (Exception ex)
         {
             lock (_dlLock) _downloads.Remove(m.Id);
-            try { if (File.Exists(part)) File.Delete(part); } catch { }
-            var cancelled = ex is OperationCanceledException;
+            var cancelled = ex is OperationCanceledException && cts.IsCancellationRequested;
+            // A cancelled download is discarded; a network failure keeps the partial file so Download resumes it.
+            if (cancelled) { try { if (File.Exists(part)) File.Delete(part); } catch { } }
             var msg = cancelled ? "Download cancelled" : $"Couldn't download the {m.Label} model: {ex.Message}";
             _broadcast("dictation:modelProgress", new { id = m.Id, done = true, ok = false, error = msg });
             if (!cancelled) Notify("Speech model download failed", msg, () => _openSettings("dictation"));
@@ -1097,6 +1452,7 @@ public sealed class DictationService : IDisposable
     {
         var m = ResolveModel(id);
         var path = ModelPath(m);
+        try { if (File.Exists(path + ".part")) File.Delete(path + ".part"); } catch { }
         if (!File.Exists(path)) return (true, "Not downloaded");
         if (_state != DictationState.Idle && string.Equals(_modelPath, path, StringComparison.OrdinalIgnoreCase))
             return (false, "This model is in use right now");

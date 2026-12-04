@@ -86,6 +86,12 @@
                                FontFamily="Segoe UI Variable Text, Segoe UI" Text="Transcribing…" />
 
                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <!-- Language chip: click cycles HE → EN → AUTO (not focusable, so the target keeps the caret) -->
+                        <Button x:Name="LanguageButton" Style="{StaticResource PillButton}" Width="Auto" MinWidth="34" Padding="0"
+                                Background="#14FFFFFF" ToolTip="Dictation language (click to switch)" Click="LanguageButton_Click">
+                            <TextBlock x:Name="LanguageText" Text="HE" FontSize="10.5" FontWeight="SemiBold" Margin="8,0"
+                                       Foreground="#C7D2FE" FontFamily="Segoe UI Variable Text, Segoe UI" />
+                        </Button>
                         <Button x:Name="CancelButton" Style="{StaticResource PillButton}" ToolTip="Cancel (Esc)" Click="CancelButton_Click">
                             <TextBlock Text="✕" FontSize="12" Foreground="#D4D4D8" />
                         </Button>

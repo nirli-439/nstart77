@@ -264,6 +264,8 @@ public static class WslHelper
     public static async Task<(bool Ok, string Message)> RunActionAsync(string name, string action)
     {
         if (action != "shutdown" && string.IsNullOrWhiteSpace(name)) return (false, "Missing distro name");
+        // WSL distro names are [A-Za-z0-9._-]; anything else would end up unescaped in a cmd.exe / wt.exe command line.
+        if (action != "shutdown" && !Regex.IsMatch(name, @"^[A-Za-z0-9._\-]+$")) return (false, $"Invalid distro name: {name}");
         try
         {
             switch (action)

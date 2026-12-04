@@ -60,11 +60,18 @@ public sealed class ClipboardMonitorService : IDisposable
     }
 
     public void SuppressNextUpdate() => _suppressNext = true;
+    public void ClearSuppression() => _suppressNext = false;
 
     private void CaptureCurrentClipboard()
     {
         try
         {
+            // Respect the standard "don't record this" markers set by password managers
+            // (nstart77's own vault copy, KeePassXC, 1Password, ...): never store secrets.
+            if (Clipboard.ContainsData("ExcludeClipboardContentFromMonitorProcessing") ||
+                Clipboard.ContainsData("Clipboard Viewer Ignore"))
+                return;
+
             var sourceApp = GetActiveProcessName();
             var excludedRaw = _db.GetSetting("clipboardExcludedApps") ?? "";
             if (!string.IsNullOrWhiteSpace(sourceApp))

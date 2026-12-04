@@ -96,6 +96,8 @@ public static class DevOpsHelper
     public static async Task<(bool Ok, string Message)> ControlDockerContainerAsync(string id, string action)
     {
         if (string.IsNullOrWhiteSpace(id)) return (false, "Missing container ID");
+        // Container IDs / names are [a-zA-Z0-9_.-]; reject anything that could inject extra arguments.
+        if (!Regex.IsMatch(id, @"^[A-Za-z0-9][A-Za-z0-9_.\-]*$")) return (false, $"Invalid container ID: {id}");
         if (action == "shell")
         {
             try

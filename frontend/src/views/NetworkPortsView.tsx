@@ -127,7 +127,7 @@ export const NetworkPortsView: React.FC<Props> = ({
         danger: true,
         icon: <Skull size={14} />,
         onSelect: async () => {
-          const ok = await callBridge<boolean>('processes.kill', { pid: current.pid });
+          const ok = await callBridge<boolean>('system.killProcess', { pid: current.pid });
           showToast(ok ? `Terminated ${current.processName} on port ${current.localPort}` : 'Could not terminate process');
           await load();
         },

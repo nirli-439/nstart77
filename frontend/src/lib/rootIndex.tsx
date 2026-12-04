@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Box, CheckCircle2, Copy, FolderGit2, FolderOpen, Play, Server, Square, Terminal } from 'lucide-react';
-import { callBridge, DockerContainerInfo, ProjectEntry, SshHostInfo } from './bridge';
+import { callBridge, DockerContainerInfo, onBridgeEvent, ProjectEntry, SshHostInfo } from './bridge';
 import { fuzzyMatch } from './fuzzy';
 import type { LocalTask } from './productivity';
 import type { ActionItem } from '../components/ActionPanel';
@@ -63,10 +63,18 @@ export function useRootIndex(enabled: RootIndexEnabled): RootIndexData {
     // Defer the first load so it doesn't compete with launcher boot.
     const t = setTimeout(refresh, 2500);
     window.addEventListener('focus', refresh);
+    // Keep open tasks live (e.g. a task marked done from root search disappears right away).
+    const offTasks = enabled.tasks
+      ? onBridgeEvent<LocalTask[]>('tasks:changed', (l) => {
+          loadedAt.tasks = Date.now();
+          set({ tasks: Array.isArray(l) ? l.filter((x) => !x.completed) : [] });
+        })
+      : () => {};
     return () => {
       alive = false;
       clearTimeout(t);
       window.removeEventListener('focus', refresh);
+      offTasks();
     };
   }, [enabled.ssh, enabled.projects, enabled.tasks, enabled.containers]);
   return data;
@@ -87,6 +95,14 @@ export function buildIndexRootRows(q: string, data: RootIndexData, showToast: (m
     await callBridge('clipboard.copyText', { text });
     showToast(`Copied ${label}`);
   };
+  const openCli = async (cli: string, folder: string) => {
+    const res = await callBridge<{ ok: boolean; message: string }>('ai.openCliInFolder', { cli, folder }).catch(() => null);
+    if (!res?.ok) showToast(res?.message || 'Could not open the CLI');
+  };
+  const openProject = async (path: string, editor: string) => {
+    const ok = await callBridge<boolean>('projects.open', { path, editor }).catch(() => false);
+    if (!ok) showToast(`Could not open ${path}`);
+  };
 
   for (const h of data.ssh) {
     const m = fuzzyMatch(query, h.alias, [h.hostName, h.user, 'ssh']);
@@ -100,7 +116,10 @@ export function buildIndexRootRows(q: string, data: RootIndexData, showToast: (m
       score: m.score,
       icon: badge('linear-gradient(180deg,#10B981,#065F46)', <Server size={12} />),
       primaryLabel: 'Connect in Terminal',
-      onExecute: () => { callBridge('ssh.connect', { alias: h.alias }); },
+      onExecute: async () => {
+        const ok = await callBridge<boolean>('ssh.connect', { alias: h.alias }).catch(() => false);
+        if (!ok) showToast(`Could not open ssh ${h.alias}`);
+      },
       extraActions: [{ id: 'ssh-copy', title: `Copy "ssh ${h.alias}"`, shortcut: ['Ctrl', 'C'], icon: <Copy size={14} />, onSelect: () => copy(`ssh ${h.alias}`, `ssh ${h.alias}`) }],
     });
   }
@@ -109,11 +128,11 @@ export function buildIndexRootRows(q: string, data: RootIndexData, showToast: (m
     const m = fuzzyMatch(query, p.name, [p.branch ?? '', 'project', 'repo']);
     if (!m) continue;
     const actions: ActionItem[] = [
-      { id: 'proj-term', title: 'Open in Windows Terminal', shortcut: ['Ctrl', 'T'], icon: <Terminal size={14} />, onSelect: () => callBridge('projects.open', { path: p.path, editor: 'terminal' }) },
-      { id: 'proj-explorer', title: 'Reveal in File Explorer', shortcut: ['Ctrl', 'E'], icon: <FolderOpen size={14} />, onSelect: () => callBridge('projects.open', { path: p.path, editor: 'explorer' }) },
-      { id: 'proj-claude', title: 'Open in Claude Code', shortcut: ['Alt', 'C'], onSelect: () => callBridge('ai.openCliInFolder', { cli: 'claude', folder: p.path }) },
-      { id: 'proj-codex', title: 'Open in Codex', shortcut: ['Alt', 'X'], onSelect: () => callBridge('ai.openCliInFolder', { cli: 'codex', folder: p.path }) },
-      { id: 'proj-gemini', title: 'Open in Gemini CLI', shortcut: ['Alt', 'G'], onSelect: () => callBridge('ai.openCliInFolder', { cli: 'gemini', folder: p.path }) },
+      { id: 'proj-term', title: 'Open in Windows Terminal', shortcut: ['Ctrl', 'T'], icon: <Terminal size={14} />, onSelect: () => openProject(p.path, 'terminal') },
+      { id: 'proj-explorer', title: 'Reveal in File Explorer', shortcut: ['Ctrl', 'E'], icon: <FolderOpen size={14} />, onSelect: () => openProject(p.path, 'explorer') },
+      { id: 'proj-claude', title: 'Open in Claude Code', shortcut: ['Alt', 'C'], onSelect: () => openCli('claude', p.path) },
+      { id: 'proj-codex', title: 'Open in Codex', shortcut: ['Alt', 'X'], onSelect: () => openCli('codex', p.path) },
+      { id: 'proj-gemini', title: 'Open in Gemini CLI', shortcut: ['Alt', 'G'], onSelect: () => openCli('gemini', p.path) },
       { id: 'proj-copy', title: 'Copy Path', shortcut: ['Ctrl', 'C'], icon: <Copy size={14} />, onSelect: () => copy(p.path, 'path') },
     ];
     rows.push({
@@ -125,7 +144,7 @@ export function buildIndexRootRows(q: string, data: RootIndexData, showToast: (m
       score: m.score,
       icon: badge('linear-gradient(180deg,#3B82F6,#1D4ED8)', <FolderGit2 size={12} />),
       primaryLabel: 'Open in VS Code',
-      onExecute: () => { callBridge('projects.open', { path: p.path, editor: 'code' }); },
+      onExecute: () => { openProject(p.path, 'code'); },
       extraActions: actions,
     });
   }

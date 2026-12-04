@@ -1,0 +1,94 @@
+/* Root-search smart answers (src/lib/smartAnswers.tsx). */
+
+.smart-emoji-badge {
+  background: transparent !important;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.smart-spin {
+  animation: smart-spin 0.9s linear infinite;
+  opacity: 0.85;
+}
+
+@keyframes smart-spin {
+  to { transform: rotate(360deg); }
+}
+
+.smart-panel {
+  margin: 4px 2px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--fg-10);
+  background: rgba(255, 255, 255, 0.045);
+  overflow: hidden;
+}
+
+.smart-panel.is-error {
+  border-color: rgba(255, 99, 99, 0.35);
+}
+
+.smart-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--fg-10);
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+
+.smart-panel-cli {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.smart-panel-status {
+  opacity: 0.75;
+}
+
+.smart-panel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--fg-10);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.smart-panel-btn:hover {
+  background: var(--fg-10);
+  color: var(--color-text-primary);
+}
+
+.smart-panel-btn.is-icon {
+  padding: 0 5px;
+}
+
+.smart-panel-body {
+  padding: 10px 12px 12px;
+  max-height: 180px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  unicode-bidi: plaintext;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-primary);
+  user-select: text;
+}
+
+.smart-panel-body.is-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+}

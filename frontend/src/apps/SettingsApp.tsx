@@ -2430,6 +2430,45 @@ export const SettingsApp: React.FC = () => {
                     </Row>
                   </div>
 
+                  <div className="ray-settings-section-title" style={{ marginTop: 6 }}>Smart Answers</div>
+                  <div className="ray-settings-group">
+                    <Row
+                      title="Smart Answers in Search"
+                      desc='Weather, time in a city, days until a date/holiday, Hebrew conversions ("100 דולר לשקל") and "Ask AI" for questions'
+                    >
+                      <Toggle checked={settings.smartAnswers !== 'false'} onChange={(v) => updateSetting('smartAnswers', String(v))} />
+                    </Row>
+                    <Row title="Default Weather City" desc='Used for a bare "weather" / "מזג אוויר" query (otherwise the last city you looked up)'>
+                      <input
+                        key={settings.weatherCity ?? ''}
+                        className="ray-input"
+                        style={{ width: 170 }}
+                        placeholder="e.g. Tel Aviv"
+                        defaultValue={settings.weatherCity ?? ''}
+                        onBlur={(e) => {
+                          const v = e.target.value.trim();
+                          if (v !== (settings.weatherCity ?? '')) {
+                            updateSetting('weatherCity', v);
+                            flash(v ? `Weather city set to ${v}` : 'Weather city cleared');
+                          }
+                        }}
+                      />
+                    </Row>
+                    <Row title="AI for Questions" desc="CLI that answers questions typed in the search bar (runs headless when you press Enter)">
+                      <select
+                        className="ray-input"
+                        style={{ width: 170 }}
+                        value={settings.smartCli ?? ''}
+                        onChange={(e) => updateSetting('smartCli', e.target.value)}
+                      >
+                        <option value="">Auto (first installed)</option>
+                        <option value="claude">Claude Code</option>
+                        <option value="codex">Codex</option>
+                        <option value="gemini">Gemini CLI</option>
+                      </select>
+                    </Row>
+                  </div>
+
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 6 }}>
                     <div>
                       <div className="ray-settings-section-title" style={{ margin: 0 }}>Currencies ({currencies.length})</div>

@@ -413,7 +413,14 @@ public sealed class BridgeDispatcher
                     var path = GetString(p, "path") ?? "";
                     var args = GetString(p, "arguments");
                     var wd = GetString(p, "workingDirectory");
-                    var outcome = await Task.Run(() => pin ? TaskbarPinService.Pin(path, args) : TaskbarPinService.Unpin(path, args));
+                    TaskbarPinService.PinOutcome outcome;
+                    try
+                    {
+                        // The shell pin call can hang on some Windows builds: give up after 8s and show the manual hint.
+                        outcome = await Task.Run(() => pin ? TaskbarPinService.Pin(path, args) : TaskbarPinService.Unpin(path, args))
+                            .WaitAsync(TimeSpan.FromSeconds(8));
+                    }
+                    catch (TimeoutException) { outcome = TaskbarPinService.PinOutcome.Manual; }
 
                     string title, message;
                     var ok = true;

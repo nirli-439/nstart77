@@ -9,6 +9,7 @@ import {
   AppInfo, BootstrapData, callBridge, CommandOverride, CurrencyConfig, CurrencyRatesResponse, CustomTheme, FileIndexStatus, GeminiDesktopStatus, GoogleDriveIndexStatus, HotkeyStatus, isWebViewHost, KeyRemapRule,
   onBridgeEvent, UpdateCheckInfo, UpdateProgressEvent,
 } from '../lib/bridge';
+import { AiSettingsSection } from '../components/AiSettingsSection';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
 import { CURRENCY_CATALOG, DEFAULT_CURRENCIES, getEffectiveRate, parseCurrenciesSetting } from '../lib/calculator';
 import { PERSONAL_COMMANDS, PersonalCommandDef } from '../data/commands';
@@ -82,7 +83,7 @@ const NAV_ITEMS: NavDef[] = [
   { id: 'developer', label: 'Developer', section: 'ext', extensionId: 'color-picker', iconBg: 'linear-gradient(180deg, #10B981, #047857)', keywords: ['color picker', 'kill process'], renderIcon: () => <Code2 size={12} color="#fff" /> },
   { id: 'emoji', label: 'Emoji & Symbols', section: 'ext', iconBg: 'linear-gradient(180deg, #EC4899, #BE185D)', keywords: ['skin tone', 'unicode'], renderIcon: () => <Smile size={12} color="#fff" /> },
   { id: 'file-search', label: 'File Search', section: 'ext', iconBg: 'linear-gradient(180deg, #60A5FA, #2563EB)', keywords: ['folders', 'scopes', 'index', 'ignore', 'exclude', 'ignored folders'], renderIcon: () => <FolderSearch size={12} color="#fff" /> },
-  { id: 'gemini', label: 'Gemini Desktop', section: 'ext', iconBg: 'linear-gradient(135deg, #4285F4, #8B5CF6, #EC4899)', keywords: ['gemini', 'google', 'popup', 'desktop', 'ask', 'chat'], renderIcon: () => <Sparkles size={12} color="#fff" /> },
+  { id: 'gemini', label: 'Gemini Desktop', section: 'ext', iconBg: 'linear-gradient(135deg, #4285F4, #8B5CF6, #EC4899)', keywords: ['gemini', 'google', 'popup', 'desktop', 'ask', 'chat', 'ai', 'chatgpt', 'claude', 'ai commands'], renderIcon: () => <Sparkles size={12} color="#fff" /> },
   { id: 'google-drive', label: 'Google Drive', section: 'ext', extensionId: 'google-drive', iconBg: 'linear-gradient(180deg, #34A853, #137333)', keywords: ['gdrive', 'google drive', 'sync', 'cloud', 'docs', 'sheets', 'ignore', 'exclude', 'ignored folders'], renderIcon: () => <HardDrive size={12} color="#fff" /> },
   { id: 'games', label: 'Games', section: 'ext', extensionId: 'games', iconBg: 'linear-gradient(180deg, #475569, #1E293B)', keywords: ['steam', 'epic'], renderIcon: () => <Gamepad2 size={12} color="#fff" /> },
   { id: 'navigation', label: 'Navigation', section: 'ext', iconBg: 'linear-gradient(180deg, #2563EB, #1E40AF)', keywords: ['switch windows', 'window switcher'], renderIcon: () => <Compass size={12} color="#fff" /> },
@@ -2301,6 +2302,7 @@ export const SettingsApp: React.FC = () => {
                     )}
                   </Row>
                 </div>
+                <AiSettingsSection settings={settings} updateSetting={updateSetting} />
                 {commandsForPage((c) => c.category === 'Gemini Desktop')}
               </>
             )}

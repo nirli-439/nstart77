@@ -1,3 +1,5 @@
+import { AI_AND_APP_PACK_COMMANDS } from './aiPackCommands';
+
 export type BuiltinRoute =
   | 'store'
   | 'clipboard'
@@ -33,7 +35,9 @@ export type BuiltinRoute =
   | 'docker-wsl'
   | 'ssh-hosts'
   | 'env-explorer'
-  | 'text-transform';
+  | 'text-transform'
+  | 'app-packs'
+  | 'ai-commands';
 
 export interface PersonalCommandDef {
   id: string;
@@ -87,6 +91,8 @@ export interface PersonalCommandDef {
     | 'quit';
   hasInlineArg?: boolean;
   inlinePlaceholder?: string;
+  /** AI Commands preset id (or 'ask-clipboard') run on the clipboard, see lib/aiCommands */
+  aiCommand?: string;
 }
 
 export const WINDOW_LAYOUTS: {
@@ -267,4 +273,7 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
     keywords: ['window', 'snap', 'tile', w.id.replace(/-/g, ' ')],
     wmLayout: w.id,
   })),
+
+  // Recommended App Packs + AI Commands (data/aiPackCommands.ts)
+  ...AI_AND_APP_PACK_COMMANDS,
 ];

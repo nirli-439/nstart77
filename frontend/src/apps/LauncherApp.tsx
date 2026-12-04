@@ -53,6 +53,9 @@ import { DockerWslView } from '../views/DockerWslView';
 import { SshHostsView } from '../views/SshHostsView';
 import { EnvExplorerView } from '../views/EnvExplorerView';
 import { TextTransformView } from '../views/TextTransformView';
+import { AppPacksView } from '../views/AppPacksView';
+import { AiCommandsView } from '../views/AiCommandsView';
+import { buildAiRootRows, runRootAiCommand, setAiSettingsSnapshot } from '../lib/aiRootIntegration';
 
 interface RootRow {
   id: string;
@@ -238,6 +241,7 @@ export const LauncherApp: React.FC = () => {
 
   // Data
   const [settings, setSettings] = useState<Record<string, string>>({});
+  useEffect(() => setAiSettingsSnapshot(settings), [settings]);
   const [systemAppearance, setSystemAppearance] = useState<'dark' | 'light'>('dark');
   const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
   const [frecency, setFrecency] = useState<FrecencyEntry[]>([]);
@@ -528,6 +532,10 @@ export const LauncherApp: React.FC = () => {
   const executeBuiltin = useCallback(
     async (cmd: PersonalCommandDef, inlineArg?: string) => {
       recordUse(cmd.id);
+      if (cmd.aiCommand) {
+        showToast(await runRootAiCommand(cmd.aiCommand));
+        return;
+      }
       if (cmd.route) {
         if (cmd.chromeFilter) setChromeFilter(cmd.chromeFilter);
         if (cmd.appControlTab) setAppControlTab(cmd.appControlTab);
@@ -1391,6 +1399,7 @@ export const LauncherApp: React.FC = () => {
         if (m) trimmed.unshift(row);
         else trimmed.push(row);
       }
+      if (extensionStates['ai-commands'] !== false) trimmed.push(...buildAiRootRows(q, settings, useSection, renderCommandIcon('sparkles'), showToast));
       trimmed.push(
         {
           id: 'fallback:files',
@@ -1460,7 +1469,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     if (q) {
-      const fallbackOrder = ['fallback:google', 'fallback:gemini', 'fallback:chatgpt', 'fallback:claude', 'fallback:packages', 'fallback:files', 'fallback:define', 'fallback:ddg'];
+      const fallbackOrder = ['fallback:google', 'fallback:gemini', 'fallback:chatgpt', 'fallback:claude', 'fallback:ai-clipboard', 'fallback:packages', 'fallback:files', 'fallback:define', 'fallback:ddg'];
       const rank = (r: RootRow) => { const i = fallbackOrder.indexOf(r.id); return i < 0 ? fallbackOrder.length : i; };
       const useSection = `Use "${q}" with...`;
       const fallbacks = trimmed.filter((r) => r.section === useSection).sort((a, b) => rank(a) - rank(b));
@@ -1469,7 +1478,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, executeBuiltin, recordUse, showToast]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, executeBuiltin, recordUse, showToast]);
 
   // Group root rows FIRST and derive flatRootRows in exact visual top-to-bottom order
   const { groupedRoot, flatRootRows } = useMemo(() => {
@@ -1741,6 +1750,8 @@ export const LauncherApp: React.FC = () => {
     'ssh-hosts': 'SSH Quick Connect',
     'env-explorer': 'Environment Variables & PATH',
     'text-transform': 'Smart Text Transform',
+    'app-packs': 'Recommended App Packs',
+    'ai-commands': 'AI Commands',
     'plugin-runner': activePlugin ? `${activePlugin.extension.name} — ${activePlugin.command.title}` : 'Plugin Output',
   };
 
@@ -2272,6 +2283,7 @@ export const LauncherApp: React.FC = () => {
             <PackageManagerView
               query={query}
               sourceFilter={packageSource}
+              onOpenAppPacks={() => { setRoute('app-packs'); setQuery(''); setSelectedIndex(0); }}
               selectedIndex={selectedIndex}
               setSelectedIndex={setSelectedIndex}
               setActions={setSubviewActions}
@@ -2396,6 +2408,12 @@ export const LauncherApp: React.FC = () => {
           )}
           {route === 'text-transform' && (
             <TextTransformView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'app-packs' && (
+            <AppPacksView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'ai-commands' && (
+            <AiCommandsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} settings={settings} />
           )}
           {route === 'plugin-runner' && (
             <PluginRunnerView

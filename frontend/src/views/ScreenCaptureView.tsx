@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppWindow, Camera, Copy, Crop, FileText, FolderOpen, Monitor, Trash2 } from 'lucide-react';
+import { AppWindow, Camera, Copy, Crop, FileText, FolderOpen, Monitor, Sparkles, Trash2 } from 'lucide-react';
+import { askAiAboutImage } from '../lib/aiCommands';
 import { callBridge, CaptureResult } from '../lib/bridge';
 import { selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
@@ -90,6 +91,15 @@ export const ScreenCaptureView: React.FC<Props> = ({
           onSelect: async () => {
             await callBridge('capture.copyImage', { path: selectedCap.path });
             showToast('Screenshot copied to clipboard');
+          },
+        },
+        {
+          id: 'ask-ai-img',
+          title: 'Ask AI About This Screenshot',
+          shortcut: ['Ctrl', 'Shift', 'A'],
+          icon: <Sparkles size={14} />,
+          onSelect: async () => {
+            showToast(await askAiAboutImage(() => callBridge('capture.copyImage', { path: selectedCap.path })));
           },
         },
         {

@@ -447,6 +447,9 @@ export const ExtensionStoreView: React.FC<Props> = ({
             <button className="ray-btn" style={{ height: 22, padding: '0 8px', fontSize: 11 }} onClick={() => installTemplate('system-tools', 'Windows Power Tools')}>
               <Plus size={10} /> Windows Power Tools (Shell)
             </button>
+            <button className="ray-btn" style={{ height: 22, padding: '0 8px', fontSize: 11 }} onClick={() => onOpenRoute('app-packs')}>
+              <Package size={10} /> Install Apps: Recommended App Packs
+            </button>
           </div>
         </div>
       )}

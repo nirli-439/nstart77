@@ -407,6 +407,18 @@ export const STORE_EXTENSIONS: StoreExtensionDef[] = [
     openRoute: 'ssh-hosts',
   },
   {
+    id: 'wsl',
+    name: 'WSL Distros',
+    description: 'List WSL distros with state, version & OS release; open a shell, home folder or VS Code, set default, terminate. Type a distro name in root search to open it.',
+    author: 'Personal Core',
+    category: 'Developer',
+    commandCount: 1,
+    downloads: '310,000',
+    iconBg: 'linear-gradient(180deg, #F97316, #9A3412)',
+    iconName: 'terminal',
+    openRoute: 'wsl',
+  },
+  {
     id: 'env-explorer',
     name: 'Environment & PATH Explorer',
     description: 'Browse User & System environment variables, inspect PATH entries, and flag broken missing directories.',

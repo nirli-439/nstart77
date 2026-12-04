@@ -999,6 +999,32 @@ public sealed class BridgeDispatcher
                     return dlg.FileName;
                 });
 
+            // WSL Distros (WslHelper.cs)
+            case "wsl.overview":
+                return await WslHelper.GetOverviewAsync();
+
+            case "wsl.list":
+                return await WslHelper.ListDistrosAsync();
+
+            case "wsl.action":
+                {
+                    var action = GetString(p, "action") ?? "open";
+                    var (ok, message) = await WslHelper.RunActionAsync(GetString(p, "name") ?? "", action);
+                    if (ok && action is "open" or "explorer" or "vscode") System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return new { ok, message };
+                }
+
+            // AI coding CLIs in a folder (AiCliLauncher.cs)
+            case "ai.cliStatus":
+                return await Task.Run(() => AiCliLauncher.Detect(GetBool(p, "refresh")));
+
+            case "ai.openCliInFolder":
+                {
+                    var (ok, message) = await Task.Run(() => AiCliLauncher.OpenCliInFolder(GetString(p, "cli") ?? "", GetString(p, "folder") ?? ""));
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return new { ok, message };
+                }
+
             // SSH Quick Connect
             case "ssh.list":
                 return await Task.Run(() => DevOpsHelper.ListSshHosts());

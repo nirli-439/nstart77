@@ -33,6 +33,7 @@ export type BuiltinRoute =
   | 'docker-wsl'
   | 'ssh-hosts'
   | 'passwords'
+  | 'wsl'
   | 'env-explorer'
   | 'text-transform';
 
@@ -191,6 +192,7 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:docker-wsl', title: 'Docker & WSL Manager', subtitle: 'Start, stop, shell into Docker containers & launch WSL distros', category: 'Developer', icon: 'box', extensionId: 'docker-wsl', keywords: ['docker', 'container', 'wsl', 'ubuntu', 'linux', 'devops'], route: 'docker-wsl' },
   { id: 'cmd:passwords', title: 'Passwords', subtitle: 'Search & copy logins from Bitwarden and KeePass', category: 'Security', icon: 'password', extensionId: 'passwords', keywords: ['password', 'passwords', 'bitwarden', 'keepass', 'keepassxc', 'vault', 'login', 'credentials', 'creds', 'totp', '2fa', 'pw'], route: 'passwords' },
   { id: 'cmd:ssh-hosts', title: 'SSH Quick Connect', subtitle: 'Connect to servers from ~/.ssh/config in Windows Terminal', category: 'Developer', icon: 'terminal', extensionId: 'ssh-hosts', keywords: ['ssh', 'server', 'remote', 'terminal', 'vps', 'host'], route: 'ssh-hosts' },
+  { id: 'cmd:wsl', title: 'WSL Distros', subtitle: 'Open shells, home folders & VS Code for WSL distros; set default, terminate, shutdown', category: 'Developer', icon: 'terminal', extensionId: 'wsl', keywords: ['wsl', 'linux', 'ubuntu', 'debian', 'distro', 'bash', 'shell', 'subsystem'], route: 'wsl' },
   { id: 'cmd:env-explorer', title: 'Environment Variables & PATH', subtitle: 'Search User/System env vars & detect broken PATH folders', category: 'Developer', icon: 'variable', extensionId: 'env-explorer', keywords: ['env', 'path', 'environment', 'variables', 'broken path'], route: 'env-explorer' },
   { id: 'cmd:text-transform', title: 'Smart Text Transform', subtitle: 'Sort, dedupe, extract URLs/emails/IPs, slugify, strip HTML & paste', category: 'Productivity', icon: 'wand', extensionId: 'text-transform', keywords: ['text', 'sort', 'dedupe', 'unique', 'extract', 'urls', 'emails', 'slug', 'html', 'transform'], route: 'text-transform' },
   { id: 'cmd:toggle-capslock-lang', title: 'Toggle CapsLock Language Switcher', subtitle: 'Enable or disable CapsLock as input language switcher (Shift+CapsLock for real CapsLock)', category: 'Keyboard', icon: 'languages', keywords: ['capslock', 'caps lock', 'language', 'switch', 'keyboard', 'hebrew', 'english', 'remap', 'shortcut'], specialAction: 'toggle-capslock-lang' },

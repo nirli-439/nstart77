@@ -3,6 +3,7 @@ import { Code2, Copy, FolderGit2, FolderOpen, GitBranch, RefreshCw, Terminal } f
 import { callBridge, ProjectEntry } from '../lib/bridge';
 import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
+import { buildAiCliActions, useInstalledAiClis } from '../lib/devLaunch';
 
 interface Props {
   query: string;
@@ -21,6 +22,7 @@ export const ProjectsView: React.FC<Props> = ({
 }) => {
   const [projects, setProjects] = useState<ProjectEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const aiClis = useInstalledAiClis();
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const load = useCallback(async () => {
@@ -89,6 +91,7 @@ export const ProjectsView: React.FC<Props> = ({
         icon: <Terminal size={14} />,
         onSelect: () => callBridge('projects.open', { path: current.path, editor: 'terminal' }),
       },
+      ...buildAiCliActions(current.path, aiClis, showToast),
       {
         id: 'open-explorer',
         title: 'Reveal in File Explorer',
@@ -114,7 +117,7 @@ export const ProjectsView: React.FC<Props> = ({
       },
       ...base,
     ]);
-  }, [current, load, setActions, showToast]);
+  }, [current, aiClis, load, setActions, showToast]);
 
   return (
     <div className="ray-scroll">

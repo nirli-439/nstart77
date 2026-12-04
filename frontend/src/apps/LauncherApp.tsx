@@ -52,6 +52,8 @@ import { formatTimerClock, parseTimerExpression, QuickTimerItem, QuickTimersView
 import { DockerWslView } from '../views/DockerWslView';
 import { SshHostsView } from '../views/SshHostsView';
 import { PasswordsView } from '../views/PasswordsView';
+import { WslView } from '../views/WslView';
+import { buildWslRootRows, useWslRootDistros } from '../lib/devLaunch';
 import { EnvExplorerView } from '../views/EnvExplorerView';
 import { TextTransformView } from '../views/TextTransformView';
 
@@ -858,6 +860,7 @@ export const LauncherApp: React.FC = () => {
     [route, query, settings.timeFormat, configuredCurrencies, settings.defaultCurrency, currencyRates]
   );
 
+  const wslRootDistros = useWslRootDistros(extensionStates['wsl'] !== false);
   const rootItems = useMemo<RootRow[]>(() => {
     if (route !== 'root') return [];
     const q = query.trim();
@@ -1108,6 +1111,9 @@ export const LauncherApp: React.FC = () => {
           },
         });
       }
+
+      // 3b. WSL distros ("ubuntu" -> "Open Ubuntu (WSL)")
+      all.push(...buildWslRootRows(q, wslRootDistros, showToast));
 
       // 4. Snippets in Root Search
       for (const sn of snippets) {
@@ -1491,7 +1497,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, executeBuiltin, recordUse, showToast]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, executeBuiltin, recordUse, showToast, wslRootDistros]);
 
   // Group root rows FIRST and derive flatRootRows in exact visual top-to-bottom order
   const { groupedRoot, flatRootRows } = useMemo(() => {
@@ -1762,6 +1768,7 @@ export const LauncherApp: React.FC = () => {
     'docker-wsl': 'Docker & WSL Manager',
     'ssh-hosts': 'SSH Quick Connect',
     passwords: 'Passwords',
+    wsl: 'WSL Distros',
     'env-explorer': 'Environment Variables & PATH',
     'text-transform': 'Smart Text Transform',
     'plugin-runner': activePlugin ? `${activePlugin.extension.name} — ${activePlugin.command.title}` : 'Plugin Output',
@@ -2416,6 +2423,9 @@ export const LauncherApp: React.FC = () => {
           )}
           {route === 'ssh-hosts' && (
             <SshHostsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'wsl' && (
+            <WslView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
           )}
           {route === 'env-explorer' && (
             <EnvExplorerView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />

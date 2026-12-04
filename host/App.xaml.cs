@@ -47,6 +47,8 @@ public partial class App : Application
     private UpdateService? _update;
     private GeminiDesktopService? _gemini;
     private BridgeDispatcher? _dispatcher;
+    private TipsAssistantService? _tips;
+    private ToolStripMenuItem? _tipsMenuItem;
 
     private MainWindow? _mainWindow;
     private NotesWindow? _notesWindow;
@@ -234,6 +236,14 @@ public partial class App : Application
         _hotkeys.StatusChanged += status => BroadcastEvent("hotkey:status", status);
         _hotkeys.Initialize();
 
+        _tips = new TipsAssistantService(
+            _db,
+            openLauncher: ShowLauncherWithRoute,
+            isLauncherVisible: () => _mainWindow != null && _mainWindow.IsVisible && !_mainWindow.IsPrewarming,
+            getLauncherHotkey: () => _hotkeys?.CurrentStatus.ActiveLauncherHotkey ?? "Alt+Space");
+        TipsAssistantService.Current = _tips;
+        if (!IsTempSmokeRun()) _tips.Start();
+
         SetupTrayIcon();
 
         // Sync Windows autorun on boot when running from a non-temporary location
@@ -413,6 +423,22 @@ public partial class App : Application
         menu.Items.Add("Indexing & Ignored Folders...", null, (_, _) => _settingsWindow?.OpenTab("file-search"));
         menu.Items.Add("Quick Guide (5 Steps)...", null, (_, _) => ShowLauncherWithRoute("tour"));
         menu.Items.Add("Check for Updates...", null, (_, _) => _settingsWindow?.OpenTab("about"));
+        menu.Items.Add(new ToolStripSeparator());
+        _tipsMenuItem = new ToolStripMenuItem("Show tips assistant") { CheckOnClick = false };
+        _tipsMenuItem.Click += (_, _) =>
+        {
+            if (_tips == null) return;
+            var enable = !_tips.IsEnabled;
+            _tips.SetEnabled(enable);
+            _tipsMenuItem.Checked = enable;
+            BroadcastEvent("settings:changed", new { key = TipsAssistantService.EnabledSettingKey, value = enable ? "true" : "false", all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
+        };
+        menu.Items.Add(_tipsMenuItem);
+        menu.Items.Add("Show a tip now", null, (_, _) => _tips?.ShowNow());
+        menu.Opening += (_, _) =>
+        {
+            if (_tipsMenuItem != null && _tips != null) _tipsMenuItem.Checked = _tips.IsEnabled;
+        };
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => QuitApp());
 

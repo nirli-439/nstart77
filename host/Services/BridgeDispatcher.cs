@@ -255,6 +255,8 @@ public sealed class BridgeDispatcher
                         System.Windows.Application.Current.Dispatcher.Invoke(_hotkeys.ReloadAllHotkeys);
                     else if (key == "replaceStartMenu")
                         _winKey.SetEnabled(val == "true");
+                    else if (key == TipsAssistantService.EnabledSettingKey)
+                        TipsAssistantService.Current?.ApplyEnabled(val != "false");
                     else if (key == "replaceAltTab")
                         _winKey.SetAltTabEnabled(val == "true");
                     else if (key == "replaceSnippingTool")
@@ -292,6 +294,23 @@ public sealed class BridgeDispatcher
                     _broadcastEvent("settings:changed", new { key, value = val, all = _db.GetAllSettings(), systemAppearance = GetWindowsAppearance() });
                     return _hotkeys.CurrentStatus;
                 }
+
+            case "tips.status":
+                return TipsAssistantService.Current?.GetStatus() ?? new { enabled = false, visible = false, totalTips = 0, seenTips = 0, currentTipId = (string?)null };
+
+            case "tips.setEnabled":
+                {
+                    var enabled = GetBool(p, "enabled", true);
+                    var tips = TipsAssistantService.Current;
+                    if (tips != null) tips.SetEnabled(enabled);
+                    else _db.SetSetting(TipsAssistantService.EnabledSettingKey, enabled ? "true" : "false");
+                    _broadcastEvent("settings:changed", new { key = TipsAssistantService.EnabledSettingKey, value = enabled ? "true" : "false", all = _db.GetAllSettings(), systemAppearance = GetWindowsAppearance() });
+                    return TipsAssistantService.Current?.GetStatus() ?? new { enabled };
+                }
+
+            case "tips.showNow":
+                TipsAssistantService.Current?.ShowNow();
+                return new { ok = TipsAssistantService.Current != null };
 
             case "themes.upsert":
                 {
@@ -1429,7 +1448,7 @@ public sealed class BridgeDispatcher
         return new { rates = cachedRates, updatedAt = 0L, source = "offline" };
     }
 
-    private static string GetWindowsAppearance()
+    internal static string GetWindowsAppearance()
     {
         try
         {

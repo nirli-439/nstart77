@@ -352,6 +352,7 @@ export const LauncherApp: React.FC = () => {
         if (finished.length > 0) {
           playChime();
           showToast(`Timer finished: ${finished.join(', ')}`);
+          callBridge('tips.notify', { title: 'Timer finished', body: finished.join(', ') }).catch(() => {});
         }
         return next;
       });

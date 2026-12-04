@@ -22,7 +22,7 @@ public partial class CaptureAnnotatorWindow : Window
 {
     private readonly string _imagePath;
     private readonly ClipboardMonitorService _clipboard;
-    private string _tool = "pen";
+    private string _tool = "arrow";
     private Color _color = (Color)ColorConverter.ConvertFromString("#FF6363");
     private double _strokeSize = 4.5;
 

@@ -308,6 +308,21 @@ public sealed class BridgeDispatcher
                     return TipsAssistantService.Current?.GetStatus() ?? new { enabled };
                 }
 
+            case "tips.notify":
+                {
+                    var title = GetString(p, "title") ?? "nstart77";
+                    var body = GetString(p, "body") ?? "";
+                    return new { ok = TipsAssistantService.Current?.Notify(title, body) == true };
+                }
+
+            case "tips.setVoice":
+                {
+                    var on = GetBool(p, "enabled", true);
+                    if (TipsAssistantService.Current != null) TipsAssistantService.Current.SetVoiceEnabled(on);
+                    else _db.SetSetting(TipsAssistantService.VoiceSettingKey, on ? "true" : "false");
+                    return new { ok = true };
+                }
+
             case "tips.showNow":
                 TipsAssistantService.Current?.ShowNow();
                 return new { ok = TipsAssistantService.Current != null };

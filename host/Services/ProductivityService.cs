@@ -315,7 +315,12 @@ public sealed class ProductivityBridge
     {
         System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
         {
-            try { new NotificationToastWindow(title, body, "productivity", () => { }).Show(); } catch { }
+            try
+            {
+                if (TipsAssistantService.Current?.Notify(title, body) == true) return;
+                new NotificationToastWindow(title, body, "productivity", () => { }).Show();
+            }
+            catch { }
         });
     }
 

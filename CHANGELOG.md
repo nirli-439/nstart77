@@ -3,6 +3,16 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.23.0] - 2026-12-04
+
+### Changed
+- **Nova now stays on screen.** The assistant lives above the taskbar all the time:
+  - **Click Nova** to open nstart77.
+  - **Right-click Nova** for *Open nstart77*, *Show a tip*, *Read notifications aloud* and *Hide Nova*.
+  - Nova steps aside automatically while a fullscreen app is in front.
+- **Nova speaks your notifications.** Notifications appear in Nova's speech bubble (with an **Open** button) and are read aloud with the Windows voice: finished timers, reminders, update alerts and new-app alerts. Turn the voice off from Nova's right-click menu, the tray menu, or Settings → General. If Nova is hidden, notifications use the regular toast.
+- **Screenshot editor:** **Arrow** is now the first tool and is selected when the editor opens.
+
 ## [1.22.0] - 2026-12-04
 
 ### Added

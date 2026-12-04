@@ -22,9 +22,9 @@
             <DockPanel LastChildFill="False">
                 <!-- Drawing Tools -->
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <Button x:Name="BtnPen" Content="✏ Pen" Padding="10,5" Margin="0,0,4,0" Background="#FF6363" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" Click="Tool_Click" Tag="pen" />
+                    <Button x:Name="BtnArrow" Content="↗ Arrow" Padding="10,5" Margin="0,0,4,0" Background="#FF6363" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" Click="Tool_Click" Tag="arrow" />
+                    <Button x:Name="BtnPen" Content="✏ Pen" Padding="10,5" Margin="0,0,4,0" Background="#26FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" Click="Tool_Click" Tag="pen" />
                     <Button x:Name="BtnHighlighter" Content="🖍 Highlight" Padding="10,5" Margin="0,0,4,0" Background="#26FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" Click="Tool_Click" Tag="highlighter" />
-                    <Button x:Name="BtnArrow" Content="↗ Arrow" Padding="10,5" Margin="0,0,4,0" Background="#26FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" Click="Tool_Click" Tag="arrow" />
                     <Button x:Name="BtnRect" Content="▢ Box" Padding="10,5" Margin="0,0,4,0" Background="#26FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" Click="Tool_Click" Tag="rect" />
                     <Button x:Name="BtnText" Content="T Text" Padding="10,5" Margin="0,0,4,0" Background="#26FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" Click="Tool_Click" Tag="text" />
                     <Button x:Name="BtnRedact" Content="█ Redact" Padding="10,5" Margin="0,0,10,0" Background="#26FFFFFF" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" Click="Tool_Click" Tag="redact" ToolTip="Black out sensitive info" />

@@ -19,6 +19,10 @@ public sealed class TipsAssistantService
 {
     public const string EnabledSettingKey = "tipsAssistant";
     public const string SeenSettingKey = "tipsAssistantSeen";
+    public const string VoiceSettingKey = "tipsVoice";
+
+    /// <summary>Raised when the assistant is turned on/off from Nova's own menu (so the app can sync the tray and Settings).</summary>
+    public event Action<bool>? EnabledChanged;
 
     private static readonly TimeSpan FirstDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(45);
@@ -80,6 +84,9 @@ public sealed class TipsAssistantService
     private readonly DispatcherTimer _timer;
     private TipsAssistantWindow? _window;
     private AssistantTip? _currentTip;
+    private Action? _bubbleAction; // primary-button action for a notification bubble (null = tip)
+    private readonly DispatcherTimer _presenceTimer;
+    private object? _voice;
 
     public TipsAssistantService(DatabaseService db, Action<string?> openLauncher, Func<bool> isLauncherVisible, Func<string> getLauncherHotkey)
     {
@@ -89,6 +96,73 @@ public sealed class TipsAssistantService
         _getLauncherHotkey = getLauncherHotkey;
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = FirstDelay };
         _timer.Tick += (_, _) => OnTimerTick();
+        // Nova lives on screen permanently; step aside while a fullscreen app is in front.
+        _presenceTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
+        _presenceTimer.Tick += (_, _) => UpdatePresence();
+    }
+
+    public bool VoiceEnabled => (_db.GetSetting(VoiceSettingKey) ?? "true") != "false";
+
+    public void SetVoiceEnabled(bool enabled)
+    {
+        _db.SetSetting(VoiceSettingKey, enabled ? "true" : "false");
+        if (!enabled) StopSpeaking();
+    }
+
+    private void UpdatePresence()
+    {
+        if (!IsEnabled) { _presenceTimer.Stop(); return; }
+        _window ??= CreateWindow();
+        if (ForegroundCoversMonitor())
+        {
+            if (_window.IsVisible && !_window.IsShowingTip) _window.HideImmediately();
+        }
+        else if (!_window.IsVisible)
+        {
+            _window.ShowIdle();
+        }
+    }
+
+    /// <summary>
+    /// Nova "speaks" a notification: shows it in the speech bubble and reads it aloud (setting <c>tipsVoice</c>).
+    /// Returns false when the assistant is off, so the caller can fall back to a regular toast.
+    /// </summary>
+    public bool Notify(string title, string body, Action? onOpen = null)
+    {
+        if (!IsEnabled) return false;
+        OnUi(() =>
+        {
+            _window ??= CreateWindow();
+            _bubbleAction = onOpen ?? (() => _openLauncher(null));
+            _currentTip = null;
+            _window.ShowBubble(title, body, "Open", false);
+            Speak($"{title}. {body}");
+        });
+        return true;
+    }
+
+    private void Speak(string text)
+    {
+        if (!VoiceEnabled) return;
+        try
+        {
+            var t = Type.GetTypeFromProgID("SAPI.SpVoice");
+            if (t == null) return;
+            _voice ??= Activator.CreateInstance(t);
+            // SVSFlagsAsync (1) | SVSFPurgeBeforeSpeak (2): don't block, and cut off any older message.
+            t.InvokeMember("Speak", System.Reflection.BindingFlags.InvokeMethod, null, _voice, new object[] { text, 3 });
+        }
+        catch { }
+    }
+
+    private void StopSpeaking()
+    {
+        try
+        {
+            if (_voice == null) return;
+            _voice.GetType().InvokeMember("Speak", System.Reflection.BindingFlags.InvokeMethod, null, _voice, new object[] { "", 2 });
+        }
+        catch { }
     }
 
     public bool IsEnabled => (_db.GetSetting(EnabledSettingKey) ?? "true") != "false";
@@ -99,7 +173,12 @@ public sealed class TipsAssistantService
     public void Start()
     {
         _timer.Interval = FirstDelay;
-        if (IsEnabled) _timer.Start();
+        if (IsEnabled)
+        {
+            _timer.Start();
+            _presenceTimer.Start();
+            OnUi(UpdatePresence);
+        }
     }
 
     public object GetStatus() => new
@@ -130,10 +209,14 @@ public sealed class TipsAssistantService
                     _timer.Interval = Interval;
                     _timer.Start();
                 }
+                _presenceTimer.Start();
+                UpdatePresence();
             }
             else
             {
                 _timer.Stop();
+                _presenceTimer.Stop();
+                StopSpeaking();
                 _window?.HideImmediately();
             }
         });
@@ -166,6 +249,7 @@ public sealed class TipsAssistantService
     {
         var tip = PickNextTip();
         _currentTip = tip;
+        _bubbleAction = null;
         MarkSeen(tip.Id);
 
         _window ??= CreateWindow();
@@ -174,17 +258,48 @@ public sealed class TipsAssistantService
 
     private TipsAssistantWindow CreateWindow()
     {
-        var w = new TipsAssistantWindow();
+        var w = new TipsAssistantWindow { Persistent = true };
+        w.MascotClicked += () =>
+        {
+            w.HideTip();
+            StopSpeaking();
+            _openLauncher(null);
+        };
+        w.MascotRightClicked += pt => ShowMascotMenu(pt);
         w.TryItRequested += () =>
         {
             var tip = _currentTip;
+            var action = _bubbleAction;
+            _bubbleAction = null;
             w.HideTip();
+            StopSpeaking();
+            if (action != null) { action(); return; }
             if (tip == null) return;
             _openLauncher(tip.Route ?? (tip.Query != null ? "query:" + tip.Query : null));
         };
         w.NextRequested += () => ShowNextTip();
-        w.DismissRequested += () => w.HideTip();
+        w.DismissRequested += () => { StopSpeaking(); w.HideTip(); };
         return w;
+    }
+
+    private System.Windows.Forms.ContextMenuStrip? _menu;
+
+    private void ShowMascotMenu(System.Windows.Point screenPt)
+    {
+        _menu?.Dispose();
+        _menu = new System.Windows.Forms.ContextMenuStrip();
+        _menu.Items.Add("Open nstart77", null, (_, _) => _openLauncher(null));
+        _menu.Items.Add("Show a tip", null, (_, _) => ShowNow());
+        var voice = new System.Windows.Forms.ToolStripMenuItem("Read notifications aloud") { Checked = VoiceEnabled };
+        voice.Click += (_, _) => SetVoiceEnabled(!VoiceEnabled);
+        _menu.Items.Add(voice);
+        _menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        _menu.Items.Add("Hide Nova", null, (_, _) =>
+        {
+            SetEnabled(false);
+            EnabledChanged?.Invoke(false);
+        });
+        _menu.Show(new System.Drawing.Point((int)screenPt.X, (int)screenPt.Y));
     }
 
     private string FormatText(string text)

@@ -242,6 +242,7 @@ public partial class App : Application
             isLauncherVisible: () => _mainWindow != null && _mainWindow.IsVisible && !_mainWindow.IsPrewarming,
             getLauncherHotkey: () => _hotkeys?.CurrentStatus.ActiveLauncherHotkey ?? "Alt+Space");
         TipsAssistantService.Current = _tips;
+        _tips.EnabledChanged += enabled => BroadcastEvent("settings:changed", new { key = TipsAssistantService.EnabledSettingKey, value = enabled ? "true" : "false", all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
         if (!IsTempSmokeRun()) _tips.Start();
 
         SetupTrayIcon();
@@ -424,7 +425,7 @@ public partial class App : Application
         menu.Items.Add("Quick Guide (5 Steps)...", null, (_, _) => ShowLauncherWithRoute("tour"));
         menu.Items.Add("Check for Updates...", null, (_, _) => _settingsWindow?.OpenTab("about"));
         menu.Items.Add(new ToolStripSeparator());
-        _tipsMenuItem = new ToolStripMenuItem("Show tips assistant") { CheckOnClick = false };
+        _tipsMenuItem = new ToolStripMenuItem("Show Nova assistant") { CheckOnClick = false };
         _tipsMenuItem.Click += (_, _) =>
         {
             if (_tips == null) return;
@@ -435,9 +436,20 @@ public partial class App : Application
         };
         menu.Items.Add(_tipsMenuItem);
         menu.Items.Add("Show a tip now", null, (_, _) => _tips?.ShowNow());
+        var voiceItem = new ToolStripMenuItem("Nova reads notifications aloud") { CheckOnClick = false };
+        voiceItem.Click += (_, _) =>
+        {
+            if (_tips == null) return;
+            var on = !_tips.VoiceEnabled;
+            _tips.SetVoiceEnabled(on);
+            voiceItem.Checked = on;
+            BroadcastEvent("settings:changed", new { key = TipsAssistantService.VoiceSettingKey, value = on ? "true" : "false", all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
+        };
+        menu.Items.Add(voiceItem);
         menu.Opening += (_, _) =>
         {
             if (_tipsMenuItem != null && _tips != null) _tipsMenuItem.Checked = _tips.IsEnabled;
+            if (_tips != null) { voiceItem.Checked = _tips.VoiceEnabled; voiceItem.Enabled = _tips.IsEnabled; }
         };
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => QuitApp());
@@ -569,8 +581,7 @@ public partial class App : Application
             try
             {
                 _lastBalloonAction = clickAction;
-                _activeToast?.Dismiss();
-                _activeToast = new NotificationToastWindow(title, body, clickAction, () =>
+                Action onClick = () =>
                 {
                     if (clickAction == "update")
                         _settingsWindow?.OpenTab("about");
@@ -578,7 +589,11 @@ public partial class App : Application
                         _settingsWindow?.OpenTab("applications");
                     else
                         ShowLauncherWithRoute(null);
-                });
+                };
+                // Nova speaks notifications when the assistant is on; otherwise use the regular toast.
+                if (_tips != null && _tips.Notify(title, body, onClick)) return;
+                _activeToast?.Dismiss();
+                _activeToast = new NotificationToastWindow(title, body, clickAction, onClick);
                 _activeToast.Show();
             }
             catch { }

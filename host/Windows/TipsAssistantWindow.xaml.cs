@@ -37,6 +37,11 @@ public partial class TipsAssistantWindow : Window
     public event Action? TryItRequested;
     public event Action? NextRequested;
     public event Action? DismissRequested;
+    public event Action? MascotClicked;
+    public event Action<System.Windows.Point>? MascotRightClicked;
+
+    /// <summary>When true, Nova stays on screen and only the speech bubble comes and goes.</summary>
+    public bool Persistent { get; set; }
 
     /// <summary>True while a tip is on screen (not counting the fade-out).</summary>
     public bool IsShowingTip { get; private set; }
@@ -65,10 +70,29 @@ public partial class TipsAssistantWindow : Window
         DpiChanged += (_, _) => PositionBottomRight();
     }
 
-    public void ShowTip(string title, string text)
+    /// <summary>Shows Nova idling (no speech bubble).</summary>
+    public void ShowIdle()
+    {
+        if (IsShowingTip) return;
+        BubbleHost.Visibility = Visibility.Collapsed;
+        _hiding = false;
+        if (!IsVisible) Show();
+        UpdateLayout();
+        PositionBottomRight();
+        BeginAnimation(OpacityProperty, new DoubleAnimation(Opacity, 1, TimeSpan.FromMilliseconds(260)));
+        StartIdleAnimations();
+    }
+
+    public void ShowTip(string title, string text) => ShowBubble(title, text, "Try it", true);
+
+    /// <summary>Shows a speech bubble with a custom primary button (e.g. "Open") and optional "Next tip".</summary>
+    public void ShowBubble(string title, string text, string primaryLabel, bool showNext)
     {
         TitleText.Text = title;
         BodyText.Text = text;
+        TryBtn.Content = primaryLabel;
+        NextBtn.Visibility = showNext ? Visibility.Visible : Visibility.Collapsed;
+        BubbleHost.Visibility = Visibility.Visible;
 
         var wasShowing = IsShowingTip && !_hiding;
         _hiding = false;
@@ -94,6 +118,15 @@ public partial class TipsAssistantWindow : Window
     public void HideTip()
     {
         if (!IsVisible || _hiding) return;
+        if (Persistent)
+        {
+            IsShowingTip = false;
+            _autoHideTimer.Stop();
+            BubbleHost.Visibility = Visibility.Collapsed;
+            UpdateLayout();
+            PositionBottomRight();
+            return;
+        }
         _hiding = true;
         IsShowingTip = false;
         _autoHideTimer.Stop();
@@ -237,6 +270,13 @@ public partial class TipsAssistantWindow : Window
     private void Mascot_Click(object sender, MouseButtonEventArgs e)
     {
         Wave();
+        MascotClicked?.Invoke();
+    }
+
+    private void Mascot_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        MascotRightClicked?.Invoke(PointToScreen(e.GetPosition(this)));
     }
 
     private void TryIt_Click(object sender, RoutedEventArgs e) => TryItRequested?.Invoke();

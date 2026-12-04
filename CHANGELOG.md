@@ -3,6 +3,27 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.18.0] - 2026-12-04
+
+### Added
+- **Password managers:** search, view and copy logins from **Bitwarden** (`bw` CLI) and **KeePass** `.kdbx` files (via KeePassXC). Open *Passwords*, or type `pw <name>`.
+  - Copy password (`Enter`), username (`Ctrl+U`) or 2FA code (`Ctrl+T`); show the password (`Ctrl+E`); open the site (`Ctrl+O`); lock (`Ctrl+L`).
+  - Master passwords and sessions stay in memory only, and vaults lock after 15 idle minutes. Copied secrets are kept out of clipboard history and cleared after 30 seconds.
+  - One-click install of the Bitwarden CLI or KeePassXC with winget.
+- **Open a folder with an AI coding tool:** *Open in Claude Code* (`Alt+C`), *Codex* (`Alt+X`) or *Gemini CLI* (`Alt+G`) from File Search and Projects. Only tools you have installed are shown.
+- **WSL Distros view:** each distro's state, WSL version, OS release and default flag, plus the WSL and kernel versions. Open a shell, the home folder or VS Code; set the default; terminate; shut down WSL. Type a distro name (e.g. `ubuntu`) in search to open it straight away.
+- **Tasks from the search bar:** `task buy milk tomorrow` adds to the new nstart77 Tasks list, TickTick or Google Tasks.
+- **Calendar events from the search bar:** `event lunch with Dana tomorrow 13:00` adds to Google Calendar or Outlook. Natural-language dates and times are understood, and the row shows the parsed time before you press Enter.
+- **Desktop widgets:** sticky notes (as many as you like) and a tasks widget stay on the desktop behind your windows and come back after a restart.
+- **Recommended App Packs:** one-click winget installs in Essentials, Developer, AI Tools, Productivity, Media & Creative, and Security & Privacy packs. **Mister Download Manager** is the recommended download manager.
+- **AI Commands:** Summarize, Explain, Fix grammar, Rewrite, Make shorter, Translate, Explain code, Write a reply and Bullet list. They work on typed text or the clipboard, with Gemini, ChatGPT or Claude. Create your own **custom AI commands**, or type `ai <question>`.
+- **11 new themes:** Dracula, Nord Snow Storm, Solarized Dark/Light, Catppuccin Latte, Tokyo Night, Gruvbox Dark, Rosé Pine, GitHub Light, and High Contrast Dark/Light.
+- **Look & Feel settings:** font family (including custom fonts), font size, Compact or Comfortable density, corner radius, accent color, and theme import/export as JSON.
+
+### Changed
+- **New animated startup splash** that matches your theme. Turn it on or off and choose Animated or Minimal in *Settings → General*. See `docs/splash-screen.md`.
+- **More detail in results:** apps show their install folder or "Store app"; frequently used items show "2h ago" or "used 12×". You can turn this off in Settings.
+
 ## [1.17.0] - 2026-12-04
 
 ### Added
@@ -75,5 +96,6 @@ Release notes for 1.0.0 – 1.15.0 are on the [GitHub Releases page](https://git
 [1.1.0](https://github.com/nirli-439/nstart77/releases/tag/v1.1.0) ·
 [1.0.0](https://github.com/nirli-439/nstart77/releases/tag/v1.0.0) (2026-11-27)
 
+[1.18.0]: https://github.com/nirli-439/nstart77/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/nirli-439/nstart77/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/nirli-439/nstart77/compare/v1.15.0...v1.16.0

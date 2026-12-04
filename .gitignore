@@ -9,3 +9,5 @@ host/wwwroot/
 *.db-shm
 *.log
 study/
+
+.claude/worktrees/

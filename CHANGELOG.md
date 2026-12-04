@@ -3,6 +3,25 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.26.0] - 2026-12-04
+
+### Added
+- **Herdr integration.** Your Herdr spaces and agents now appear in search.
+  - Type a space name, or just `herdr`, and press Enter to jump to that space.
+  - Running agents show as e.g. "Claude Code in my-project" with their status (working / idle / done / blocked). Enter shows the agent; **Tab** or **Ctrl+Enter** sends it a prompt typed right in the search bar; **Ctrl+J** jumps to its space.
+  - `herdr <task>` (or `hd <task>`) starts a new space with Claude Code, Codex or Gemini working on that task (Alt+1–3 picks the agent, Ctrl+O picks the folder).
+  - **Open Herdr** and **Herdr: New Agent Space** commands, plus a **Settings → Herdr** page (default agent, default folder, show agents in search), with one-click install when Herdr isn't installed.
+- **Search bar: 5 new features.**
+  - **Search history:** press ↑ in an empty bar to bring back earlier searches.
+  - **Scoped search:** start with `app `, `cmd `, `note `, `snip `, `proj `, `ssh `, `docker ` (or Hebrew words like `אפליקציה `) to search only that kind; it shows as a chip, and Backspace removes it. `file ` and `clip ` jump into File Search and Clipboard.
+  - **!bangs:** `!g`, `!yt`, `!gh`, `!w`, `!maps`, `!tr`, `!so`, `!npm` and more search those sites directly. Add your own in Settings, and pick your default web engine.
+  - **Typed paths:** type `C:\…`, `~\…` or `%APPDATA%` to open, reveal or open a terminal there.
+  - **Colour preview:** type `#3b82f6`, `rgb(…)` or `hsl(…)` to see the colour and copy it as HEX / RGB / HSL.
+
+### Improved
+- Search bar polish: a clear (×) button, rotating hints while the bar is empty, Tab / → to complete the top result, automatic right-to-left typing for Hebrew, and a footer hint showing what Tab does.
+- New **Settings → General → Search Bar** section to turn each search feature on or off and clear search history.
+
 ## [1.25.0] - 2026-12-04
 
 ### Added

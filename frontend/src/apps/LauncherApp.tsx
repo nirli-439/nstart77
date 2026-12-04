@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, ArrowLeft, ArrowRight, BookOpen, Box, Calculator, Camera, Clipboard, Clock, Code2, Command, Cpu, Crop, ExternalLink, EyeOff,
+  Activity, KeyRound, ArrowLeft, ArrowRight, BookOpen, Box, Calculator, Camera, Clipboard, Clock, Code2, Command, Cpu, Crop, ExternalLink, EyeOff,
   FolderGit2, FolderSearch, Gamepad2, GitBranch, Globe, HardDrive, HelpCircle, Keyboard, Languages, Layers, LayoutGrid, Link2, Lock, Monitor, Moon, Network, Package, Paintbrush,
   Pipette, Play, Power, RefreshCw, RotateCcw, Scissors, Search, Server, Settings, SkipBack, SkipForward, Sliders, Smile,
   Sparkles, StickyNote, Store, SunMoon, Terminal, Timer, Trash2, Variable, Volume1, Volume2, VolumeX, Wand2, AppWindow,
@@ -51,6 +51,7 @@ import { SystemDashboardView } from '../views/SystemDashboardView';
 import { formatTimerClock, parseTimerExpression, QuickTimerItem, QuickTimersView } from '../views/QuickTimersView';
 import { DockerWslView } from '../views/DockerWslView';
 import { SshHostsView } from '../views/SshHostsView';
+import { PasswordsView } from '../views/PasswordsView';
 import { EnvExplorerView } from '../views/EnvExplorerView';
 import { TextTransformView } from '../views/TextTransformView';
 
@@ -160,6 +161,7 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'gemini': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(135deg,#4285F4,#8B5CF6,#EC4899)' }}><Sparkles size={12} /></span>;
     case 'chatgpt': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#10A37F,#0B7A5F)', fontSize: 8, fontWeight: 800 }}>GPT</span>;
     case 'claude': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#D97757,#B5573A)', fontSize: 13, fontWeight: 700 }}>✳</span>;
+    case 'password': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#175DDC,#0E3F9E)' }}><KeyRound size={12} /></span>;
     case 'network': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#10B981,#047857)' }}><Network size={12} /></span>;
     case 'code': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#F59E0B,#B45309)' }}><Code2 size={12} /></span>;
     case 'github': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#18181B)', border: '1px solid rgba(255,255,255,0.16)' }}><GitBranch size={12} /></span>;
@@ -1304,6 +1306,26 @@ export const LauncherApp: React.FC = () => {
         });
       }
 
+      const pwPrefix = q.match(/^(?:pw|pass|password)\s+(.+)$/i);
+      if (pwPrefix && extensionStates['passwords'] !== false) {
+        const term = pwPrefix[1].trim();
+        trimmed.unshift({
+          id: 'instant:passwords',
+          title: `Search Passwords for "${term}"`,
+          subtitle: 'Bitwarden & KeePass',
+          section: 'Suggestions',
+          tag: 'Passwords',
+          score: 2500,
+          icon: renderCommandIcon('password'),
+          primaryLabel: 'Search Passwords',
+          onExecute: () => {
+            setRoute('passwords');
+            setQuery(term);
+            setSelectedIndex(0);
+          },
+        });
+      }
+
       const noLocalMatch = trimmed.length === 0;
       const useSection = `Use "${q}" with...`;
       if (extensionStates['package-manager'] !== false) {
@@ -1739,6 +1761,7 @@ export const LauncherApp: React.FC = () => {
     'quick-timers': 'Quick Timers',
     'docker-wsl': 'Docker & WSL Manager',
     'ssh-hosts': 'SSH Quick Connect',
+    passwords: 'Passwords',
     'env-explorer': 'Environment Variables & PATH',
     'text-transform': 'Smart Text Transform',
     'plugin-runner': activePlugin ? `${activePlugin.extension.name} — ${activePlugin.command.title}` : 'Plugin Output',
@@ -2387,6 +2410,9 @@ export const LauncherApp: React.FC = () => {
           )}
           {route === 'docker-wsl' && (
             <DockerWslView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'passwords' && (
+            <PasswordsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
           )}
           {route === 'ssh-hosts' && (
             <SshHostsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />

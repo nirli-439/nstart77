@@ -27,6 +27,8 @@ public sealed class BridgeDispatcher
     private readonly GoogleDriveService _gdrive;
     private readonly UpdateService _update;
     private readonly GeminiDesktopService _gemini;
+    private PasswordManagerService? _passwordsSvc;
+    private PasswordManagerService Passwords => _passwordsSvc ??= new PasswordManagerService(_db, _clipboard);
 
     private readonly Func<nint> _getMainHandle;
     private readonly Action _showLauncher;
@@ -921,6 +923,81 @@ public sealed class BridgeDispatcher
                     if (ok && action == "open") System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
                     return ok;
                 }
+
+            // Password managers (Bitwarden CLI / KeePassXC CLI)
+            case "passwords.status":
+                return await Passwords.GetStatusAsync();
+
+            case "passwords.unlock":
+                {
+                    var (ok, message) = await Passwords.UnlockAsync(GetString(p, "provider") ?? "", GetString(p, "password") ?? "");
+                    return new { ok, message };
+                }
+
+            case "passwords.lock":
+                {
+                    var provider = GetString(p, "provider");
+                    if (string.IsNullOrEmpty(provider)) Passwords.LockAll(); else Passwords.Lock(provider);
+                    return true;
+                }
+
+            case "passwords.search":
+                return Passwords.Search(GetString(p, "query") ?? "");
+
+            case "passwords.reveal":
+                return await Passwords.GetFieldAsync(GetString(p, "id") ?? "", GetString(p, "field") ?? "password");
+
+            case "passwords.copy":
+                {
+                    var (ok, message) = await Passwords.CopyFieldAsync(GetString(p, "id") ?? "", GetString(p, "field") ?? "password");
+                    return new { ok, message };
+                }
+
+            case "passwords.sync":
+                {
+                    var (ok, message) = await Passwords.SyncBitwardenAsync();
+                    return new { ok, message };
+                }
+
+            case "passwords.login":
+                {
+                    var ok = Passwords.OpenBitwardenLogin();
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return ok;
+                }
+
+            case "passwords.installCli":
+                {
+                    var id = GetString(p, "provider") == "keepass" ? "KeePassXCTeam.KeePassXC" : "Bitwarden.CLI";
+                    try
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = "cmd.exe",
+                            Arguments = $"/k winget install --id {id} --exact --accept-source-agreements --accept-package-agreements && echo. && echo Done. Return to nstart77 and press Refresh.",
+                            UseShellExecute = true
+                        });
+                        System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                        return true;
+                    }
+                    catch { return false; }
+                }
+
+            case "passwords.pickDatabase":
+                return System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    var keyFile = GetBool(p, "keyFile", false);
+                    var dlg = new Microsoft.Win32.OpenFileDialog
+                    {
+                        Title = keyFile ? "Select KeePass Key File" : "Select KeePass Database",
+                        Filter = keyFile ? "Key files (*.key;*.keyx)|*.key;*.keyx|All files (*.*)|*.*" : "KeePass database (*.kdbx)|*.kdbx|All files (*.*)|*.*",
+                        CheckFileExists = true
+                    };
+                    if (dlg.ShowDialog() != true) return null;
+                    _db.SetSetting(keyFile ? "keepassKeyFile" : "keepassDbPath", dlg.FileName);
+                    Passwords.Lock("keepass");
+                    return dlg.FileName;
+                });
 
             // SSH Quick Connect
             case "ssh.list":

@@ -3,6 +3,23 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.30.0] - 2026-12-04
+
+### Added
+- **Nova celebrates when your apps finish.** When a Herdr agent finishes a task, Nova crouches, jumps holding a green ✔, lands with a happy bounce and shows a thought cloud with the task name ("Done, Nir!" · task · "Claude Code · Herdr"). Click the cloud to jump to that agent.
+  - When an agent is waiting for your approval or answer, Nova hops with an amber **!** ("Claude Code needs you"). Errors show a red ✕.
+  - Several finishing at once are grouped ("3 tasks done!"). During fullscreen or snooze, they wait behind Nova's badge instead.
+  - Built as pluggable "activity sources": Herdr is the first, and more apps will follow. See docs/DEVELOPING.md.
+  - **Settings → Nova:** app activity on/off, per-app switches, "needs input" alerts, sound, and a **Preview** button (also in Nova's right-click menu: *Preview done animation*).
+- **Downloads Stack built in.** nstart77 now includes [Downloads Stack](https://github.com/nirli-439/DownloadsStack) (your Downloads folder one click away, Mac-style) by default.
+  - It's installed automatically on first run (or an existing install is adopted), starts with Windows, and checks for updates daily.
+  - Search **Downloads Stack** to open it; **Settings → Downloads Stack** has install / update / uninstall and on/off.
+  - Windows doesn't let apps pin themselves, so Nova shows the one click to pin it: right-click **Downloads Stack** in Start → **Pin to taskbar**.
+  - The Setup installer has an **Include Downloads Stack** checkbox (on by default).
+
+### Fixed
+- **Pin to Taskbar** no longer hangs on Windows builds where the shell pin call never returns; it falls back to the hint after 8 seconds.
+
 ## [1.29.0] - 2026-12-04
 
 ### Added

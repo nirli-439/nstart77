@@ -59,7 +59,7 @@ Apps, passwords, projects, SSH hosts, tasks and Docker containers all show up in
 
 ## 🟣 Meet Nova
 
-A small on-screen buddy above your taskbar. Click it to search. It shares tips now and then and shows your notifications (timers, reminders, updates). Drag it anywhere, snooze it, or hide it from the tray. Nova asks your name on first run and greets you by it, cheers your streaks and milestones, and has a little personality (which you can turn down in Settings).
+A small on-screen buddy above your taskbar. Click it to search. It shares tips now and then and shows your notifications (timers, reminders, updates). Drag it anywhere, snooze it, or hide it from the tray. Nova asks your name on first run and greets you by it, cheers your streaks and milestones, and has a little personality (which you can turn down in Settings). When a Herdr agent finishes a task, Nova jumps with a green ✔ and shows the task name in a thought cloud.
 
 <p align="center">
   <img src="docs/images/features/nova-tip.png" alt="Nova shares a tip" width="49%" />

@@ -234,6 +234,257 @@ public sealed class GeminiDesktopService
         return (true, shouldSubmit ? "Sent prompt to Gemini Desktop" : "Pasted prompt into Gemini Desktop");
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // Voice assistant (dictation)
+    //
+    // Research notes (Gemini Desktop for Windows 1.21.x, Electron app hosting gemini.google.com/app):
+    //  - No URL protocol / app execution alias is registered, and gemini.google.com has no URL that
+    //    starts voice or Live. Gemini Live is not available in the Windows app or on the web.
+    //  - The app's "Speak to Window" dictation (stcShortcut, --start-dictation) is gated behind the
+    //    GEMINI_ENABLE_SPEAK_TO_WINDOW=true env var inside Gemini.exe, so it's not usable by us.
+    //  - The prompt bar exposes a microphone toggle button via UI Automation, named
+    //    "Dictate (Ctrl+Shift+D)" (Hebrew UI: "הכתבה (^⇧D)"), with TogglePattern and a readable
+    //    ToggleState. Its in-page shortcut is Ctrl+Shift+D.
+    // Strategy: surface the Gemini window -> UIA-toggle the mic button (focus-independent, verifiable
+    // via ToggleState) -> fall back to sending Ctrl+Shift+D -> fall back to Windows voice typing (Win+H)
+    // in the Gemini prompt box.
+    // ---------------------------------------------------------------------------------------------
+
+    private static readonly SemaphoreSlim VoiceGate = new(1, 1);
+
+    public async Task<(bool Ok, string Message)> StartVoiceAsync(Action hideLauncher)
+    {
+        if (!await VoiceGate.WaitAsync(0))
+            return (true, "Gemini voice is already starting");
+        try
+        {
+            var result = await StartVoiceCoreAsync(hideLauncher);
+            if (!result.Ok)
+                TipsAssistantService.Current?.Notify("Gemini voice", result.Message);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            var msg = $"Couldn't start Gemini voice: {ex.Message}";
+            TipsAssistantService.Current?.Notify("Gemini voice", msg);
+            return (false, msg);
+        }
+        finally
+        {
+            VoiceGate.Release();
+        }
+    }
+
+    private async Task<(bool Ok, string Message)> StartVoiceCoreAsync(Action hideLauncher)
+    {
+        // The global hotkey (e.g. Alt+H) is usually still physically held; injected keys would combine
+        // with it, and a late Alt release could open the Electron menu bar. Wait until modifiers are up.
+        await WaitForModifiersReleasedAsync(1500);
+
+        var status = GetStatus();
+        if (!status.Installed || string.IsNullOrWhiteSpace(status.ExecutablePath))
+        {
+            System.Windows.Application.Current.Dispatcher.Invoke(hideLauncher);
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = "https://gemini.google.com/app", UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                return (false, $"Gemini Desktop isn't installed and Gemini Web couldn't open: {ex.Message}");
+            }
+            TipsAssistantService.Current?.Notify("Gemini voice",
+                "Gemini Desktop isn't installed, so Gemini Web was opened. Click the microphone to talk.");
+            return (true, "Opened Gemini Web (click the mic to talk)");
+        }
+
+        // 1. Bring up the Gemini window (don't send its toggle shortcut if it's already showing: that would hide it).
+        var hwnd = FindGeminiMainWindow();
+        if (hwnd != 0)
+        {
+            System.Windows.Application.Current.Dispatcher.Invoke(hideLauncher);
+            await Task.Delay(80);
+            Win32Native.ForceForeground(hwnd);
+        }
+        else
+        {
+            var (opened, openMsg) = await AskAsync(null, null, hideLauncher);
+            if (!opened) return (false, openMsg);
+            hwnd = FindGeminiMainWindow();
+        }
+
+        if (hwnd == 0)
+            return (false, "Gemini Desktop didn't show a window. Open it once and sign in, then try again.");
+
+        // 2. Locate the dictation (mic) button; the page may still be loading, so poll briefly.
+        var button = await FindDictationButtonAsync(hwnd, TimeSpan.FromSeconds(4));
+        if (button != null)
+        {
+            var before = await Task.Run(() => ReadToggleState(button));
+
+            // 2a. UI Automation toggle (works without keyboard focus and is verifiable).
+            var toggled = await Task.Run(() => TryToggle(button));
+            if (toggled && !before.HasValue)
+                return (true, "Toggled Gemini's microphone"); // no readable state; don't risk a double toggle
+            await Task.Delay(700);
+            var after = await Task.Run(() => ReadToggleState(button));
+            if (before.HasValue && after.HasValue && after != before)
+                return (true, after == System.Windows.Automation.ToggleState.On
+                    ? "Gemini is listening. Speak now"
+                    : "Stopped Gemini dictation");
+
+            // 2b. The app's own in-page shortcut (Ctrl+Shift+D), sent after re-activating its window.
+            Win32Native.ForceForeground(hwnd);
+            await Task.Delay(150);
+            await Win32Native.SendKeyComboReliableAsync(new[] { Win32Native.VK_LCONTROL, Win32Native.VK_LSHIFT }, 0x44); // D
+            await Task.Delay(800);
+            var afterKey = await Task.Run(() => ReadToggleState(button));
+            if (before.HasValue && afterKey.HasValue && afterKey != before)
+                return (true, afterKey == System.Windows.Automation.ToggleState.On
+                    ? "Gemini is listening. Speak now"
+                    : "Stopped Gemini dictation");
+        }
+        else
+        {
+            // No mic button exposed: try the shortcut blind, then check whether a listening button appeared.
+            Win32Native.ForceForeground(hwnd);
+            await Task.Delay(150);
+            await Win32Native.SendKeyComboReliableAsync(new[] { Win32Native.VK_LCONTROL, Win32Native.VK_LSHIFT }, 0x44); // D
+            await Task.Delay(900);
+            var late = await FindDictationButtonAsync(hwnd, TimeSpan.FromMilliseconds(600));
+            if (late != null && await Task.Run(() => ReadToggleState(late)) == System.Windows.Automation.ToggleState.On)
+                return (true, "Gemini is listening. Speak now");
+        }
+
+        // 3. Final fallback: focus Gemini's prompt and start Windows voice typing (Win+H).
+        Win32Native.ForceForeground(hwnd);
+        await Task.Delay(150);
+        await Task.Run(() => TryFocusPromptInput(hwnd));
+        await Task.Delay(200);
+        await Win32Native.SendKeyComboReliableAsync(new[] { Win32Native.VK_LWIN }, 0x48); // H
+        TipsAssistantService.Current?.Notify("Gemini voice",
+            "Couldn't start Gemini's own mic, so Windows voice typing was started in the Gemini prompt. Speak, then press Enter.");
+        return (true, "Started Windows voice typing in Gemini");
+    }
+
+    private static async Task WaitForModifiersReleasedAsync(int timeoutMs)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            bool held = (Win32Native.GetAsyncKeyState(Win32Native.VK_MENU) & 0x8000) != 0 ||
+                        (Win32Native.GetAsyncKeyState(Win32Native.VK_CONTROL) & 0x8000) != 0 ||
+                        (Win32Native.GetAsyncKeyState(Win32Native.VK_SHIFT) & 0x8000) != 0 ||
+                        (Win32Native.GetAsyncKeyState(Win32Native.VK_LWIN) & 0x8000) != 0 ||
+                        (Win32Native.GetAsyncKeyState(Win32Native.VK_RWIN) & 0x8000) != 0;
+            if (!held) return;
+            await Task.Delay(25);
+        }
+    }
+
+    /// <summary>The main Gemini window (title "Gemini"), ignoring overlay/pill windows.</summary>
+    private static nint FindGeminiMainWindow()
+    {
+        try
+        {
+            foreach (var p in Process.GetProcessesByName("Gemini"))
+            {
+                using (p)
+                {
+                    var h = p.MainWindowHandle;
+                    if (h != 0 && Win32Native.IsWindowVisible(h) && !string.IsNullOrWhiteSpace(p.MainWindowTitle))
+                        return h;
+                }
+            }
+        }
+        catch { }
+        return Win32Native.FindVisibleWindowByProcessName("Gemini");
+    }
+
+    private static async Task<System.Windows.Automation.AutomationElement?> FindDictationButtonAsync(nint hwnd, TimeSpan timeout)
+    {
+        var sw = Stopwatch.StartNew();
+        do
+        {
+            var el = await Task.Run(() => FindDictationButton(hwnd));
+            if (el != null) return el;
+            await Task.Delay(250);
+        } while (sw.Elapsed < timeout);
+        return null;
+    }
+
+    private static System.Windows.Automation.AutomationElement? FindDictationButton(nint hwnd)
+    {
+        try
+        {
+            var root = System.Windows.Automation.AutomationElement.FromHandle(hwnd);
+            if (root == null) return null;
+            var btnCond = new System.Windows.Automation.PropertyCondition(
+                System.Windows.Automation.AutomationElement.ControlTypeProperty,
+                System.Windows.Automation.ControlType.Button);
+            var buttons = root.FindAll(System.Windows.Automation.TreeScope.Descendants, btnCond);
+            System.Windows.Automation.AutomationElement? byName = null;
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                var b = buttons[i];
+                try
+                {
+                    if (b.Current.IsOffscreen) continue;
+                    var name = (b.Current.Name ?? "").Trim();
+                    // Locale-independent: the tooltip/name carries the shortcut, e.g. "(^⇧D)" or "(Ctrl+Shift+D)".
+                    if (name.Contains("⇧D", StringComparison.Ordinal) ||
+                        name.Contains("Ctrl+Shift+D", StringComparison.OrdinalIgnoreCase))
+                        return b;
+                    if (byName == null &&
+                        (name.StartsWith("Dictat", StringComparison.OrdinalIgnoreCase) ||
+                         name.StartsWith("הכתבה", StringComparison.Ordinal) ||
+                         name.Contains("microphone", StringComparison.OrdinalIgnoreCase) ||
+                         name.Contains("מיקרופון", StringComparison.Ordinal)))
+                        byName = b;
+                }
+                catch { }
+            }
+            return byName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static System.Windows.Automation.ToggleState? ReadToggleState(System.Windows.Automation.AutomationElement el)
+    {
+        try
+        {
+            if (el.TryGetCurrentPattern(System.Windows.Automation.TogglePattern.Pattern, out var pat) &&
+                pat is System.Windows.Automation.TogglePattern toggle)
+                return toggle.Current.ToggleState;
+        }
+        catch { }
+        return null;
+    }
+
+    private static bool TryToggle(System.Windows.Automation.AutomationElement el)
+    {
+        try
+        {
+            if (el.TryGetCurrentPattern(System.Windows.Automation.TogglePattern.Pattern, out var tp) &&
+                tp is System.Windows.Automation.TogglePattern toggle)
+            {
+                toggle.Toggle();
+                return true;
+            }
+            if (el.TryGetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern, out var ip) &&
+                ip is System.Windows.Automation.InvokePattern invoke)
+            {
+                invoke.Invoke();
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
     private static nint GetForegroundGeminiWindow()
     {
         try

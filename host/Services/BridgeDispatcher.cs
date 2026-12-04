@@ -251,7 +251,7 @@ public sealed class BridgeDispatcher
                     var val = GetString(p, "value") ?? "";
                     _db.SetSetting(key, val);
 
-                    if (key is "launcherHotkey" or "notesHotkey" or "clipboardHotkey")
+                    if (key is "launcherHotkey" or "notesHotkey" or "clipboardHotkey" or "geminiVoiceHotkey")
                         System.Windows.Application.Current.Dispatcher.Invoke(_hotkeys.ReloadAllHotkeys);
                     else if (key == "replaceStartMenu")
                         _winKey.SetEnabled(val == "true");
@@ -774,6 +774,12 @@ public sealed class BridgeDispatcher
                         autoSubmitOverride = asEl.GetBoolean();
                     }
                     var (ok, message) = await _gemini.AskAsync(GetString(p, "prompt"), autoSubmitOverride, _hideLauncher);
+                    return new { ok, message };
+                }
+
+            case "gemini.voice":
+                {
+                    var (ok, message) = await _gemini.StartVoiceAsync(_hideLauncher);
                     return new { ok, message };
                 }
 

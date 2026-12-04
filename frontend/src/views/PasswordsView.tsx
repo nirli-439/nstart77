@@ -4,6 +4,7 @@ import { callBridge } from '../lib/bridge';
 import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import type { ActionItem } from '../components/ActionPanel';
 import { BitwardenSetupPanel } from '../components/BitwardenSetupPanel';
+import { notifyVaultChanged } from '../lib/rootExtras';
 import { installTool, onToolInstalled, toolStatusText, useRequiredTools, type ToolId } from '../lib/requiredTools';
 
 const PROVIDER_TOOL: Record<ProviderId, ToolId> = { bitwarden: 'bitwarden-cli', keepass: 'keepassxc' };
@@ -72,6 +73,7 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
     try {
       const st = await callBridge<ProviderStatus[]>('passwords.status');
       setProviders(Array.isArray(st) ? st : []);
+      notifyVaultChanged();
     } finally {
       setLoading(false);
     }
@@ -209,6 +211,7 @@ export const PasswordsView: React.FC<Props> = ({ query, selectedIndex, setSelect
   useEffect(() => {
     const common: ActionItem[] = [
       { id: 'refresh', title: 'Refresh', shortcut: ['Ctrl', 'R'], icon: <RefreshCw size={14} />, onSelect: () => loadStatus() },
+      { id: 'clear-index', title: 'Clear Password Search Index (names only; rebuilt on next unlock)', icon: <Lock size={14} />, onSelect: async () => { await callBridge('passwords.clearIndex'); notifyVaultChanged(); showToast('Password search index cleared'); } },
       ...(anyUnlocked ? [{ id: 'lock-all', title: 'Lock All Vaults', shortcut: ['Ctrl', 'L'], icon: <Lock size={14} />, onSelect: () => lock() }] : []),
     ];
     if (bwSetup) {

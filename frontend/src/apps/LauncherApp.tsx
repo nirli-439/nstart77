@@ -57,6 +57,7 @@ import { PasswordsView } from '../views/PasswordsView';
 import { ToolsView } from '../views/ToolsView';
 import { buildPasswordFallbackRow, buildPasswordRootRows, buildToolRootRows, usePasswordRootMatches } from '../lib/rootExtras';
 import { useRequiredTools } from '../lib/requiredTools';
+import { buildIndexRootRows, useRootIndex } from '../lib/rootIndex';
 import { WslView } from '../views/WslView';
 import { buildWslRootRows, useWslRootDistros } from '../lib/devLaunch';
 import { EnvExplorerView } from '../views/EnvExplorerView';
@@ -248,7 +249,7 @@ export const LauncherApp: React.FC = () => {
   const [quickTimers, setQuickTimers] = useState<QuickTimerItem[]>([]);
 
   // Inline argument prompt (Tab or Enter on parameterized command/quicklink)
-  const [inlinePrompt, setInlinePrompt] = useState<{ title: string; placeholder: string; onSubmit: (val: string) => void } | null>(null);
+  const [inlinePrompt, setInlinePrompt] = useState<{ title: string; placeholder: string; onSubmit: (val: string) => void; secret?: boolean } | null>(null);
   const [inlineArgVal, setInlineArgVal] = useState('');
 
   // Data
@@ -895,6 +896,29 @@ export const LauncherApp: React.FC = () => {
   const wslRootDistros = useWslRootDistros(extensionStates['wsl'] !== false);
   const pwRoot = usePasswordRootMatches(route === 'root' ? query : '', extensionStates['passwords'] !== false);
   const { tools: reqTools, install: reqInstall } = useRequiredTools();
+  // All-in-one search: SSH hosts, projects, open tasks and Docker containers in root results.
+  const rootIndex = useRootIndex({
+    ssh: extensionStates['ssh-hosts'] !== false,
+    projects: extensionStates['vscode-projects'] !== false,
+    tasks: extensionStates['tasks-calendar'] !== false,
+    containers: extensionStates['docker-wsl'] !== false,
+  });
+  /** Masked input in the search bar (e.g. master password to unlock a vault from root search). */
+  const askSecret = useCallback((title: string, placeholder: string) => new Promise<string | null>((resolve) => {
+    setInlineArgVal('');
+    setInlinePrompt({
+      title,
+      placeholder,
+      secret: true,
+      onSubmit: (val) => {
+        setInlinePrompt(null);
+        setInlineArgVal('');
+        resolve(val || null);
+        setTimeout(() => searchRef.current?.focus(), 20);
+      },
+    });
+    setTimeout(() => inlineArgRef.current?.focus(), 20);
+  }), []);
   const openPasswords = useCallback((term: string) => {
     setRoute('passwords');
     setQuery(term);
@@ -1157,8 +1181,9 @@ export const LauncherApp: React.FC = () => {
       all.push(...buildWslRootRows(q, wslRootDistros, showToast));
 
       // 3c. Password vault matches (when unlocked) and "Install <tool>" suggestions
-      if (extensionStates['passwords'] !== false) all.push(...buildPasswordRootRows(pwRoot, showToast, openPasswords, q));
+      if (extensionStates['passwords'] !== false) all.push(...buildPasswordRootRows(pwRoot, showToast, openPasswords, q, askSecret));
       all.push(...buildToolRootRows(q, reqTools, reqInstall, showToast));
+      all.push(...buildIndexRootRows(q, rootIndex, showToast));
 
       // 4. Snippets in Root Search
       for (const sn of snippets) {
@@ -1550,7 +1575,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex]);
 
   // Group root rows FIRST and derive flatRootRows in exact visual top-to-bottom order
   const { groupedRoot, flatRootRows } = useMemo(() => {
@@ -1888,6 +1913,9 @@ export const LauncherApp: React.FC = () => {
             <div className="ray-arg-pill" style={{ flex: 1, maxWidth: 'none' }}>
               <input
                 ref={inlineArgRef}
+                type={inlinePrompt.secret ? 'password' : 'text'}
+                autoComplete="off"
+                spellCheck={!inlinePrompt.secret}
                 value={inlineArgVal}
                 onChange={(e) => setInlineArgVal(e.target.value)}
                 placeholder={inlinePrompt.placeholder}

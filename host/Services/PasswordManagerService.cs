@@ -47,11 +47,61 @@ public sealed class PasswordManagerService
     {
         _db = db;
         _clipboard = clipboard;
+        _indexPath = Path.Combine(_db.DataDirectory, "vault_index.dat");
+        _ = Task.Run(LoadIndex);
         _autoLock = new System.Threading.Timer(_ =>
         {
             if (IsAnyUnlocked && DateTime.UtcNow - _lastActivity > TimeSpan.FromMinutes(AutoLockMinutes))
                 LockAll();
         }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+    }
+
+    // ── Search index (names / usernames / URLs only, never secrets) ───────
+    // Lets vault entries appear in root search while the vault is locked.
+    // Stored encrypted with Windows DPAPI (current user) and refreshed on every unlock.
+    private readonly string _indexPath;
+    private List<VaultItem> _indexItems = new();
+
+    private bool IndexEnabled => (_db.GetSetting("passwordsSearchIndex") ?? "true") != "false";
+
+    private void LoadIndex()
+    {
+        try
+        {
+            if (!IndexEnabled || !File.Exists(_indexPath)) return;
+            var plain = System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(_indexPath), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+            var items = JsonSerializer.Deserialize<List<VaultItem>>(plain) ?? new();
+            lock (_lock) _indexItems = items;
+        }
+        catch { /* unreadable index: rebuilt on next unlock */ }
+    }
+
+    private void SaveIndex()
+    {
+        try
+        {
+            if (!IndexEnabled) { ClearIndex(); return; }
+            List<VaultItem> meta;
+            lock (_lock)
+            {
+                // Keep entries of a provider that is currently locked; replace the unlocked ones.
+                var keep = _indexItems.Where(i => (i.Source == "bitwarden" && _bwSession == null) || (i.Source == "keepass" && _kpPassword == null));
+                meta = keep.Concat(_bwItems).Concat(_kpItems)
+                    .Select(i => new VaultItem { Id = i.Id, Source = i.Source, Name = i.Name, Username = i.Username, Url = i.Url, Folder = i.Folder, HasTotp = i.HasTotp })
+                    .ToList();
+                _indexItems = meta;
+            }
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(meta); // secrets are [JsonIgnore]
+            var enc = System.Security.Cryptography.ProtectedData.Protect(bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+            File.WriteAllBytes(_indexPath, enc);
+        }
+        catch { }
+    }
+
+    public void ClearIndex()
+    {
+        lock (_lock) _indexItems = new();
+        try { if (File.Exists(_indexPath)) File.Delete(_indexPath); } catch { }
     }
 
     private bool IsAnyUnlocked { get { lock (_lock) return _bwSession != null || _kpPassword != null; } }
@@ -61,6 +111,8 @@ public sealed class PasswordManagerService
 
     public sealed class VaultItem
     {
+        /// <summary>True when returned from the search index while its vault is locked.</summary>
+        public bool Locked { get; set; }
         public string Id { get; set; } = "";
         public string Source { get; set; } = "";      // bitwarden | keepass
         public string Name { get; set; } = "";
@@ -251,6 +303,7 @@ public sealed class PasswordManagerService
         var items = await LoadBitwardenItemsAsync(bw, session);
         if (items == null) return (false, "Unlocked, but could not read the vault");
         lock (_lock) { _bwSession = session; _bwItems = items; }
+        SaveIndex();
         Touch();
         return (true, $"{label} · {items.Count} items");
     }
@@ -355,6 +408,7 @@ public sealed class PasswordManagerService
 
         var items = ParseKeePassCsv(stdout);
         lock (_lock) { _kpPassword = masterPassword; _kpItems = items; }
+        SaveIndex();
         return (true, $"KeePass unlocked · {items.Count} entries");
     }
 
@@ -376,7 +430,7 @@ public sealed class PasswordManagerService
             var totp = Get(r, cTotp);
             items.Add(new VaultItem
             {
-                Id = $"kp:{i}",
+                Id = "kp:" + StableId(group, Get(r, cTitle), Get(r, cUser), i),
                 Source = "keepass",
                 Folder = group,
                 Name = Get(r, cTitle),
@@ -425,6 +479,7 @@ public sealed class PasswordManagerService
         var items = await LoadBitwardenItemsAsync(bw, session);
         if (items == null) return (false, "Sync failed");
         lock (_lock) _bwItems = items;
+        SaveIndex();
         return (true, $"Synced · {items.Count} items");
     }
 
@@ -433,9 +488,53 @@ public sealed class PasswordManagerService
     /// <summary>Cheap in-memory search for root results: never starts a CLI process.</summary>
     public (bool Unlocked, List<VaultItem> Items) RootSearch(string query, int limit = 6)
     {
-        bool unlocked; lock (_lock) unlocked = _bwSession != null || _kpPassword != null;
-        if (!unlocked || string.IsNullOrWhiteSpace(query) || query.Trim().Length < 2) return (unlocked, new());
-        return (true, Search(query, limit));
+        List<VaultItem> live, indexed;
+        bool unlocked;
+        lock (_lock)
+        {
+            unlocked = _bwSession != null || _kpPassword != null;
+            live = _bwItems.Concat(_kpItems).ToList();
+            indexed = _indexItems
+                .Where(i => (i.Source == "bitwarden" && _bwSession == null) || (i.Source == "keepass" && _kpPassword == null))
+                .Select(i => new VaultItem { Id = i.Id, Source = i.Source, Name = i.Name, Username = i.Username, Url = i.Url, Folder = i.Folder, HasTotp = i.HasTotp, Locked = true })
+                .ToList();
+        }
+        if (string.IsNullOrWhiteSpace(query) || query.Trim().Length < 2) return (unlocked, new());
+        // Root typing doesn't count as vault activity (doesn't postpone auto-lock).
+        return (unlocked, Rank(live.Concat(indexed), query, limit));
+    }
+
+    private static List<VaultItem> Rank(IEnumerable<VaultItem> all, string query, int limit)
+    {
+        var terms = query.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return all
+            .Select(i => (i, score: Score(i, terms)))
+            .Where(x => x.score > 0)
+            .OrderByDescending(x => x.score).ThenBy(x => x.i.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .Select(x => x.i)
+            .ToList();
+    }
+
+    private static string StableId(string group, string title, string user, int row)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes($"{group}\u001f{title}\u001f{user}"));
+        return Convert.ToHexString(bytes, 0, 8).ToLowerInvariant();
+    }
+
+    /// <summary>Unlocks the item's vault with the master password, then copies the field: one step from root search.</summary>
+    public async Task<(bool Ok, string Message)> UnlockAndCopyAsync(string id, string field, string masterPassword)
+    {
+        VaultItem? meta;
+        lock (_lock) meta = _indexItems.FirstOrDefault(i => i.Id == id);
+        var provider = meta?.Source ?? (id.StartsWith("kp:", StringComparison.Ordinal) ? "keepass" : "bitwarden");
+        if (Find(id) == null)
+        {
+            var (ok, msg) = await UnlockAsync(provider, masterPassword);
+            if (!ok) return (false, msg);
+        }
+        if (Find(id) == null) return (false, "Unlocked, but that entry no longer exists");
+        return await CopyFieldAsync(id, field);
     }
 
     public List<VaultItem> Search(string query, int limit = 80)

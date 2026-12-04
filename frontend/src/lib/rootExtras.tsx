@@ -29,6 +29,8 @@ export interface VaultMatch {
   url: string;
   folder: string;
   hasTotp: boolean;
+  /** From the encrypted search index while its vault is locked. */
+  locked?: boolean;
 }
 
 export interface PasswordRootState {
@@ -39,6 +41,13 @@ export interface PasswordRootState {
 /** Searches already-unlocked vaults (in memory on the host, no CLI calls) as you type. */
 export function usePasswordRootMatches(query: string, enabled: boolean): PasswordRootState {
   const [state, setState] = useState<PasswordRootState>({ unlocked: false, items: [] });
+  // Re-query after a vault is unlocked/locked so rows drop their lock badge.
+  const [rev, setRev] = useState(0);
+  useEffect(() => {
+    const bump = () => setRev((r) => r + 1);
+    window.addEventListener(VAULT_CHANGED, bump);
+    return () => window.removeEventListener(VAULT_CHANGED, bump);
+  }, []);
   useEffect(() => {
     const q = query.trim();
     if (!enabled || q.length < 2) {
@@ -58,9 +67,12 @@ export function usePasswordRootMatches(query: string, enabled: boolean): Passwor
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [query, enabled]);
+  }, [query, enabled, rev]);
   return state;
 }
+
+const VAULT_CHANGED = 'nstart77:vault-changed';
+export const notifyVaultChanged = () => window.dispatchEvent(new Event(VAULT_CHANGED));
 
 const vaultIcon = (source: string) => (
   <span className="ray-cmd-badge" style={{ background: source === 'keepass' ? 'linear-gradient(180deg,#6CAC4D,#3E7A2A)' : 'linear-gradient(180deg,#175DDC,#0E3F9E)' }}>
@@ -73,9 +85,21 @@ export function buildPasswordRootRows(
   showToast: (msg: string) => void,
   openPasswords: (term: string) => void,
   term: string,
+  askSecret: (title: string, placeholder: string) => Promise<string | null>,
 ): ExtraRootRow[] {
-  const copy = async (id: string, field: string) => {
-    const res = await callBridge<{ ok: boolean; message: string }>('passwords.copy', { id, field });
+  /** Copies a field; for a locked entry, asks for the master password right in the search bar first. */
+  const copy = async (it: VaultMatch, field: string) => {
+    if (it.locked) {
+      const vault = it.source === 'keepass' ? 'KeePass' : 'Bitwarden';
+      const pw = await askSecret(`Unlock ${vault}`, `${vault} master password, then Enter to copy`);
+      if (!pw) return;
+      showToast(`Unlocking ${vault}...`);
+      const res = await callBridge<{ ok: boolean; message: string }>('passwords.unlockAndCopy', { id: it.id, field, password: pw });
+      if (res?.message) showToast(res.message);
+      notifyVaultChanged();
+      return;
+    }
+    const res = await callBridge<{ ok: boolean; message: string }>('passwords.copy', { id: it.id, field });
     if (res?.message) showToast(res.message);
   };
   return matches.items.map((it, i) => ({
@@ -83,14 +107,14 @@ export function buildPasswordRootRows(
     title: it.name || '(untitled)',
     subtitle: [it.username, it.url.replace(/^https?:\/\//i, '').replace(/\/.*$/, '')].filter(Boolean).join(' · '),
     section: 'Passwords',
-    tag: it.source === 'keepass' ? 'KeePass' : 'Bitwarden',
+    tag: `${it.locked ? '🔒 ' : ''}${it.source === 'keepass' ? 'KeePass' : 'Bitwarden'}`,
     score: 220 - i,
     icon: vaultIcon(it.source),
-    primaryLabel: 'Copy Password',
-    onExecute: () => copy(it.id, 'password'),
+    primaryLabel: it.locked ? 'Unlock & Copy Password' : 'Copy Password',
+    onExecute: () => copy(it, 'password'),
     extraActions: [
-      { id: 'vault-user', title: 'Copy Username', shortcut: ['Ctrl', 'U'], onSelect: () => copy(it.id, 'username') },
-      ...(it.hasTotp ? [{ id: 'vault-totp', title: 'Copy One-Time Code', shortcut: ['Ctrl', 'T'], onSelect: () => copy(it.id, 'totp') }] : []),
+      { id: 'vault-user', title: 'Copy Username', shortcut: ['Ctrl', 'U'], onSelect: () => copy(it, 'username') },
+      ...(it.hasTotp ? [{ id: 'vault-totp', title: 'Copy One-Time Code', shortcut: ['Ctrl', 'T'], onSelect: () => copy(it, 'totp') }] : []),
       ...(it.url ? [{ id: 'vault-open', title: 'Open Website', shortcut: ['Ctrl', 'O'], onSelect: () => callBridge('quicklinks.open', { url: /^https?:/i.test(it.url) ? it.url : `https://${it.url}` }) }] : []),
       { id: 'vault-view', title: 'Open in Passwords', shortcut: ['Ctrl', 'Enter'], onSelect: () => openPasswords(term) },
     ],

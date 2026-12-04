@@ -937,6 +937,16 @@ public sealed class BridgeDispatcher
                     return new { ok, message };
                 }
 
+            case "passwords.unlockAndCopy":
+                {
+                    var (ok, message) = await Passwords.UnlockAndCopyAsync(GetString(p, "id") ?? "", GetString(p, "field") ?? "password", GetString(p, "password") ?? "");
+                    return new { ok, message };
+                }
+
+            case "passwords.clearIndex":
+                Passwords.ClearIndex();
+                return true;
+
             case "passwords.useSession":
                 {
                     var (ok, message) = await Passwords.UseSessionKeyAsync(GetString(p, "session") ?? "");
@@ -973,7 +983,6 @@ public sealed class BridgeDispatcher
 
             case "passwords.rootSearch":
                 {
-                    if (_passwordsSvc == null) return new { unlocked = false, items = new List<PasswordManagerService.VaultItem>() };
                     var (unlocked, items) = Passwords.RootSearch(GetString(p, "query") ?? "");
                     return new { unlocked, items };
                 }

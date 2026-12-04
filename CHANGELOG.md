@@ -3,6 +3,14 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.21.0] - 2026-12-04
+
+### Added
+- **All-in-one search: no menus needed.**
+  - **Password entries are always in main search, even while the vault is locked.** nstart77 keeps a search index of entry names, usernames and sites (never passwords or 2FA secrets), encrypted to your Windows account with DPAPI and refreshed on every unlock.
+  - Pick a locked entry (🔒) and a masked master-password field appears right in the search bar: **Enter unlocks and copies** in one step. Clear the index anytime from Passwords → *Clear Password Search Index*.
+  - **SSH hosts** (`Enter` connects), **projects** (`Enter` opens in VS Code; `Alt+C`/`Alt+X`/`Alt+G` open Claude Code / Codex / Gemini CLI), **open tasks** (`Enter` marks done) and **Docker containers** (`Enter` opens a shell or starts the container) now show in main results. They refresh in the background.
+
 ## [1.20.0] - 2026-12-04
 
 ### Added
@@ -122,6 +130,7 @@ Release notes for 1.0.0 – 1.15.0 are on the [GitHub Releases page](https://git
 [1.1.0](https://github.com/nirli-439/nstart77/releases/tag/v1.1.0) ·
 [1.0.0](https://github.com/nirli-439/nstart77/releases/tag/v1.0.0) (2026-11-27)
 
+[1.21.0]: https://github.com/nirli-439/nstart77/compare/v1.20.0...v1.21.0
 [1.20.0]: https://github.com/nirli-439/nstart77/compare/v1.19.0...v1.20.0
 [1.19.0]: https://github.com/nirli-439/nstart77/compare/v1.18.0...v1.19.0
 [1.18.0]: https://github.com/nirli-439/nstart77/compare/v1.17.0...v1.18.0

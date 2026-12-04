@@ -75,6 +75,7 @@ import { findScope, settingOn } from '../lib/searchBar';
 import { buildSearchBarFallbackRows, buildSearchBarTopRows, searchBarFallbackLead, usePathProbe } from '../lib/searchBarRows';
 import { useSearchBarController } from '../lib/searchBarController';
 import { SearchBarField } from '../components/SearchBarField';
+import { greetingFor } from '../lib/greeting';
 
 interface RootRow {
   id: string;
@@ -2430,6 +2431,18 @@ export const LauncherApp: React.FC = () => {
                 </>
               )}
 
+              {/* Personal greeting above Suggested (only with a name set; never in compact mode) */}
+              {query.trim() === '' && !calcResult && !isCompact && settings.compactMode !== 'true' && (groupedRoot[0]?.section === 'Suggested' || groupedRoot[0]?.section === 'Recent') && (() => {
+                const g = greetingFor(settings.userName);
+                return g ? (
+                  <div
+                    dir={g.rtl ? 'rtl' : 'ltr'}
+                    style={{ padding: '8px 14px 0', fontSize: 12.5, fontWeight: 500, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                  >
+                    {g.text}
+                  </div>
+                ) : null;
+              })()}
               {groupedRoot.map((grp) => (
                 <div key={grp.section}>
                   <div className="ray-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

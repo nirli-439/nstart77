@@ -17,6 +17,7 @@ import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '.
 import { LookAndFeelSettings } from '../components/LookAndFeelSettings';
 import { SearchBarSettings } from '../components/SearchBarSettings';
 import { CURRENCY_CATALOG, DEFAULT_CURRENCIES, getEffectiveRate, parseCurrenciesSetting } from '../lib/calculator';
+import { sanitizeName, USER_NAME_MAX } from '../lib/greeting';
 import { PERSONAL_COMMANDS, PersonalCommandDef } from '../data/commands';
 
 type NavId =
@@ -771,6 +772,28 @@ export const SettingsApp: React.FC = () => {
                   </Row>
                   <Row title="Nova Reads Notifications Aloud" desc="Off by default. When on, Nova also speaks notifications using the Windows voice">
                     <Toggle checked={settings.tipsVoice === 'true'} onChange={(v) => updateSetting('tipsVoice', String(v))} />
+                  </Row>
+                  <Row title="Your Name" desc="Nova greets you by name now and then. Leave empty to stay anonymous">
+                    <input
+                      key={settings.userName ?? ''}
+                      className="ray-input"
+                      style={{ width: 180 }}
+                      dir="auto"
+                      maxLength={USER_NAME_MAX}
+                      placeholder="Your name"
+                      defaultValue={sanitizeName(settings.userName)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                      onBlur={(e) => {
+                        const name = sanitizeName(e.target.value);
+                        if (name !== sanitizeName(settings.userName)) {
+                          updateSetting('userName', name);
+                          updateSetting('userNameAsked', 'true');
+                        } else e.target.value = name;
+                      }}
+                    />
+                  </Row>
+                  <Row title="Nova Personality" desc="Small talk, day-aware remarks and little celebrations (first uses, streaks, launch milestones). Respects tip snooze">
+                    <Toggle checked={settings.novaPersonality !== 'false'} onChange={(v) => updateSetting('novaPersonality', String(v))} />
                   </Row>
                   <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">
                     <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />

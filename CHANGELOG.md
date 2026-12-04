@@ -3,6 +3,22 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.25.0] - 2026-12-04
+
+### Added
+- **Gemini voice with Alt+H.** Press **Alt+H** anywhere: the Gemini app comes forward and its microphone turns on, so you can just speak your prompt. Press Alt+H again to stop.
+  - If the mic can't be turned on automatically, nstart77 clicks into Gemini's prompt and starts Windows voice typing instead, and Nova tells you what happened.
+  - If the Gemini app isn't installed, gemini.google.com opens and Nova asks you to click the mic.
+  - Also available as **Gemini Voice Assistant** in search.
+  - Change or turn off the hotkey in Settings → Gemini Desktop → Voice Assistant, which also has a *Start Voice* test button.
+  - Note: Google hasn't released Gemini Live (spoken conversation) for Windows; this uses Gemini's voice dictation.
+
+### Changed
+- README is now feature-first, with fresh screenshots of the real interface.
+
+### Fixed
+- The weather answer showed its emoji twice.
+
 ## [1.24.1] - 2026-12-04
 
 ### Fixed

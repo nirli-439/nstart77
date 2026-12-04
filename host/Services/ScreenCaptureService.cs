@@ -104,9 +104,11 @@ public sealed class ScreenCaptureService
                 {
                     if (!string.IsNullOrWhiteSpace(text))
                         Clipboard.SetText(text);
+                    CapturePreviewWindow.ReadSetting = _db.GetSetting;
                     var hud = new CapturePreviewWindow(
                         fullPath, w, h, _clipboard,
-                        string.IsNullOrWhiteSpace(text) ? "OCR: No text found" : $"OCR Copied ({text.Length} chars)");
+                        string.IsNullOrWhiteSpace(text) ? "OCR: No text found" : $"OCR Copied ({text.Length} chars)",
+                        new System.Drawing.Rectangle(x, y, w, h));
                     hud.Show();
                 });
             });
@@ -121,7 +123,8 @@ public sealed class ScreenCaptureService
         {
             System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
             {
-                var hud = new CapturePreviewWindow(fullPath, w, h, _clipboard);
+                CapturePreviewWindow.ReadSetting = _db.GetSetting;
+                var hud = new CapturePreviewWindow(fullPath, w, h, _clipboard, null, new System.Drawing.Rectangle(x, y, w, h));
                 hud.Show();
             });
         }

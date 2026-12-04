@@ -82,7 +82,7 @@
                         <Ellipse Fill="#CC16161B" />
                         <Ellipse Stroke="#33FFFFFF" StrokeThickness="2.5" Margin="1.5" />
                         <Path x:Name="RingArc" Stroke="#60A5FA" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                        <TextBlock x:Name="RingText" Text="30" Foreground="#E4E4E7" FontSize="9" FontWeight="SemiBold"
+                        <TextBlock x:Name="RingText" Text="10" Foreground="#E4E4E7" FontSize="9" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                 </Grid>
@@ -94,14 +94,15 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <!-- Only the essentials: Mark, Copy, Delete (+ Close on the right). Other actions stay on hotkeys. -->
                 <StackPanel Orientation="Horizontal">
-                    <Button x:Name="MarkBtn" Style="{StaticResource HudIcon}" Content="✏️" Background="#36FF6363" BorderBrush="#55FF6363" Click="Mark_Click" ToolTip="Edit / annotate  (E or Enter)" />
-                    <Button x:Name="CopyBtn" Style="{StaticResource HudIcon}" Content="📋" Click="Copy_Click" ToolTip="Copy image  (Ctrl+C)" />
-                    <Button x:Name="OcrBtn" Style="{StaticResource HudIcon}" Content="🔤" Background="#2E10B981" BorderBrush="#4D10B981" Click="Ocr_Click" ToolTip="Copy text with OCR  (T)" />
-                    <Button x:Name="SaveBtn" Style="{StaticResource HudIcon}" Content="💾" Click="Save_Click" ToolTip="Save to Pictures\Screenshots  (Ctrl+S)" />
-                    <Button x:Name="OpenBtn" Style="{StaticResource HudIcon}" Content="↗" Click="Open_Click" ToolTip="Open in default viewer  (O)" />
-                    <Button x:Name="PinBtn" Style="{StaticResource HudIcon}" Content="📌" Opacity="0.65" Click="Pin_Click" ToolTip="Pin (stop auto-close)  (P)" />
-                    <Button x:Name="DeleteBtn" Style="{StaticResource HudIcon}" Content="🗑️" Background="#2CEF4444" BorderBrush="#4DEF4444" Click="Delete_Click" ToolTip="Delete screenshot  (Del)" />
+                    <Button x:Name="MarkBtn" Style="{StaticResource HudIcon}" Width="64" Background="#36FF6363" BorderBrush="#55FF6363" Click="Mark_Click" ToolTip="Draw, arrow, highlight, text, redact  (E or Enter)">
+                        <TextBlock Text="✏️ Mark" FontSize="11.5" />
+                    </Button>
+                    <Button x:Name="CopyBtn" Style="{StaticResource HudIcon}" Width="64" Click="Copy_Click" ToolTip="Copy image  (Ctrl+C)">
+                        <TextBlock x:Name="CopyLabel" Text="📋 Copy" FontSize="11.5" />
+                    </Button>
+                    <Button x:Name="DeleteBtn" Style="{StaticResource HudIcon}" Width="34" Content="🗑️" Background="#2CEF4444" BorderBrush="#4DEF4444" Click="Delete_Click" ToolTip="Delete screenshot  (Del)" />
                 </StackPanel>
                 <Button Grid.Column="1" Style="{StaticResource HudIcon}" Content="✕" Margin="0" Click="Close_Click" ToolTip="Close  (Esc)" />
             </Grid>

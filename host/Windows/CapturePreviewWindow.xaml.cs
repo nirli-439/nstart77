@@ -22,11 +22,14 @@ namespace RaycastPersonal.Windows;
 /// </summary>
 public partial class CapturePreviewWindow : Window
 {
-    private const double AutoCloseSeconds = 30;
+    private const double AutoCloseSeconds = 10;
     private const double ScreenMargin = 12;
 
     // Only one HUD at a time: a new capture replaces the previous preview.
     private static CapturePreviewWindow? _current;
+
+    /// <summary>Settings reader, set by ScreenCaptureService (captureEffects / captureSound).</summary>
+    public static Func<string, string?>? ReadSetting { get; set; }
 
     private readonly string _imagePath;
     private readonly ClipboardMonitorService _clipboard;
@@ -36,11 +39,14 @@ public partial class CapturePreviewWindow : Window
     private bool _hovered;
     private bool _closing;
     private Point? _pressPoint;
+    private readonly System.Drawing.Rectangle? _sourceRect;
+    private bool _ocrBusy;
 
-    public CapturePreviewWindow(string imagePath, int width, int height, ClipboardMonitorService clipboard, string? statusBadge = null)
+    public CapturePreviewWindow(string imagePath, int width, int height, ClipboardMonitorService clipboard, string? statusBadge = null, System.Drawing.Rectangle? sourceRect = null)
     {
         InitializeComponent();
         _imagePath = imagePath;
+        _sourceRect = sourceRect;
         _clipboard = clipboard;
 
         var bmp = new BitmapImage();
@@ -71,11 +77,49 @@ public partial class CapturePreviewWindow : Window
     {
         PositionNearClock();
         UpdateCountdown();
+        var effects = (ReadSetting?.Invoke("captureEffects") ?? "true") != "false";
+        var sound = (ReadSetting?.Invoke("captureSound") ?? "true") != "false";
+        if (sound) CaptureEffects.PlayShutter();
+
+        if (effects && _sourceRect is { } src && PreviewImg.Source is BitmapSource bmp)
+        {
+            // Flash the captured area, then shrink the image from there into the thumbnail.
+            UpdateLayout();
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var from = new Rect(src.X / dpi.DpiScaleX, src.Y / dpi.DpiScaleY, src.Width / dpi.DpiScaleX, src.Height / dpi.DpiScaleY);
+            var to = ThumbImageRect(bmp);
+            CaptureEffects.Flash(from);
+            CaptureEffects.FlyTo(bmp, from, to, Reveal);
+        }
+        else
+        {
+            Reveal();
+        }
+    }
+
+    /// <summary>Fades the HUD in and starts the countdown.</summary>
+    private void Reveal()
+    {
+        if (_closing) return;
         _elapsed.Start();
         _tick.Start();
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
         Activate();
         Focus();
+    }
+
+    /// <summary>Where the image is drawn inside the thumbnail (uniform fit), in screen DIPs.</summary>
+    private Rect ThumbImageRect(BitmapSource bmp)
+    {
+        var tw = Thumb.ActualWidth;
+        var th = Thumb.ActualHeight;
+        var topLeft = Thumb.TranslatePoint(new Point(0, 0), this);
+        var originX = Left + topLeft.X;
+        var originY = Top + topLeft.Y;
+        var s = Math.Min(tw / Math.Max(1, bmp.Width), th / Math.Max(1, bmp.Height));
+        var w = bmp.Width * s;
+        var h = bmp.Height * s;
+        return new Rect(originX + (tw - w) / 2, originY + (th - h) / 2, w, h);
     }
 
     /// <summary>
@@ -212,7 +256,6 @@ public partial class CapturePreviewWindow : Window
     private void Pin_Click(object sender, RoutedEventArgs e)
     {
         _pinned = !_pinned;
-        PinBtn.Opacity = _pinned ? 1.0 : 0.65;
         MetaText.Text = _pinned ? "Pinned · won't auto-close" : "Unpinned";
         RefreshTimerState();
     }
@@ -223,15 +266,15 @@ public partial class CapturePreviewWindow : Window
         {
             _clipboard.SuppressNextUpdate();
             Clipboard.SetImage(bs);
-            CopyBtn.Content = "✓";
+            CopyLabel.Text = "✓ Copied";
             MetaText.Text = "Image copied";
         }
     }
 
     private async void Ocr_Click(object sender, RoutedEventArgs e)
     {
-        if (!OcrBtn.IsEnabled) return;
-        OcrBtn.IsEnabled = false;
+        if (_ocrBusy) return;
+        _ocrBusy = true;
         MetaText.Text = "Reading text...";
         try
         {
@@ -239,7 +282,6 @@ public partial class CapturePreviewWindow : Window
             if (!string.IsNullOrWhiteSpace(text))
             {
                 Clipboard.SetText(text);
-                OcrBtn.Content = "✓";
                 MetaText.Text = $"Text copied ({text.Length} chars)";
             }
             else
@@ -253,7 +295,7 @@ public partial class CapturePreviewWindow : Window
         }
         finally
         {
-            OcrBtn.IsEnabled = true;
+            _ocrBusy = false;
         }
     }
 
@@ -263,7 +305,6 @@ public partial class CapturePreviewWindow : Window
         Directory.CreateDirectory(pics);
         var dst = Path.Combine(pics, Path.GetFileName(_imagePath));
         File.Copy(_imagePath, dst, overwrite: true);
-        SaveBtn.Content = "✓";
         MetaText.Text = "Saved to Pictures\\Screenshots";
     }
 

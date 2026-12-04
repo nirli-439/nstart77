@@ -1105,6 +1105,30 @@ public sealed class BridgeDispatcher
                     return new { ok, message };
                 }
 
+            // Smart answers in root search (SmartAnswerService.cs)
+            case "smart.weather":
+                return await SmartAnswerService.WeatherAsync(GetStringList(p, "names", "city"), GetString(p, "lang") ?? "en");
+
+            case "smart.geocode":
+                return await SmartAnswerService.GeocodeForBridgeAsync(GetStringList(p, "names", "name"), GetString(p, "lang") ?? "en");
+
+            case "smart.ask":
+                return await SmartAnswerService.AskAsync(
+                    GetString(p, "cli") ?? "claude",
+                    GetString(p, "prompt") ?? "",
+                    GetString(p, "requestId") ?? "",
+                    GetInt(p, "timeoutSeconds", 60));
+
+            case "smart.cancel":
+                return SmartAnswerService.Cancel(GetString(p, "requestId") ?? "");
+
+            case "smart.continueInTerminal":
+                {
+                    var (ok, message) = await Task.Run(() => SmartAnswerService.ContinueInTerminal(GetString(p, "cli") ?? "claude"));
+                    if (ok) System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return new { ok, message };
+                }
+
             // SSH Quick Connect
             case "ssh.list":
                 return await Task.Run(() => DevOpsHelper.ListSshHosts());
@@ -1598,6 +1622,21 @@ public sealed class BridgeDispatcher
     {
         if (!p.HasValue) return default;
         return JsonSerializer.Deserialize<T>(p.Value.GetRawText(), JsonOpts);
+    }
+
+    /// <summary>String array param `arrayName`, falling back to a single string param `singleName`.</summary>
+    private static List<string> GetStringList(JsonElement? p, string arrayName, string singleName)
+    {
+        var list = new List<string>();
+        if (p.HasValue && p.Value.ValueKind == JsonValueKind.Object &&
+            p.Value.TryGetProperty(arrayName, out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in arr.EnumerateArray())
+                if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString())) list.Add(item.GetString()!);
+        }
+        var single = GetString(p, singleName);
+        if (!string.IsNullOrWhiteSpace(single)) list.Add(single);
+        return list;
     }
 
     private static int[] GetIntArray(JsonElement? p, string name)

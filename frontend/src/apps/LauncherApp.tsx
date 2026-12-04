@@ -68,6 +68,7 @@ import { AppPacksView } from '../views/AppPacksView';
 import { AiCommandsView } from '../views/AiCommandsView';
 import { buildAiRootRows, runRootAiCommand, setAiSettingsSnapshot } from '../lib/aiRootIntegration';
 import { formatUsedAgo, rankSuggestions, recentUses } from '../lib/suggestions';
+import { evaluateSmartCalc, useSmartAnswers } from '../lib/smartAnswers';
 
 interface RootRow {
   id: string;
@@ -899,18 +900,21 @@ export const LauncherApp: React.FC = () => {
     [settings.calculatorCurrencies]
   );
 
+  const evalCalc = useCallback(
+    (expr: string) =>
+      evaluateCalculator(expr, settings.timeFormat === '12h' ? '12h' : '24h', {
+        currencies: configuredCurrencies,
+        defaultTarget: settings.defaultCurrency,
+        liveRates: currencyRates?.rates,
+        ratesUpdatedAt: currencyRates?.updatedAt,
+        ratesSource: currencyRates?.source,
+      }),
+    [settings.timeFormat, configuredCurrencies, settings.defaultCurrency, currencyRates]
+  );
+  // Smart answers: Hebrew / natural-language phrasing falls back to a normalized calculator query.
   const calcResult = useMemo(
-    () =>
-      route === 'root'
-        ? evaluateCalculator(query, settings.timeFormat === '12h' ? '12h' : '24h', {
-            currencies: configuredCurrencies,
-            defaultTarget: settings.defaultCurrency,
-            liveRates: currencyRates?.rates,
-            ratesUpdatedAt: currencyRates?.updatedAt,
-            ratesSource: currencyRates?.source,
-          })
-        : null,
-    [route, query, settings.timeFormat, configuredCurrencies, settings.defaultCurrency, currencyRates]
+    () => (route === 'root' ? evaluateSmartCalc(query, evalCalc) : null),
+    [route, query, evalCalc]
   );
 
   const wslRootDistros = useWslRootDistros(extensionStates['wsl'] !== false);
@@ -1640,10 +1644,20 @@ export const LauncherApp: React.FC = () => {
     return trimmed;
   }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, games, quicklinks, snippets, scripts, notes, settings.showGeminiInRoot, settings.aiCustomCommands, settings.compactMode, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex]);
 
+  // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
+  const smart = useSmartAnswers({
+    query: route === 'root' ? query : '',
+    settings,
+    calcActive: Boolean(calcResult),
+    baseRows: rootItems,
+    evalCalc,
+    showToast,
+  });
+
   // Group root rows FIRST and derive flatRootRows in exact visual top-to-bottom order
   const { groupedRoot, flatRootRows } = useMemo(() => {
     const groups: { section: string; items: { row: RootRow; flatIdx: number }[] }[] = [];
-    for (const row of rootItems) {
+    for (const row of [...smart.topRows, ...rootItems, ...smart.bottomRows] as RootRow[]) {
       let grp = groups.find((g) => g.section === row.section);
       if (!grp) {
         grp = { section: row.section, items: [] };
@@ -1660,7 +1674,7 @@ export const LauncherApp: React.FC = () => {
       }
     }
     return { groupedRoot: groups, flatRootRows: flat };
-  }, [rootItems, calcResult]);
+  }, [rootItems, calcResult, smart.topRows, smart.bottomRows]);
 
   // Offset index 0 for calculator card when present
   const totalRootCount = flatRootRows.length + (calcResult ? 1 : 0);
@@ -2280,6 +2294,7 @@ export const LauncherApp: React.FC = () => {
 
           {route === 'root' && (
             <div className="ray-scroll">
+              {smart.panel}
               {calcResult && (
                 <>
                   <div className="ray-section-title">
@@ -2373,10 +2388,10 @@ export const LauncherApp: React.FC = () => {
                     >
                       <div className="ray-row-icon">{row.icon}</div>
                       <div className="ray-row-main">
-                        <span className="ray-row-title">
+                        <span className="ray-row-title" dir="auto">
                           <HighlightText text={row.title} indices={row.indices} />
                         </span>
-                        {row.subtitle && <span className="ray-row-subtitle">{row.subtitle}</span>}
+                        {row.subtitle && <span className="ray-row-subtitle" dir="auto">{row.subtitle}</span>}
                         {row.hint && <span className="ray-row-hint">{row.hint}</span>}
                         <RowDetail info={rowDetails.get(row.id)} />
                       </div>

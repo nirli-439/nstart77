@@ -251,6 +251,14 @@ public partial class App : Application
         _tips.SettingChanged += (key, value) => BroadcastEvent("settings:changed", new { key, value, all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
         if (!IsTempSmokeRun()) _tips.Start();
 
+        // Downloads Stack: default companion app, installed/adopted in the background ~20s after launch.
+        try
+        {
+            DownloadsStackService.Current ??= new DownloadsStackService(_db, BroadcastEvent);
+            if (!IsTempSmokeRun()) DownloadsStackService.Current.StartBackground(TimeSpan.FromSeconds(20));
+        }
+        catch (Exception dsx) { LogError("DownloadsStack", dsx); }
+
         SetupTrayIcon();
 
         // Sync Windows autorun on boot when running from a non-temporary location

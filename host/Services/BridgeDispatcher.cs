@@ -902,6 +902,52 @@ public sealed class BridgeDispatcher
                     return true;
                 }
 
+            // Downloads Stack (default companion app, DownloadsStackService.cs)
+            case "downloadsStack.status":
+                {
+                    var ds = DownloadsStackService.Current ??= new DownloadsStackService(_db, _broadcastEvent);
+                    if (GetBool(p, "checkUpdate")) await ds.CheckForUpdateAsync(auto: false);
+                    var active = _hotkeys.CurrentStatus.ActiveLauncherHotkey;
+                    return await Task.Run(() => ds.GetStatus(new[] { ("Launcher hotkey (active)", active ?? "") }));
+                }
+
+            case "downloadsStack.install":
+                {
+                    var ds = DownloadsStackService.Current ??= new DownloadsStackService(_db, _broadcastEvent);
+                    var (ok, message) = await ds.InstallOrUpdateAsync(userInitiated: true);
+                    return new { ok, message };
+                }
+
+            case "downloadsStack.checkUpdate":
+                {
+                    var ds = DownloadsStackService.Current ??= new DownloadsStackService(_db, _broadcastEvent);
+                    var (ok, message) = await ds.CheckForUpdateAsync(auto: false);
+                    return new { ok, message };
+                }
+
+            case "downloadsStack.uninstall":
+                {
+                    var ds = DownloadsStackService.Current ??= new DownloadsStackService(_db, _broadcastEvent);
+                    var (ok, message) = await Task.Run(() => ds.Uninstall());
+                    return new { ok, message };
+                }
+
+            case "downloadsStack.open":
+                {
+                    var ds = DownloadsStackService.Current ??= new DownloadsStackService(_db, _broadcastEvent);
+                    _hideLauncher();
+                    var (ok, message) = ds.Toggle();
+                    return new { ok, message };
+                }
+
+            case "downloadsStack.pin":
+                {
+                    var ds = DownloadsStackService.Current ??= new DownloadsStackService(_db, _broadcastEvent);
+                    _hideLauncher();
+                    var (ok, pinned, message) = await Task.Run(() => ds.PinFlow());
+                    return new { ok, pinned, manual = !ok, message };
+                }
+
             // Herdr (terminal workspaces for AI coding agents)
             case "herdr.status":
                 return await Task.Run(() => Herdr.GetStatus());

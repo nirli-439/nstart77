@@ -60,6 +60,7 @@ import { buildPasswordFallbackRow, buildPasswordRootRows, buildToolRootRows, use
 import { useRequiredTools } from '../lib/requiredTools';
 import { buildIndexRootRows, useRootIndex } from '../lib/rootIndex';
 import { buildHerdrRootRows, useHerdr } from '../lib/herdr';
+import { buildDownloadsStackRootRows, useDownloadsStack } from '../lib/downloadsStack';
 import { WslView } from '../views/WslView';
 import { buildWslRootRows, useWslRootDistros } from '../lib/devLaunch';
 import { EnvExplorerView } from '../views/EnvExplorerView';
@@ -970,6 +971,8 @@ export const LauncherApp: React.FC = () => {
   });
   // Herdr spaces & agents in root search (lib/herdr.tsx).
   const herdr = useHerdr(settings.herdrEnabled !== 'false');
+  // Downloads Stack (companion app): toggle / install / pin from root search (lib/downloadsStack.tsx).
+  const downloadsStack = useDownloadsStack();
   /** Masked input in the search bar (e.g. master password to unlock a vault from root search). */
   const askSecret = useCallback((title: string, placeholder: string, secret = true) => new Promise<string | null>((resolve) => {
     setInlineArgVal('');
@@ -1283,6 +1286,7 @@ export const LauncherApp: React.FC = () => {
       if (q) sink.push(...buildToolRootRows(q, reqTools, reqInstall, showToast));
       sink.push(...buildIndexRootRows(q, rootIndex, showToast, !q));
       sink.push(...buildHerdrRootRows(q, herdr, { settings, showToast, askText: (t, p) => askSecret(t, p, false) }));
+      sink.push(...buildDownloadsStackRootRows(q, downloadsStack, { settings, showToast }));
 
       // 4. Snippets in Root Search
       for (const sn of snippets) {
@@ -1730,7 +1734,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({

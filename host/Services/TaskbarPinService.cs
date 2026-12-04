@@ -59,6 +59,9 @@ public static class TaskbarPinService
         return ShellIsPinned(ParsingName(path));
     }
 
+    /// <summary>Public pinned check for one exe / AppsFolder path (runs the shell query on an STA thread).</summary>
+    public static bool IsPathPinned(string path, string? args) => RunSta(() => IsPinned(path, args));
+
     private static Snapshot TakeSnapshot()
     {
         var snap = new Snapshot();

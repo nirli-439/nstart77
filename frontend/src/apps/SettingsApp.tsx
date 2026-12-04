@@ -12,6 +12,7 @@ import {
 } from '../lib/bridge';
 import { AiSettingsSection } from '../components/AiSettingsSection';
 import { HerdrSettingsSection } from '../components/HerdrSettingsSection';
+import { DownloadsStackSettingsSection } from '../components/DownloadsStackSettingsSection';
 import { DictationSettingsSection } from '../components/DictationSettingsSection';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
 import { LookAndFeelSettings } from '../components/LookAndFeelSettings';
@@ -38,6 +39,7 @@ type NavId =
   | 'file-search'
   | 'gemini'
   | 'herdr'
+  | 'downloads-stack'
   | 'google-drive'
   | 'games'
   | 'navigation'
@@ -93,6 +95,7 @@ const NAV_ITEMS: NavDef[] = [
   { id: 'emoji', label: 'Emoji & Symbols', section: 'ext', iconBg: 'linear-gradient(180deg, #EC4899, #BE185D)', keywords: ['skin tone', 'unicode'], renderIcon: () => <Smile size={12} color="#fff" /> },
   { id: 'file-search', label: 'File Search', section: 'ext', iconBg: 'linear-gradient(180deg, #60A5FA, #2563EB)', keywords: ['folders', 'scopes', 'index', 'ignore', 'exclude', 'ignored folders'], renderIcon: () => <FolderSearch size={12} color="#fff" /> },
   { id: 'gemini', label: 'Gemini Desktop', section: 'ext', iconBg: 'linear-gradient(135deg, #4285F4, #8B5CF6, #EC4899)', keywords: ['gemini', 'google', 'popup', 'desktop', 'ask', 'chat', 'ai', 'chatgpt', 'claude', 'ai commands'], renderIcon: () => <Sparkles size={12} color="#fff" /> },
+  { id: 'downloads-stack', label: 'Downloads Stack', section: 'ext', iconBg: 'linear-gradient(180deg, #38BDF8, #0369A1)', keywords: ['downloads', 'download', 'stack', 'downloads stack', 'recent downloads', 'ctrl+alt+d', 'taskbar', 'pin'], renderIcon: () => <Download size={12} color="#fff" /> },
   { id: 'herdr', label: 'Herdr', section: 'ext', iconBg: 'linear-gradient(180deg, #A16207, #713F12)', keywords: ['herdr', 'agents', 'claude code', 'codex', 'spaces', 'workspace', 'terminal', 'prompt'], renderIcon: () => <Terminal size={12} color="#fff" /> },
   { id: 'google-drive', label: 'Google Drive', section: 'ext', extensionId: 'google-drive', iconBg: 'linear-gradient(180deg, #34A853, #137333)', keywords: ['gdrive', 'google drive', 'sync', 'cloud', 'docs', 'sheets', 'ignore', 'exclude', 'ignored folders'], renderIcon: () => <HardDrive size={12} color="#fff" /> },
   { id: 'games', label: 'Games', section: 'ext', extensionId: 'games', iconBg: 'linear-gradient(180deg, #475569, #1E293B)', keywords: ['steam', 'epic'], renderIcon: () => <Gamepad2 size={12} color="#fff" /> },
@@ -2414,6 +2417,7 @@ export const SettingsApp: React.FC = () => {
               </>
             )}
             {nav === 'herdr' && <HerdrSettingsSection settings={settings} updateSetting={updateSetting} flash={flash} />}
+            {nav === 'downloads-stack' && <DownloadsStackSettingsSection settings={settings} updateSetting={updateSetting} flash={flash} />}
             {nav === 'dictation' && (
               <DictationSettingsSection settings={settings} updateSetting={updateSetting} flash={flash} hotkeyStatus={hotkeyStatus} HotkeyInput={HotkeyInput} />
             )}

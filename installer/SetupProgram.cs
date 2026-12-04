@@ -44,7 +44,7 @@ namespace NStart77Setup
                 string dir = string.IsNullOrEmpty(overrideDir) ? GetDefaultInstallDir() : overrideDir;
                 try
                 {
-                    InstallCore(dir, true, true, true, !noLaunch, null);
+                    InstallCore(dir, true, true, true, !noLaunch, null, true);
                     return 0;
                 }
                 catch (Exception ex)
@@ -88,7 +88,8 @@ namespace NStart77Setup
             bool createDesktop,
             bool enableAutorun,
             bool launchAfter,
-            Action<int, string> reportProgress)
+            Action<int, string> reportProgress,
+            bool includeDownloadsStack)
         {
             Action<int, string> progress = delegate(int pct, string msg)
             {
@@ -141,6 +142,16 @@ namespace NStart77Setup
             string targetExe = Path.Combine(installDir, "nstart77.exe");
             if (!File.Exists(targetExe))
                 throw new FileNotFoundException("nstart77.exe was not found after extraction.", targetExe);
+
+            // Downloads Stack (companion app): nstart77 installs it itself shortly after first launch.
+            // Unchecked = leave a marker that nstart77 turns into downloadsStackEnabled=false on its next start.
+            string optOut = Path.Combine(installDir, "downloadsstack.optout");
+            try
+            {
+                if (includeDownloadsStack) { if (File.Exists(optOut)) File.Delete(optOut); }
+                else File.WriteAllText(optOut, "Downloads Stack was unchecked in Setup.");
+            }
+            catch { }
 
             progress(80, "Writing uninstaller...");
             string uninstallCmd = WriteUninstallerScripts(installDir);
@@ -299,6 +310,7 @@ if (-not $Quiet) {
         private readonly CheckBox _chkDesktop;
         private readonly CheckBox _chkAutorun;
         private readonly CheckBox _chkLaunch;
+        private readonly CheckBox _chkDownloadsStack;
         private readonly ProgressBar _progress;
         private readonly Label _statusLabel;
         private readonly Button _installBtn;
@@ -312,7 +324,7 @@ if (-not $Quiet) {
             string ver = SetupProgram.GetAppVersion();
 
             Text = "nstart77 Setup v" + ver;
-            ClientSize = new Size(490, 415);
+            ClientSize = new Size(490, 443);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -391,7 +403,9 @@ if (-not $Quiet) {
             _chkStartMenu = MakeCheck("Create Start Menu shortcut", 164, true);
             _chkDesktop = MakeCheck("Create Desktop shortcut", 192, true);
             _chkAutorun = MakeCheck("Run automatically at Windows boot (minimized in tray)", 220, true);
-            _chkLaunch = MakeCheck("Launch nstart77 after installation", 248, !_noLaunch);
+            _chkDownloadsStack = MakeCheck("Include Downloads Stack (Mac-style Downloads stack, Ctrl+Alt+D)", 248, true);
+            _chkLaunch = MakeCheck("Launch nstart77 after installation", 276, !_noLaunch);
+            Controls.Add(_chkDownloadsStack);
             Controls.Add(_chkStartMenu);
             Controls.Add(_chkDesktop);
             Controls.Add(_chkAutorun);
@@ -400,7 +414,7 @@ if (-not $Quiet) {
             _statusLabel = new Label
             {
                 Text = "Ready to install nstart77.",
-                Location = new Point(24, 294),
+                Location = new Point(24, 322),
                 Size = new Size(442, 20),
                 ForeColor = Color.FromArgb(175, 180, 190)
             };
@@ -408,7 +422,7 @@ if (-not $Quiet) {
 
             _progress = new ProgressBar
             {
-                Location = new Point(24, 318),
+                Location = new Point(24, 346),
                 Size = new Size(442, 16),
                 Minimum = 0,
                 Maximum = 100
@@ -418,7 +432,7 @@ if (-not $Quiet) {
             _installBtn = new Button
             {
                 Text = "Install",
-                Location = new Point(282, 358),
+                Location = new Point(282, 386),
                 Size = new Size(92, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(255, 99, 99),
@@ -432,7 +446,7 @@ if (-not $Quiet) {
             _cancelBtn = new Button
             {
                 Text = "Cancel",
-                Location = new Point(382, 358),
+                Location = new Point(382, 386),
                 Size = new Size(84, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(46, 46, 56),
@@ -472,11 +486,13 @@ if (-not $Quiet) {
             _chkDesktop.Enabled = false;
             _chkAutorun.Enabled = false;
             _chkLaunch.Enabled = false;
+            _chkDownloadsStack.Enabled = false;
 
             bool sm = _chkStartMenu.Checked;
             bool desk = _chkDesktop.Checked;
             bool autorun = _chkAutorun.Checked;
             bool launch = _chkLaunch.Checked && !_noLaunch;
+            bool downloadsStack = _chkDownloadsStack.Checked;
 
             var worker = new Thread(delegate()
             {
@@ -489,7 +505,7 @@ if (-not $Quiet) {
                             _progress.Value = Math.Max(0, Math.Min(100, pct));
                             _statusLabel.Text = msg;
                         });
-                    });
+                    }, downloadsStack);
 
                     BeginInvoke((MethodInvoker)delegate
                     {

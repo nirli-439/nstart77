@@ -58,6 +58,8 @@ import { WslView } from '../views/WslView';
 import { buildWslRootRows, useWslRootDistros } from '../lib/devLaunch';
 import { EnvExplorerView } from '../views/EnvExplorerView';
 import { TextTransformView } from '../views/TextTransformView';
+import { TasksView } from '../views/TasksView';
+import { buildProductivityRows, insertProductivityRows, productivityIcon } from '../lib/productivityRows';
 
 interface RootRow {
   id: string;
@@ -149,6 +151,7 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
     case 'hard-drive': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#34A853,#137333)' }}><HardDrive size={12} /></span>;
     case 'package': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#8B5CF6,#6D28D9)' }}><Package size={12} /></span>;
     case 'book-open': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#3F3F46,#27272A)', border: '1px solid rgba(255,255,255,0.16)' }}><BookOpen size={12} /></span>;
+    case 'list-todo': return productivityIcon('tasks');
     case 'sticky-note': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#FACC15,#CA8A04)' }}><StickyNote size={12} /></span>;
     case 'layout-grid': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#40A4FF,#1B74E4)' }}><LayoutGrid size={12} /></span>;
     case 'app-window': return <span className="ray-cmd-badge" style={{ background: 'linear-gradient(180deg,#4FA3F8,#1B74E4)' }}><AppWindow size={12} /></span>;
@@ -585,6 +588,22 @@ export const LauncherApp: React.FC = () => {
           await callBridge('window.hide');
           await callBridge('window.openNotes');
           break;
+        case 'widget-new-note':
+          await callBridge('widgets.newNote', { hideLauncher: true });
+          break;
+        case 'widget-tasks':
+          await callBridge('widgets.showTasks', { hideLauncher: true });
+          break;
+        case 'widget-hide-all': {
+          const n = await callBridge<number>('widgets.hideAll');
+          showToast(n ? `Hid ${n} widget${n === 1 ? '' : 's'}` : 'No widgets are showing');
+          break;
+        }
+        case 'widget-show-all': {
+          const n = await callBridge<number>('widgets.showAll', { hideLauncher: true });
+          if (!n) showToast('No widgets yet — try "New Sticky Note Widget"');
+          break;
+        }
         case 'open-settings':
           await callBridge('window.hide');
           await callBridge('window.openSettings', { tab: 'general' });
@@ -1335,6 +1354,12 @@ export const LauncherApp: React.FC = () => {
           },
         });
       }
+      // Tasks & calendar events: "task buy milk tomorrow", "event lunch with Dana fri 13:00"
+      insertProductivityRows<RootRow>(trimmed, buildProductivityRows(q, {
+        showToast,
+        resetQuery: () => setQuery(''),
+        openTasks: () => { setQuery(''); setRoute('tasks'); setSelectedIndex(0); },
+      }), q);
 
       const noLocalMatch = trimmed.length === 0;
       const useSection = `Use "${q}" with...`;
@@ -1773,6 +1798,7 @@ export const LauncherApp: React.FC = () => {
     'ssh-hosts': 'SSH Quick Connect',
     passwords: 'Passwords',
     wsl: 'WSL Distros',
+    tasks: 'nstart77 Tasks',
     'env-explorer': 'Environment Variables & PATH',
     'text-transform': 'Smart Text Transform',
     'plugin-runner': activePlugin ? `${activePlugin.extension.name} — ${activePlugin.command.title}` : 'Plugin Output',
@@ -2417,6 +2443,9 @@ export const LauncherApp: React.FC = () => {
           )}
           {route === 'passwords' && (
             <PasswordsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
+          )}
+          {route === 'tasks' && (
+            <TasksView query={query} setQuery={setQuery} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />
           )}
           {route === 'ssh-hosts' && (
             <SshHostsView query={query} selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex} setActions={setSubviewActions} showToast={showToast} />

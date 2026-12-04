@@ -419,6 +419,18 @@ export const STORE_EXTENSIONS: StoreExtensionDef[] = [
     openRoute: 'wsl',
   },
   {
+    id: 'tasks-calendar',
+    name: 'Tasks, Calendar & Desktop Widgets',
+    description: 'Type "task ..." or "event ..." in search to add tasks (nstart77 / TickTick / Google Tasks) and calendar events (Google Calendar / Outlook). Pin sticky notes and a tasks list to your desktop.',
+    author: 'Personal Core',
+    category: 'Productivity',
+    commandCount: 5,
+    downloads: '610,000',
+    iconBg: 'linear-gradient(180deg, #F97316, #C2410C)',
+    iconName: 'clock',
+    openRoute: 'tasks',
+  },
+  {
     id: 'env-explorer',
     name: 'Environment & PATH Explorer',
     description: 'Browse User & System environment variables, inspect PATH entries, and flag broken missing directories.',

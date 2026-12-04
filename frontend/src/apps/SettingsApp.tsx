@@ -1892,6 +1892,9 @@ export const SettingsApp: React.FC = () => {
                   <Row title="Always On Top" desc="Keep Floating Notes above other windows">
                     <Toggle checked={settings.notesAlwaysOnTop !== 'false'} onChange={(v) => updateSetting('notesAlwaysOnTop', String(v))} />
                   </Row>
+                  <Row title="Restore Desktop Widgets on Startup" desc="Re-open pinned sticky-note and tasks widgets when nstart77 starts">
+                    <Toggle checked={settings.desktopWidgetsRestore !== 'false'} onChange={(v) => updateSetting('desktopWidgetsRestore', String(v))} />
+                  </Row>
                 </div>
                 {commandsForPage((c) => c.category === 'Raycast Notes')}
               </>

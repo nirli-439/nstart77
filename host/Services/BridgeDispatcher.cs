@@ -1310,6 +1310,8 @@ public sealed class BridgeDispatcher
                 }
 
             default:
+                if (ProductivityBridge.Current != null && ProductivityBridge.Current.TryHandle(method, p, out var productivityResult))
+                    return await productivityResult;
                 throw new InvalidOperationException($"Unknown bridge method: {method}");
         }
     }

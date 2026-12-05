@@ -140,6 +140,11 @@ export const WINDOW_LAYOUTS: {
 ];
 
 export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
+  { id: 'cmd:nfence-open', title: 'Open nFence', subtitle: 'Show your desktop fences; download nFence if it is not installed', category: 'nFence', icon: 'layout-grid', systemAction: 'nfence-open', keywords: ['nfence', 'fences', 'desktop', 'organize'] },
+  { id: 'cmd:nfence-toggle', title: 'Show / Hide Desktop Fences', subtitle: 'Toggle nFence desktop organizers', category: 'nFence', icon: 'layout-grid', systemAction: 'nfence-toggle', keywords: ['nfence', 'fences', 'desktop', 'toggle', 'hide'] },
+  { id: 'cmd:nfence-new', title: 'New Desktop Fence', subtitle: 'Create a new nFence container for desktop items', category: 'nFence', icon: 'plus', systemAction: 'nfence-new', keywords: ['nfence', 'fences', 'desktop', 'create', 'organize'] },
+  { id: 'cmd:nfence-storage', title: 'Open nFence Storage', subtitle: 'Browse the ordinary folders holding your fence items', category: 'nFence', icon: 'folder', systemAction: 'nfence-storage', keywords: ['nfence', 'fences', 'files', 'storage'] },
+  { id: 'cmd:nfence-updates', title: 'Get nFence Updates', subtitle: 'Download the latest nFence release from GitHub', category: 'nFence', icon: 'refresh-cw', systemAction: 'open-url', msSettingsUri: 'https://github.com/nirli-439/nfence/releases/latest', keywords: ['nfence', 'fences', 'install', 'update'] },
   // Extension Store & Flagship Extensions
   { id: 'cmd:store', title: 'Store', subtitle: 'Browse, install and create local extensions', category: 'Extensions', icon: 'store', keywords: ['extensions', 'plugins', 'store', 'install', 'marketplace'], route: 'store' },
   { id: 'cmd:ask-gemini', title: 'Ask Gemini', subtitle: 'Send a prompt directly to the Google Gemini Desktop popup', category: 'Gemini Desktop', icon: 'gemini', keywords: ['gemini', 'ask', 'google', 'popup', 'chat', 'prompt'], specialAction: 'ask-gemini', hasInlineArg: true, inlinePlaceholder: 'Ask Gemini anything...' },

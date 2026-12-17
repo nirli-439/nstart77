@@ -285,6 +285,20 @@ public partial class App : Application
         }
         catch (Exception adx) { LogError("Addons", adx); }
 
+        // Nova's notification chat: Windows notifications as chat bubbles next to Nova (replaces the Windows pop-ups).
+        try
+        {
+            var tips = _tips;
+            NotificationChatService.Current = new NotificationChatService(
+                _db,
+                isQuiet: () => tips.IsEnabled ? tips.IsQuietForChat : TipsAssistantService.UserBusy(),
+                novaRect: () => tips.NovaScreenRect(),
+                setUnread: n => tips.SetChatUnread(n),
+                nudgeNova: () => tips.Nudge());
+            if (!IsTempSmokeRun()) NotificationChatService.Current.Apply();
+        }
+        catch (Exception ncx) { LogError("NotificationChat", ncx); }
+
         // Downloads Stack: default companion app, installed/adopted in the background ~20s after launch.
         try
         {
@@ -827,6 +841,7 @@ public partial class App : Application
         _appControl?.Dispose();
         try { _dictation?.Dispose(); } catch { }
         try { _keepAwake?.Dispose(); } catch { }
+        try { NotificationChatService.Current?.Dispose(); } catch { }
         _hotkeys?.Dispose();
         _winKey?.Dispose();
         _snippets?.Dispose();

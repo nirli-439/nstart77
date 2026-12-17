@@ -15,6 +15,7 @@ import { HerdrSettingsSection } from '../components/HerdrSettingsSection';
 import { DownloadsStackSettingsSection } from '../components/DownloadsStackSettingsSection';
 import { AddonsSettingsSection } from '../components/AddonsSettingsSection';
 import { NovaActivitySettings } from '../components/NovaActivitySettings';
+import { NotificationChatSettings } from '../components/NotificationChatSettings';
 import { DictationSettingsSection } from '../components/DictationSettingsSection';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
 import { LookAndFeelSettings } from '../components/LookAndFeelSettings';
@@ -887,6 +888,7 @@ export const SettingsApp: React.FC = () => {
                     <Toggle checked={settings.novaPersonality !== 'false'} onChange={(v) => updateSetting('novaPersonality', String(v))} />
                   </Row>
                   <NovaActivitySettings settings={settings} updateSetting={updateSetting} />
+                  <NotificationChatSettings settings={settings} updateSetting={updateSetting} />
                   <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">
                     <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
                   </Row>

@@ -311,6 +311,35 @@ public partial class TipsAssistantWindow : Window
         Badge.ToolTip = count == 1 ? "1 missed notification: click to view" : $"{count} missed notifications: click to view";
     }
 
+    /// <summary>A small hop: a new chat bubble arrived (ignored while asleep or celebrating).</summary>
+    public void Nudge()
+    {
+        if (_celebrating || !IsVisible) return;
+        if (_sleeping) Wake(hop: true, notify: false);
+        else Bounce(small: true);
+    }
+
+    /// <summary>Nova's window on screen in physical pixels, or null while hidden.</summary>
+    public System.Drawing.Rectangle? ScreenRect()
+    {
+        if (!IsVisible || Opacity < 0.05) return null;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == 0 || !Win32Native.GetWindowRect(hwnd, out var r)) return null;
+        // Only the mascot matters for anchoring (the speech bubble beside it comes and goes).
+        try
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var tl = MascotHost.TranslatePoint(new Point(0, 0), this);
+            int x = r.Left + (int)Math.Round(tl.X * dpi.DpiScaleX);
+            int y = r.Top + (int)Math.Round(tl.Y * dpi.DpiScaleY);
+            int w = (int)Math.Round(MascotHost.ActualWidth * dpi.DpiScaleX);
+            int h = (int)Math.Round(MascotHost.ActualHeight * dpi.DpiScaleY);
+            if (w > 0 && h > 0) return new System.Drawing.Rectangle(x, y, w, h);
+        }
+        catch { }
+        return new System.Drawing.Rectangle(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+    }
+
     public void SetSmall(bool small)
     {
         var s = small ? SmallScale : 1.0;

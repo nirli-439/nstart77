@@ -67,3 +67,14 @@ To add an app:
 3. No UI work is needed: its toggle (`novaActivity.<id>`, default on) appears under Settings → General → Nova automatically, because the list comes from `tips.activityStatus`.
 
 Settings: `novaActivity` (master switch), `novaActivity.<id>` (per source), `novaActivityNeedsInput` and `novaActivitySound`, all on by default. To try it without any app, right-click Nova → **Preview done animation**, use the **Preview** buttons in Settings, or call the bridge method `tips.previewActivity` with `{ kind: "done" | "needsInput" | "failed" | "multi" }`.
+
+## Nova notification chat
+
+`Services/NotificationChatService.cs` reads Windows toasts with `UserNotificationListener` (this is why the host
+targets `net8.0-windows10.0.19041.0`). `NotificationChanged` is not available to unpackaged apps, so it polls
+`GetNotificationsAsync` once a second and diffs by id. New toasts become bubbles in `Windows/NovaChatWindow.cs`,
+anchored to Nova's mascot (`TipsAssistantWindow.ScreenRect()`).
+
+"Replace Windows Pop-ups" sets `ShowBanner=0` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\<AUMID>`
+for every app except system / Phone Link / alarm toasts. The originals are saved in the `notifChatBannerBackup`
+setting and restored when the option is turned off, the feature is disabled, or the app quits. Bridge: `notifChat.*`.

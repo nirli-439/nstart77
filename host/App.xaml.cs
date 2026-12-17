@@ -14,8 +14,11 @@ namespace RaycastPersonal;
 
 public partial class App : Application
 {
-    private const string SingleInstanceMutexName = "nstart77_SingleInstance_Mutex";
-    private const string ShowLauncherEventName = "nstart77_ShowLauncher_Event";
+    /// <summary>Isolated test instance (NSTART77_DATA_DIR set): own single-instance names, no global hooks, no toasts.</summary>
+    private static readonly bool IsIsolated = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NSTART77_DATA_DIR"));
+    private static readonly string InstanceSuffix = IsIsolated ? "_" + Environment.ProcessId : "";
+    private static readonly string SingleInstanceMutexName = "nstart77_SingleInstance_Mutex" + InstanceSuffix;
+    private static readonly string ShowLauncherEventName = "nstart77_ShowLauncher_Event" + InstanceSuffix;
 
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _showEvent;
@@ -60,7 +63,7 @@ public partial class App : Application
     private AddonService? _addons;
     private KeepAwakeService? _keepAwake;
     private string? _pendingAddonOpen;
-    private const string AddonEventPrefix = "nstart77_OpenAddon_";
+    private static readonly string AddonEventPrefix = "nstart77_OpenAddon_" + InstanceSuffix;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -189,8 +192,8 @@ public partial class App : Application
         try { ProductivityBridge.Current.Widgets.RestoreOnStartup(); } catch (Exception wex) { LogError("RestoreWidgets", wex); }
 
         _clipboard.ItemCaptured += item => BroadcastEvent("clipboard:updated", item);
-        _clipboard.Initialize();
-        _snippets.Start();
+        if (!IsIsolated) _clipboard.Initialize();
+        if (!IsIsolated) _snippets.Start();
         _files.IndexProgressChanged += status => BroadcastEvent("files:indexProgress", status);
         _gdrive.IndexProgressChanged += status => BroadcastEvent("gdrive:indexProgress", status);
         _ = Task.Run(async () =>
@@ -246,11 +249,11 @@ public partial class App : Application
             }
         };
         _winKey.KeyCaptured += (key, cancelled) => BroadcastEvent("keyboard:capturedKey", new { key, cancelled });
-        _winKey.Start();
+        if (!IsIsolated) _winKey.Start();
 
         _hotkeys.HotkeyPressed += OnHotkeyPressed;
         _hotkeys.StatusChanged += status => BroadcastEvent("hotkey:status", status);
-        _hotkeys.Initialize();
+        if (!IsIsolated) _hotkeys.Initialize();
 
         _dictation = new DictationService(_db, _clipboard, _windowManager, _hotkeys, BroadcastEvent,
             tab => Dispatcher.BeginInvoke(() => _settingsWindow?.OpenTab(tab)));
@@ -429,6 +432,11 @@ public partial class App : Application
     private void OnLauncherReady()
     {
         _mainWindow?.CompletePrewarm();
+        if (IsIsolated)
+        {
+            var elapsed = (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds;
+            try { File.AppendAllText(Path.Combine(_db!.DataDirectory, "ready.log"), $"{elapsed:0}\n"); } catch { }
+        }
         if (_notifiedReady) return;
         _notifiedReady = true;
         if (IsTempSmokeRun()) return;
@@ -442,6 +450,7 @@ public partial class App : Application
 
     private static bool IsTempSmokeRun()
     {
+        if (IsIsolated) return true;
         var exePath = Environment.ProcessPath ?? "";
         var tempRoot = Path.GetTempPath();
         return !string.IsNullOrEmpty(exePath) && exePath.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase);
@@ -610,7 +619,7 @@ public partial class App : Application
         _trayIcon.Visible = (_db?.GetSetting("showInTray") ?? "true") == "true";
 
         // Ensure Windows 11 shows the icon directly in the tray rather than hiding it in overflow
-        _ = PromoteTrayIconInWindows11Async();
+        if (!IsIsolated) _ = PromoteTrayIconInWindows11Async();
     }
 
     private static Icon LoadBrandIcon()

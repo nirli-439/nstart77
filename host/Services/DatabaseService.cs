@@ -18,7 +18,9 @@ public sealed class DatabaseService
     public DatabaseService()
     {
         var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        DataDirectory = Path.Combine(localApp, "nstart77");
+        // NSTART77_DATA_DIR runs an isolated instance (tests, measurements) that never touches the real data.
+        var isolated = Environment.GetEnvironmentVariable("NSTART77_DATA_DIR");
+        DataDirectory = string.IsNullOrWhiteSpace(isolated) ? Path.Combine(localApp, "nstart77") : isolated;
         IconsDirectory = Path.Combine(DataDirectory, "icons");
         ClipboardDirectory = Path.Combine(DataDirectory, "clipboard");
         ScriptsDirectory = Path.Combine(DataDirectory, "scripts");
@@ -29,7 +31,7 @@ public sealed class DatabaseService
         Directory.CreateDirectory(ClipboardDirectory);
         Directory.CreateDirectory(ScriptsDirectory);
 
-        MigrateLegacyDataIfNeeded(localApp, DataDirectory);
+        if (string.IsNullOrWhiteSpace(isolated)) MigrateLegacyDataIfNeeded(localApp, DataDirectory);
         InitializeSchema();
         SeedDefaultsIfFirstRun();
         MigrateFileScopesToHomeIfNeeded();

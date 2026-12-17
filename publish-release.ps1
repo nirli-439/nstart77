@@ -43,15 +43,18 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "Smoke-testing standalone nstart77.exe..." -ForegroundColor Cyan
 $exeStandalone = "$stage\standalone\nstart77\nstart77.exe"
-$errLog = Join-Path $env:LOCALAPPDATA 'nstart77\error.log'
-if (Test-Path $errLog) { Remove-Item $errLog -Force }
-$p = Start-Process -FilePath $exeStandalone -PassThru
-Start-Sleep -Seconds 3
+# Isolated instance with its own data folder: never touches the real data or an nstart77 that is already running.
+$smokeData = Join-Path $stage 'smoke-data'
+$env:NSTART77_DATA_DIR = $smokeData
+try { $p = Start-Process -FilePath $exeStandalone -ArgumentList '--minimized' -PassThru } finally { Remove-Item Env:NSTART77_DATA_DIR }
+$readyLog = Join-Path $smokeData 'ready.log' # written once the launcher UI has loaded
+for ($i = 0; $i -lt 60 -and -not $p.HasExited -and -not (Test-Path $readyLog); $i++) { Start-Sleep -Milliseconds 500 }
+Start-Sleep -Seconds 2
 $alive = -not $p.HasExited
-$hasErr = Test-Path $errLog
-Get-Process -Name 'nstart77' -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep -Milliseconds 300
-if (-not $alive -or $hasErr) { throw "Smoke test failed: ALIVE=$alive ERROR_LOG=$hasErr" }
+$ready = Test-Path $readyLog
+$hasErr = Test-Path (Join-Path $smokeData 'error.log')
+if ($alive) { & taskkill.exe /PID $p.Id /T /F | Out-Null }
+if (-not $alive -or -not $ready -or $hasErr) { throw "Smoke test failed: ALIVE=$alive READY=$ready ERROR_LOG=$hasErr" }
 
 $zipStandalone = "$stage\nstart77-$tag-win-x64.zip"
 $zipNet8 = "$stage\nstart77-$tag-win-x64-net8.zip"
@@ -110,7 +113,10 @@ Existing **nstart77** users can update directly from inside the app via **Check 
 }
 
 Write-Host "Creating GitHub Release $tag on nirli-439/nstart77..." -ForegroundColor Cyan
-gh release create $tag $setupExe $zipStandalone $zipNet8 "$stage\SHA256SUMS.txt" --repo nirli-439/nstart77 --target main --title "nstart77 $tag" --notes $Notes
+# A file, not an argument: Windows PowerShell mangles quotes in native arguments.
+$notesFile = Join-Path $stage 'notes.md'
+[System.IO.File]::WriteAllText($notesFile, $Notes, $utf8NoBom)
+gh release create $tag $setupExe $zipStandalone $zipNet8 "$stage\SHA256SUMS.txt" --repo nirli-439/nstart77 --target main --title "nstart77 $tag" --notes-file $notesFile
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue

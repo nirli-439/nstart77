@@ -3,7 +3,7 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [1.31.0] - 2026-12-04
+## [1.31.0] - 2026-12-17
 
 ### Added
 - **Nova's notification chat — your Windows notifications, as chat bubbles.** Notifications from your apps (Slack, Outlook, WhatsApp, ChatGPT…) now pop up as chat bubbles next to Nova instead of the Windows pop-up.
@@ -15,6 +15,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   - **Root search:** type `notifications` to open the chat, or search a sender or text to find a recent notification (Enter opens the app; Copy / Dismiss in Ctrl+K).
   - **Settings → General → Nova:** Notification Chat on/off, **Preview**, **Open Chat**, **Replace Windows Pop-ups**, and your muted apps (click to unmute).
 - **Replace Windows Pop-ups (on by default):** Windows' own notification banners are turned off per app, so only Nova's bubbles show. Notifications still land in Windows' Notification Center. System alerts, Phone Link and alarms keep their Windows pop-up, since they can have buttons. Your original settings are restored when you turn this off or quit nstart77.
+- **Add-ons (Settings → Add-ons):** Task Manager and Clipboard Manager in their own windows, Keep Awake, Downloads Stack and Mister DM.
+- **nFence commands:** search **nFence** to open it, show or hide your desktop fences, create a fence, or download nFence.
 
 ### Performance
 - **Startup is more than twice as fast.** Page loads no longer wait about 2 seconds for a network lookup of the app's internal addresses (this also affected Settings, Notes and Add-ons), the browser process starts in parallel with the services, and the file index is read in the background.

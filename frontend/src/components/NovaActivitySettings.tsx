@@ -51,6 +51,8 @@ export const NovaActivitySettings: React.FC<Props> = ({ settings, updateSetting 
   const [sources, setSources] = useState<ActivitySource[]>(FALLBACK_SOURCES);
   const novaOn = settings.tipsAssistant !== 'false';
   const on = novaOn && settings.novaActivity !== 'false';
+  const activityConfiguration = JSON.stringify(Object.entries(settings)
+    .filter(([key]) => key.startsWith('novaActivity') || key === 'tipsAssistant' || key === 'herdrEnabled').sort());
 
   useEffect(() => {
     let alive = true;
@@ -62,7 +64,7 @@ export const NovaActivitySettings: React.FC<Props> = ({ settings, updateSetting 
     // Settings changes start/stop sources a moment later; refresh their state.
     const t = window.setTimeout(load, 1500);
     return () => { alive = false; window.clearTimeout(t); };
-  }, [settings]);
+  }, [activityConfiguration]);
 
   const preview = (kind: string) => { callBridge('tips.previewActivity', { kind }).catch(() => {}); };
 

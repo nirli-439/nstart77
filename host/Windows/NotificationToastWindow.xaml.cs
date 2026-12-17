@@ -15,8 +15,9 @@ public partial class NotificationToastWindow : Window
     private readonly DispatcherTimer _autoCloseTimer;
     private readonly Action _onClick;
     private bool _closing;
+    public bool IsClosing => _closing;
 
-    public NotificationToastWindow(string title, string body, string kind, Action onClick)
+    public NotificationToastWindow(string title, string body, string kind, Action onClick, double durationSeconds = 6)
     {
         InitializeComponent();
         _onClick = onClick;
@@ -25,7 +26,7 @@ public partial class NotificationToastWindow : Window
         BodyText.Text = body;
         ApplyKindStyle(kind);
 
-        _autoCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _autoCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(durationSeconds) };
         _autoCloseTimer.Tick += (_, _) => Dismiss();
 
         Loaded += (_, _) =>
@@ -34,6 +35,14 @@ public partial class NotificationToastWindow : Window
             BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
             _autoCloseTimer.Start();
         };
+    }
+
+    public void UpdateContent(string title, string body)
+    {
+        TitleText.Text = title;
+        BodyText.Text = body;
+        _autoCloseTimer.Stop();
+        if (!_closing) _autoCloseTimer.Start();
     }
 
     private void ApplyKindStyle(string kind)

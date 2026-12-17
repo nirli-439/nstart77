@@ -2,6 +2,7 @@ using RaycastPersonal.Models;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Windows.Threading;
 using Application = System.Windows.Application;
 
 namespace RaycastPersonal.Services;
@@ -11,14 +12,17 @@ public sealed class WinKeyInterceptorService : IDisposable
     private readonly DatabaseService _db;
     private Win32Native.LowLevelKeyboardProc? _proc;
     private nint _hookId;
-
-    private bool _enabled = true;
-    private bool _altTabEnabled = true;
+    private Dispatcher? _hookDispatcher;
+    private Thread? _hookThread;
+    private volatile bool _enabled = true;
+    private volatile bool _altTabEnabled = true;
     private bool _snippingEnabled = true;
+    private volatile bool _takeoverTaskMgr;   // Ctrl+Shift+Esc -> Task Manager add-on
+    private volatile bool _takeoverClipboard; // Win+V -> Clipboard Manager add-on
     private bool _winDown;
     private uint _winVk;
     private bool _comboUsed;
-    private bool _altTabActive;
+    private volatile bool _altTabActive;
 
     private sealed record CompiledRemap(
         uint TriggerVk,
@@ -36,6 +40,21 @@ public sealed class WinKeyInterceptorService : IDisposable
     private volatile bool _capturing;
     private uint _capturePendingModVk;
     private readonly HashSet<uint> _swallowedVks = new();
+    public void RestartHook()
+    {
+        ReloadRemaps();
+        OnHookThread(() =>
+        {
+            if (_hookId != 0) Win32Native.UnhookWindowsHookEx(_hookId);
+            _hookId = 0;
+            _capturing = false;
+            _remapsPaused = false;
+            _winDown = false;
+            _altTabActive = false;
+            _swallowedVks.Clear();
+            InstallHook();
+        });
+    }
 
     public bool IsEnabled => _enabled;
     public bool IsAltTabEnabled => _altTabEnabled;
@@ -43,6 +62,8 @@ public sealed class WinKeyInterceptorService : IDisposable
 
     public event Action? StartMenuTriggered;
     public event Action? SnippingTriggered;
+    /// <summary>Add-on takeover: "task-manager" (Ctrl+Shift+Esc) or "clipboard-manager" (Win+V).</summary>
+    public event Action<string>? AddonTakeoverTriggered;
     public event Action<bool>? AltTabTriggered;
     public event Action<int>? AltTabStepped;
     public event Action<int>? AltTabSelectIndex;
@@ -58,16 +79,44 @@ public sealed class WinKeyInterceptorService : IDisposable
 
     public void Start()
     {
+        if (_hookThread != null) return;
         _enabled = (_db.GetSetting("replaceStartMenu") ?? "true") == "true";
         _altTabEnabled = (_db.GetSetting("replaceAltTab") ?? "true") == "true";
         _snippingEnabled = (_db.GetSetting("replaceSnippingTool") ?? "true") == "true";
         ReloadRemaps();
         _proc = HookCallback;
+        // Windows delivers low-level hooks on the installing thread. WebView startup,
+        // rendering and other UI work can exceed LowLevelHooksTimeout and silently
+        // remove the hook, so give it a message loop that never waits on the UI.
+        var ready = new TaskCompletionSource<Dispatcher>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _hookThread = new Thread(() =>
+        {
+            try
+            {
+                var dispatcher = Dispatcher.CurrentDispatcher;
+                InstallHook();
+                ready.SetResult(dispatcher);
+                Dispatcher.Run();
+            }
+            catch (Exception ex) { ready.TrySetException(ex); }
+            finally
+            {
+                if (_hookId != 0) Win32Native.UnhookWindowsHookEx(_hookId);
+                _hookId = 0;
+            }
+        }) { IsBackground = true, Name = "KeyboardHook" };
+        _hookThread.SetApartmentState(ApartmentState.STA);
+        _hookThread.Start();
+        _hookDispatcher = ready.Task.GetAwaiter().GetResult();
+    }
+
+    private void InstallHook()
+    {
         using var curProc = Process.GetCurrentProcess();
         using var curMod = curProc.MainModule;
         _hookId = Win32Native.SetWindowsHookEx(
             Win32Native.WH_KEYBOARD_LL,
-            _proc,
+            _proc!,
             Win32Native.GetModuleHandle(curMod?.ModuleName),
             0);
         if (_hookId == 0)
@@ -80,45 +129,71 @@ public sealed class WinKeyInterceptorService : IDisposable
                     $"[{DateTime.Now:O}] WinKeyInterceptorService SetWindowsHookEx failed: err={err}\n");
             }
             catch { }
+            throw new System.ComponentModel.Win32Exception(err, "Could not install the keyboard hook");
         }
+    }
+
+    private void OnHookThread(Action action)
+    {
+        var dispatcher = _hookDispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess()) action();
+        else if (!dispatcher.HasShutdownStarted) dispatcher.Invoke(action);
     }
 
     public void SetEnabled(bool enabled)
     {
-        _enabled = enabled;
-        _winDown = false;
-        _comboUsed = false;
+        OnHookThread(() =>
+        {
+            _enabled = enabled;
+            _winDown = false;
+            _comboUsed = false;
+        });
     }
 
     public void SetAltTabEnabled(bool enabled)
     {
-        _altTabEnabled = enabled;
-        _altTabActive = false;
+        OnHookThread(() =>
+        {
+            _altTabEnabled = enabled;
+            _altTabActive = false;
+        });
     }
 
     public void SetSnippingEnabled(bool enabled)
     {
-        _snippingEnabled = enabled;
+        OnHookThread(() => _snippingEnabled = enabled);
+    }
+
+    public void SetAddonTakeovers(bool taskManager, bool clipboard)
+    {
+        _takeoverTaskMgr = taskManager;
+        _takeoverClipboard = clipboard;
     }
 
     public void CancelAltTabSession()
     {
-        _altTabActive = false;
+        OnHookThread(() => _altTabActive = false);
     }
 
     public void SetRemapsPaused(bool paused)
     {
-        _remapsPaused = paused;
-        if (paused)
-            _swallowedVks.Clear();
+        OnHookThread(() =>
+        {
+            _remapsPaused = paused;
+            if (paused)
+                _swallowedVks.Clear();
+        });
     }
 
     public void SetCaptureMode(bool capturing)
     {
-        _capturing = capturing;
-        _capturePendingModVk = 0;
-        if (capturing)
-            _swallowedVks.Clear();
+        OnHookThread(() =>
+        {
+            _capturing = capturing;
+            _capturePendingModVk = 0;
+            if (capturing)
+                _swallowedVks.Clear();
+        });
     }
 
     public void ReloadRemaps()
@@ -142,10 +217,14 @@ public sealed class WinKeyInterceptorService : IDisposable
                         if (!TryParseShortcut(r.Trigger, out var trigMods, out var trigVk, out bool exactMod))
                             continue;
 
+                        if (trigVk == Win32Native.VK_CAPITAL) continue;
+
                         ushort[] tgtMods = Array.Empty<ushort>();
                         ushort tgtVk = 0;
                         if (r.Action == "send-shortcut" && !TryParseShortcut(r.Target, out tgtMods, out tgtVk, out _))
                             continue;
+
+                        if (tgtVk == Win32Native.VK_CAPITAL) continue;
 
                         compiled.Add(new CompiledRemap(
                             TriggerVk: trigVk,
@@ -172,16 +251,22 @@ public sealed class WinKeyInterceptorService : IDisposable
             if (nCode >= 0)
             {
                 var info = Marshal.PtrToStructure<Win32Native.KBDLLHOOKSTRUCT>(lParam);
-
-                // Ignore injected keystrokes (including our own VK_MASK & SendInput remaps)
-                if ((info.flags & Win32Native.LLKHF_INJECTED) != 0)
+                // CapsLock belongs entirely to Windows, including legacy scan-code mappings.
+                if (info.vkCode == Win32Native.VK_CAPITAL || info.scanCode == 0x3A)
+                {
+                    if (_winDown && (wParam == Win32Native.WM_KEYDOWN || wParam == Win32Native.WM_SYSKEYDOWN))
+                        _comboUsed = true;
                     return Win32Native.CallNextHookEx(_hookId, nCode, wParam, lParam);
+                }
 
                 int msg = wParam.ToInt32();
                 bool isDown = msg == Win32Native.WM_KEYDOWN || msg == Win32Native.WM_SYSKEYDOWN;
                 bool isUp = msg == Win32Native.WM_KEYUP || msg == Win32Native.WM_SYSKEYUP;
 
-                // Swallow matching key-up for any intercepted remap trigger (so CapsLock LED never toggles)
+                if ((info.flags & Win32Native.LLKHF_INJECTED) != 0)
+                    return Win32Native.CallNextHookEx(_hookId, nCode, wParam, lParam);
+
+                // Swallow matching key-up for intercepted remap triggers.
                 if (isUp && _swallowedVks.Remove(info.vkCode))
                     return (nint)1;
 
@@ -344,6 +429,38 @@ public sealed class WinKeyInterceptorService : IDisposable
                     }
                 }
 
+                // 1c. Add-on takeovers: Ctrl+Shift+Esc -> Task Manager window, Win+V -> Clipboard Manager window
+                if ((_takeoverTaskMgr || _takeoverClipboard) && isDown && !_altTabActive && !_remapsPaused)
+                {
+                    bool ctrlDownT = (Win32Native.GetAsyncKeyState(Win32Native.VK_CONTROL) & 0x8000) != 0;
+                    bool altDownT = (info.flags & Win32Native.LLKHF_ALTDOWN) != 0 ||
+                                    (Win32Native.GetAsyncKeyState(Win32Native.VK_MENU) & 0x8000) != 0;
+                    bool shiftDownT = (Win32Native.GetAsyncKeyState(Win32Native.VK_SHIFT) & 0x8000) != 0;
+                    bool winHeldT = (Win32Native.GetAsyncKeyState(Win32Native.VK_LWIN) & 0x8000) != 0 ||
+                                    (Win32Native.GetAsyncKeyState(Win32Native.VK_RWIN) & 0x8000) != 0;
+
+                    string? target = null;
+                    if (_takeoverTaskMgr && info.vkCode == Win32Native.VK_ESCAPE && ctrlDownT && shiftDownT && !altDownT && !winHeldT)
+                        target = "task-manager";
+                    else if (_takeoverClipboard && info.vkCode == 0x56 /* V */ && winHeldT && !ctrlDownT && !altDownT && !shiftDownT)
+                        target = "clipboard-manager";
+
+                    if (target != null)
+                    {
+                        if (!_swallowedVks.Add(info.vkCode))
+                            return (nint)1; // key repeat while held
+                        if (winHeldT)
+                        {
+                            // Windows saw only Win down/up: inject a mask key so releasing Win doesn't open Start.
+                            _comboUsed = true;
+                            Win32Native.SendMaskKey();
+                        }
+                        var id = target;
+                        Application.Current?.Dispatcher.BeginInvoke(() => AddonTakeoverTriggered?.Invoke(id));
+                        return (nint)1;
+                    }
+                }
+
                 // 2. Custom Key & Shortcut Remaps (e.g. CapsLock -> Switch Input Language)
                 var remaps = _remaps;
                 if (!_remapsPaused && isDown && remaps.Count > 0 && !_altTabActive)
@@ -428,8 +545,7 @@ public sealed class WinKeyInterceptorService : IDisposable
     {
         switch (rule.Action)
         {
-            case "disable":
-                return;
+            case "disable": return;
             case "toggle-launcher":
             case "task-switcher":
             case "open-notes":
@@ -614,6 +730,10 @@ public sealed class WinKeyInterceptorService : IDisposable
 
     private static string? FormatVkName(uint vk) => vk switch
     {
+        Win32Native.VK_CONTROL or Win32Native.VK_LCONTROL or Win32Native.VK_RCONTROL => "Ctrl",
+        Win32Native.VK_MENU or Win32Native.VK_LMENU or Win32Native.VK_RMENU => "Alt",
+        Win32Native.VK_SHIFT or Win32Native.VK_LSHIFT or Win32Native.VK_RSHIFT => "Shift",
+        Win32Native.VK_LWIN or Win32Native.VK_RWIN => "Win",
         Win32Native.VK_CAPITAL => "CapsLock",
         Win32Native.VK_SCROLL => "ScrollLock",
         Win32Native.VK_ESCAPE => "Escape",
@@ -639,10 +759,9 @@ public sealed class WinKeyInterceptorService : IDisposable
 
     public void Dispose()
     {
-        if (_hookId != 0)
-        {
-            Win32Native.UnhookWindowsHookEx(_hookId);
-            _hookId = 0;
-        }
+        _hookDispatcher?.BeginInvokeShutdown(DispatcherPriority.Send);
+        if (_hookThread != Thread.CurrentThread) _hookThread?.Join(TimeSpan.FromSeconds(2));
+        _hookDispatcher = null;
+        _hookThread = null;
     }
 }

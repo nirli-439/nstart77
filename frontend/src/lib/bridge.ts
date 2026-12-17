@@ -531,7 +531,7 @@ export interface GeminiDesktopStatus {
   autoSubmit: boolean;
 }
 
-type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
+type Pending = { resolve: (v: any) => void; reject: (e: Error) => void; timer?: ReturnType<typeof setTimeout> };
 const pending = new Map<string, Pending>();
 const listeners = new Map<string, Set<(payload: any) => void>>();
 let seq = 0;
@@ -543,6 +543,7 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     if (data.id && pending.has(data.id)) {
       const p = pending.get(data.id)!;
       pending.delete(data.id);
+      clearTimeout(p.timer);
       if (data.error) p.reject(new Error(data.error.message || 'Bridge error'));
       else p.resolve(data.result);
       return;
@@ -561,14 +562,23 @@ export function onBridgeEvent<T = any>(event: string, cb: (payload: T) => void):
   return () => listeners.get(event)?.delete(cb);
 }
 
-export function callBridge<T = any>(method: string, params?: Record<string, any>): Promise<T> {
+export function callBridge<T = any>(method: string, params?: Record<string, any>, timeoutMs = 0): Promise<T> {
   if (!window.chrome?.webview) {
     return mockCall<T>(method, params);
   }
   const id = `req_${++seq}_${Date.now()}`;
   return new Promise<T>((resolve, reject) => {
-    pending.set(id, { resolve, reject });
-    window.chrome!.webview!.postMessage({ id, method, params: params ?? {} });
+    const timer = timeoutMs > 0 ? setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('The app did not respond. Please retry.'));
+    }, timeoutMs) : undefined;
+    pending.set(id, { resolve, reject, timer });
+    try { window.chrome!.webview!.postMessage({ id, method, params: params ?? {} }); }
+    catch (error) {
+      clearTimeout(timer);
+      pending.delete(id);
+      reject(error);
+    }
   });
 }
 
@@ -628,6 +638,7 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
     case 'google.suggest': return params?.query ? [params.query, `${params.query} docs`] as T : [] as T;
     case 'translate.run': return { translatedText: params?.text ? `[${params.targetLang}] ${params.text}` : '', detectedSource: 'en' } as T;
     case 'capture.list': return [] as T;
+    case 'apps.snapshot':
     case 'apps.list':
       return [
         { id: 'app:wt', name: 'Windows Terminal', path: 'wt.exe', source: 'system' },
@@ -740,6 +751,7 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
       } as T;
     case 'update.install':
       return { ok: false, message: 'Mock mode' } as T;
+    case 'settings.bootstrap': return mockCall<T>('bootstrap.get');
     case 'settings.set':
       if (params?.key) mockStore.settings[params.key] = params.value;
       return { requestedLauncherHotkey: 'Alt+Space', activeLauncherHotkey: 'Alt+Space', fallbackUsed: false, notesHotkey: 'Alt+Shift+N', clipboardHotkey: 'Alt+Shift+V' } as T;

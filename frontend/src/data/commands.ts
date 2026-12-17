@@ -91,7 +91,6 @@ export interface PersonalCommandDef {
     | 'media-play-pause'
     | 'media-next'
     | 'media-prev'
-    | 'toggle-capslock-lang'
     | 'widget-new-note'
     | 'widget-tasks'
     | 'widget-hide-all'
@@ -140,6 +139,11 @@ export const WINDOW_LAYOUTS: {
 ];
 
 export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
+  { id: 'cmd:nfence-open', title: 'Open nFence', subtitle: 'Show your desktop fences; download nFence if it is not installed', category: 'nFence', icon: 'layout-grid', systemAction: 'nfence-open', keywords: ['nfence', 'fences', 'desktop', 'organize'] },
+  { id: 'cmd:nfence-toggle', title: 'Show / Hide Desktop Fences', subtitle: 'Toggle nFence desktop organizers', category: 'nFence', icon: 'layout-grid', systemAction: 'nfence-toggle', keywords: ['nfence', 'fences', 'desktop', 'toggle', 'hide'] },
+  { id: 'cmd:nfence-new', title: 'New Desktop Fence', subtitle: 'Create a new nFence container for desktop items', category: 'nFence', icon: 'plus', systemAction: 'nfence-new', keywords: ['nfence', 'fences', 'desktop', 'create', 'organize'] },
+  { id: 'cmd:nfence-storage', title: 'Open nFence Storage', subtitle: 'Browse the ordinary folders holding your fence items', category: 'nFence', icon: 'folder', systemAction: 'nfence-storage', keywords: ['nfence', 'fences', 'files', 'storage'] },
+  { id: 'cmd:nfence-updates', title: 'Get nFence Updates', subtitle: 'Download the latest nFence release from GitHub', category: 'nFence', icon: 'refresh-cw', systemAction: 'open-url', msSettingsUri: 'https://github.com/nirli-439/nfence/releases/latest', keywords: ['nfence', 'fences', 'install', 'update'] },
   // Extension Store & Flagship Extensions
   { id: 'cmd:store', title: 'Store', subtitle: 'Browse, install and create local extensions', category: 'Extensions', icon: 'store', keywords: ['extensions', 'plugins', 'store', 'install', 'marketplace'], route: 'store' },
   { id: 'cmd:ask-gemini', title: 'Ask Gemini', subtitle: 'Send a prompt directly to the Google Gemini Desktop popup', category: 'Gemini Desktop', icon: 'gemini', keywords: ['gemini', 'ask', 'google', 'popup', 'chat', 'prompt'], specialAction: 'ask-gemini', hasInlineArg: true, inlinePlaceholder: 'Ask Gemini anything...' },
@@ -215,7 +219,6 @@ export const PERSONAL_COMMANDS: PersonalCommandDef[] = [
   { id: 'cmd:widget-tasks', title: 'Show Tasks Widget', subtitle: 'Show your nstart77 tasks as a desktop widget', category: 'Productivity', icon: 'list-todo', extensionId: 'tasks-calendar', keywords: ['tasks', 'todo', 'widget', 'desktop'], specialAction: 'widget-tasks' },
   { id: 'cmd:widget-hide-all', title: 'Hide All Widgets', subtitle: 'Hide every desktop widget (sticky notes + tasks)', category: 'Productivity', icon: 'eye-off', extensionId: 'tasks-calendar', keywords: ['widgets', 'desktop', 'hide', 'sticky'], specialAction: 'widget-hide-all' },
   { id: 'cmd:widget-show-all', title: 'Show All Widgets', subtitle: 'Bring back hidden desktop widgets', category: 'Productivity', icon: 'sticky-note', extensionId: 'tasks-calendar', keywords: ['widgets', 'desktop', 'show', 'restore', 'sticky'], specialAction: 'widget-show-all' },
-  { id: 'cmd:toggle-capslock-lang', title: 'Toggle CapsLock Language Switcher', subtitle: 'Enable or disable CapsLock as input language switcher (Shift+CapsLock for real CapsLock)', category: 'Keyboard', icon: 'languages', keywords: ['capslock', 'caps lock', 'language', 'switch', 'keyboard', 'hebrew', 'english', 'remap', 'shortcut'], specialAction: 'toggle-capslock-lang' },
   { id: 'cmd:processes', title: 'Kill Process', subtitle: 'Find and kill running processes sorted by memory usage', category: 'Kill Process', icon: 'activity', extensionId: 'kill-process', keywords: ['process manager', 'task manager', 'kill', 'memory', 'cpu'], route: 'processes' },
 
   // Personal Touches

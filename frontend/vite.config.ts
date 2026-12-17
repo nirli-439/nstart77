@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   build: {
+    manifest: true,
     outDir: path.resolve(__dirname, '../host/wwwroot'),
     emptyOutDir: true,
     sourcemap: false,

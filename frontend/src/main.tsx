@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import './styles/raycast.css';
-import { LauncherApp } from './apps/LauncherApp';
-import { NotesApp } from './apps/NotesApp';
-import { SettingsApp } from './apps/SettingsApp';
-import { WidgetApp } from './apps/WidgetApp';
+const LauncherApp = lazy(() => import('./apps/LauncherApp').then(m => ({ default: m.LauncherApp })));
+const NotesApp = lazy(() => import('./apps/NotesApp').then(m => ({ default: m.NotesApp })));
+const SettingsApp = lazy(() => import('./apps/SettingsApp').then(m => ({ default: m.SettingsApp })));
+const WidgetApp = lazy(() => import('./apps/WidgetApp').then(m => ({ default: m.WidgetApp })));
+const AddonApp = lazy(() => import('./apps/AddonApp').then(m => ({ default: m.AddonApp })));
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -80,13 +81,16 @@ function RootRouter() {
   if (hash.startsWith('#/notes')) return <NotesApp />;
   if (hash.startsWith('#/settings')) return <SettingsApp />;
   if (hash.startsWith('#/widget')) return <WidgetApp />;
+  if (hash.startsWith('#/addon/')) return <AddonApp />;
   return <LauncherApp />;
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <RootRouter />
+      <Suspense fallback={<div className="nsplash"><div className="nsplash-status">Loading interface…</div></div>}>
+        <RootRouter />
+      </Suspense>
     </ErrorBoundary>
   </React.StrictMode>
 );

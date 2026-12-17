@@ -61,6 +61,7 @@ import { useRequiredTools } from '../lib/requiredTools';
 import { buildIndexRootRows, useRootIndex } from '../lib/rootIndex';
 import { buildHerdrRootRows, useHerdr } from '../lib/herdr';
 import { buildDownloadsStackRootRows, useDownloadsStack } from '../lib/downloadsStack';
+import { buildAddonRootRows, useAddons } from '../lib/addons';
 import { WslView } from '../views/WslView';
 import { buildWslRootRows, useWslRootDistros } from '../lib/devLaunch';
 import { EnvExplorerView } from '../views/EnvExplorerView';
@@ -167,8 +168,8 @@ const TOUR_STEPS: {
   },
   {
     title: 'Key Remaps, Action Menu & Settings',
-    desc: 'CapsLock switches input language (Shift+CapsLock for real CapsLock). Press Ctrl+K for actions or Ctrl+, for Settings.',
-    keys: ['CapsLock', 'Ctrl+K', 'Ctrl+,'],
+    desc: 'Press Ctrl+K for actions or Ctrl+, for Settings.',
+    keys: ['Ctrl+K', 'Ctrl+,'],
   },
 ];
 
@@ -325,6 +326,7 @@ export const LauncherApp: React.FC = () => {
   const [currencyRates, setCurrencyRates] = useState<CurrencyRatesResponse | null>(null);
   const [bootPhase, setBootPhase] = useState<'loading' | 'ready'>('loading');
   const [bootStatus, setBootStatus] = useState('Loading settings & theme...');
+  const [sourcesLoading, setSourcesLoading] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
 
@@ -400,6 +402,8 @@ export const LauncherApp: React.FC = () => {
   }, [quickTimers, playChime, showToast]);
 
   const refreshData = useCallback(async () => {
+    const startupStarted = performance.now();
+    let cachedAppCount = 0;
     try {
       const boot = await callBridge<BootstrapData>('bootstrap.get');
       setSettings(boot.settings);
@@ -421,31 +425,27 @@ export const LauncherApp: React.FC = () => {
         setConflictBanner(null);
       }
 
-      setBootStatus('Loading apps, commands & shortcuts...');
-      const [a, g, q, s, sc, nts] = await Promise.all([
-        callBridge<AppInfo[]>('apps.list'),
-        callBridge<AppInfo[]>('games.list'),
-        callBridge<QuicklinkItem[]>('quicklinks.list'),
-        callBridge<SnippetItem[]>('snippets.list'),
-        callBridge<ScriptCommand[]>('scripts.list'),
-        callBridge<NoteItem[]>('notes.list'),
-      ]);
-      setApps(a);
-      setGames(g);
-      setQuicklinks(q);
-      refreshTaskbarPins();
-      setSnippets(s);
-      setScripts(sc);
-      setNotes(nts);
-      callBridge<FileIndexStatus>('files.indexStatus').then((st) => {
-        if (st) setFileIndex(st);
-      }).catch(() => {});
-      callBridge<GoogleDriveIndexStatus>('gdrive.status').then((st) => {
-        if (st) setGdriveIndex(st);
-      }).catch(() => {});
-      callBridge<CurrencyRatesResponse>('calc.currencyRates').then((res) => {
-        if (res) setCurrencyRates(res);
-      }).catch(() => {});
+      setBootStatus('Preparing search...');
+      const cachedApps = await callBridge<AppInfo[]>('apps.snapshot', {}, 4000);
+      cachedAppCount = cachedApps.length;
+      setApps(current => current.length ? current : cachedApps);
+      setSourcesLoading(true);
+      // Paint an interactive search first. Each secondary source fills in as soon
+      // as it arrives, and a slow scanner cannot hold the entire launcher hostage.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        refreshTaskbarPins();
+        void Promise.allSettled([
+          callBridge<AppInfo[]>('apps.list').then(setApps),
+          callBridge<AppInfo[]>('games.list').then(setGames),
+          callBridge<QuicklinkItem[]>('quicklinks.list').then(setQuicklinks),
+          callBridge<SnippetItem[]>('snippets.list').then(setSnippets),
+          callBridge<ScriptCommand[]>('scripts.list').then(setScripts),
+          callBridge<NoteItem[]>('notes.list').then(setNotes),
+        ]).finally(() => setSourcesLoading(false));
+        callBridge<FileIndexStatus>('files.indexStatus').then(setFileIndex).catch(() => {});
+        callBridge<GoogleDriveIndexStatus>('gdrive.status').then(setGdriveIndex).catch(() => {});
+        callBridge<CurrencyRatesResponse>('calc.currencyRates').then(setCurrencyRates).catch(() => {});
+      }));
 
       if (boot.settings.tourDismissed !== 'true') {
         setTourOpen(true);
@@ -455,7 +455,7 @@ export const LauncherApp: React.FC = () => {
       setBootPhase('ready');
       if (!readySentRef.current) {
         readySentRef.current = true;
-        callBridge('app.launcherReady').catch(() => {});
+        callBridge('app.launcherReady', { elapsedMs: Math.round(performance.now() - startupStarted), cachedApps: cachedAppCount }).catch(() => {});
       }
       setTimeout(() => searchRef.current?.focus(), 20);
     }
@@ -914,21 +914,6 @@ export const LauncherApp: React.FC = () => {
           await callBridge('media.control', { action: 'prev' });
           showToast('Previous Track');
           break;
-        case 'toggle-capslock-lang':
-          {
-            const remaps = parseKeyRemaps(settings.keyRemaps);
-            const existing = remaps.find((r) => r.id === 'default-capslock-lang' || (r.trigger?.toLowerCase() === 'capslock' && r.action === 'switch-language'));
-            const nextEnabled = !(existing?.enabled ?? false);
-            const nextRemaps = existing
-              ? remaps.map((r) => (r === existing ? { ...r, enabled: nextEnabled } : r))
-              : [{ id: 'default-capslock-lang', trigger: 'CapsLock', action: 'switch-language', target: '', enabled: nextEnabled, description: 'Switch input language (use Shift+CapsLock for real CapsLock)' }, ...remaps];
-            const json = JSON.stringify(nextRemaps);
-            setSettings((prev) => ({ ...prev, keyRemaps: json, capsLockPrompted: 'true' }));
-            await callBridge('settings.set', { key: 'keyRemaps', value: json });
-            await callBridge('settings.set', { key: 'capsLockPrompted', value: 'true' });
-            showToast(nextEnabled ? 'CapsLock now switches input language (Shift+CapsLock for CapsLock)' : 'CapsLock language switcher disabled');
-          }
-          break;
         case 'quit':
           await callBridge('app.quit');
           break;
@@ -973,6 +958,8 @@ export const LauncherApp: React.FC = () => {
   const herdr = useHerdr(settings.herdrEnabled !== 'false');
   // Downloads Stack (companion app): toggle / install / pin from root search (lib/downloadsStack.tsx).
   const downloadsStack = useDownloadsStack();
+  // Add-ons (Task Manager / Clipboard Manager windows, Keep Awake, Mister DM): open / install / replace (lib/addons.tsx).
+  const addons = useAddons();
   /** Masked input in the search bar (e.g. master password to unlock a vault from root search). */
   const askSecret = useCallback((title: string, placeholder: string, secret = true) => new Promise<string | null>((resolve) => {
     setInlineArgVal('');
@@ -1287,6 +1274,7 @@ export const LauncherApp: React.FC = () => {
       sink.push(...buildIndexRootRows(q, rootIndex, showToast, !q));
       sink.push(...buildHerdrRootRows(q, herdr, { settings, showToast, askText: (t, p) => askSecret(t, p, false) }));
       sink.push(...buildDownloadsStackRootRows(q, downloadsStack, { settings, showToast }));
+      sink.push(...buildAddonRootRows(q, addons, { showToast }));
 
       // 4. Snippets in Root Search
       for (const sn of snippets) {
@@ -1734,7 +1722,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, addons]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({
@@ -2226,6 +2214,9 @@ export const LauncherApp: React.FC = () => {
             }
           }}
         >
+          {sourcesLoading && route === 'root' && <div role="status" style={{ padding: '6px 14px', fontSize: 11.5, color: 'var(--color-text-secondary)' }}>
+            Search is ready. Updating apps and shortcuts…
+          </div>}
           {conflictBanner && settings.replaceStartMenu === 'false' && route === 'root' && query === '' && (
             <div
               style={{
@@ -2250,76 +2241,6 @@ export const LauncherApp: React.FC = () => {
               >
                 Rebind
               </button>
-            </div>
-          )}
-
-          {settings.capsLockPrompted !== 'true' && route === 'root' && query === '' && (
-            <div
-              style={{
-                margin: '6px 10px 2px',
-                padding: '7px 10px',
-                borderRadius: 7,
-                background: 'rgba(139, 92, 246, 0.14)',
-                border: '1px solid rgba(139, 92, 246, 0.35)',
-                color: 'var(--color-text-primary)',
-                fontSize: 11.5,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 8,
-              }}
-            >
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                <Languages size={12} style={{ verticalAlign: -2, marginRight: 5, color: '#A78BFA' }} />
-                Use <strong>CapsLock</strong> to switch input language? <span style={{ opacity: 0.72 }}>(Shift+CapsLock for CapsLock)</span>
-              </span>
-              <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-                <button
-                  className="ray-btn primary"
-                  style={{ height: 22, padding: '0 8px', fontSize: 11 }}
-                  onClick={async () => {
-                    const remaps = parseKeyRemaps(settings.keyRemaps);
-                    const exists = remaps.some((r) => r.id === 'default-capslock-lang' || (r.trigger?.toLowerCase() === 'capslock' && r.action === 'switch-language'));
-                    const nextRemaps = exists
-                      ? remaps.map((r) =>
-                          r.id === 'default-capslock-lang' || (r.trigger?.toLowerCase() === 'capslock' && r.action === 'switch-language')
-                            ? { ...r, enabled: true }
-                            : r,
-                        )
-                      : [{ id: 'default-capslock-lang', trigger: 'CapsLock', action: 'switch-language', target: '', enabled: true, description: 'Switch input language (use Shift+CapsLock for real CapsLock)' }, ...remaps];
-                    const json = JSON.stringify(nextRemaps);
-                    setSettings((prev) => ({ ...prev, keyRemaps: json, capsLockPrompted: 'true' }));
-                    await callBridge('settings.set', { key: 'keyRemaps', value: json });
-                    await callBridge('settings.set', { key: 'capsLockPrompted', value: 'true' });
-                    showToast('CapsLock language switcher enabled!');
-                  }}
-                >
-                  Enable
-                </button>
-                <button
-                  className="ray-btn"
-                  style={{ height: 22, padding: '0 8px', fontSize: 11 }}
-                  onClick={async () => {
-                    setSettings((prev) => ({ ...prev, capsLockPrompted: 'true' }));
-                    await callBridge('settings.set', { key: 'capsLockPrompted', value: 'true' });
-                    await callBridge('window.hide');
-                    await callBridge('window.openSettings', { tab: 'keyboard' });
-                  }}
-                >
-                  Customize
-                </button>
-                <button
-                  className="ray-btn"
-                  style={{ height: 22, width: 22, padding: 0, fontSize: 12 }}
-                  title="Keep normal CapsLock"
-                  onClick={async () => {
-                    setSettings((prev) => ({ ...prev, capsLockPrompted: 'true' }));
-                    await callBridge('settings.set', { key: 'capsLockPrompted', value: 'true' });
-                  }}
-                >
-                  ×
-                </button>
-              </div>
             </div>
           )}
 

@@ -264,6 +264,9 @@ internal static class Win32Native
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
 
+    [DllImport("user32.dll")]
+    public static extern nint GetKeyboardLayout(uint idThread);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowText(nint hWnd, StringBuilder lpString, int nMaxCount);
 
@@ -432,6 +435,12 @@ internal static class Win32Native
     }
 
     public static void SendKeyCombo(ushort[] modifiers, ushort vk, ushort[]? releaseHeldMods = null)
+        => TrySendKeyCombo(modifiers, vk, releaseHeldMods, out _);
+
+    // Mark our input so a CapsLock target cannot recursively trigger its own remap.
+    internal static readonly nint SyntheticInputMarker = new(0x4E533737);
+
+    public static bool TrySendKeyCombo(ushort[] modifiers, ushort vk, ushort[]? releaseHeldMods, out int error)
     {
         var inputs = new List<INPUT>();
         if (releaseHeldMods != null)
@@ -448,7 +457,9 @@ internal static class Win32Native
         inputs.Add(MakeKey(vk, true));
         for (int i = modifiers.Length - 1; i >= 0; i--)
             inputs.Add(MakeKey(modifiers[i], true));
-        SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>());
+        var sent = SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>());
+        error = sent == inputs.Count ? 0 : Marshal.GetLastWin32Error();
+        return sent == inputs.Count;
     }
 
     public static void SwitchInputLanguage() => SendKeyCombo(new[] { VK_LWIN }, VK_SPACE);
@@ -548,7 +559,7 @@ internal static class Win32Native
                     wScan = scan,
                     dwFlags = flags,
                     time = 0,
-                    dwExtraInfo = 0
+                    dwExtraInfo = SyntheticInputMarker
                 }
             }
         };

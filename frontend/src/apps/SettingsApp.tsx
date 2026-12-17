@@ -4,7 +4,7 @@ import {
   AppWindow, BookOpen, Camera, ChevronLeft, ChevronRight, Clipboard, Code2, Coins, Command, Compass,
   Cpu, Download, Eye, EyeOff, FolderOpen, FolderSearch, Gamepad2, HardDrive, Info, Keyboard, Languages, LayoutGrid,
   Link2, Mic, Paintbrush, Plus, RefreshCw, RotateCcw, Scissors, Search, Settings, Sliders, Smile,
-  Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench,
+  Sparkles, StickyNote, Terminal, Timer, Trash2, Upload, Wrench, Puzzle,
 } from 'lucide-react';
 import {
   AppInfo, BootstrapData, callBridge, CommandOverride, CurrencyConfig, CurrencyRatesResponse, CustomTheme, FileIndexStatus, GeminiDesktopStatus, GoogleDriveIndexStatus, HotkeyStatus, isWebViewHost, KeyRemapRule,
@@ -13,6 +13,7 @@ import {
 import { AiSettingsSection } from '../components/AiSettingsSection';
 import { HerdrSettingsSection } from '../components/HerdrSettingsSection';
 import { DownloadsStackSettingsSection } from '../components/DownloadsStackSettingsSection';
+import { AddonsSettingsSection } from '../components/AddonsSettingsSection';
 import { NovaActivitySettings } from '../components/NovaActivitySettings';
 import { DictationSettingsSection } from '../components/DictationSettingsSection';
 import { applyThemeToDocument, BUNDLED_THEMES, resolveEffectiveThemeId } from '../lib/themes';
@@ -29,6 +30,7 @@ type NavId =
   | 'keyboard'
   | 'advanced'
   | 'about'
+  | 'addons'
   | 'applications'
   | 'appcontrol'
   | 'browser'
@@ -82,6 +84,7 @@ const NAV_ITEMS: NavDef[] = [
   { id: 'launcher', label: 'Launcher', section: 'core', keywords: ['monitor', 'frecency', 'behavior'], renderIcon: () => <LayoutGrid size={14} /> },
   { id: 'shortcuts', label: 'Shortcuts', section: 'core', keywords: ['alias', 'hotkey', 'commands'], renderIcon: () => <Command size={14} /> },
   { id: 'keyboard', label: 'Keyboard', section: 'core', keywords: ['start menu', 'win key', 'notes', 'clipboard'], renderIcon: () => <Keyboard size={14} /> },
+  { id: 'addons', label: 'Add-ons', section: 'core', keywords: ['add-ons', 'addons', 'extensions', 'task manager', 'clipboard manager', 'keep awake', 'caffeine', 'sleep', 'downloads stack', 'mister download manager', 'download manager', 'replace', 'win+v', 'ctrl+shift+esc', 'taskmgr'], renderIcon: () => <Puzzle size={14} /> },
   { id: 'advanced', label: 'Advanced', section: 'core', keywords: ['backup', 'export', 'import', 'data folder'], renderIcon: () => <Wrench size={14} /> },
   { id: 'about', label: 'About', section: 'core', keywords: ['version', 'craft anything'], renderIcon: () => <Info size={14} /> },
 
@@ -370,6 +373,17 @@ export const SettingsApp: React.FC = () => {
   const [showThemeStudio, setShowThemeStudio] = useState(initialParam === 'appearance');
 
   const [settings, setSettings] = useState<Record<string, string>>({});
+  const [bootstrapLoaded, setBootstrapLoaded] = useState(false);
+  const [bootstrapError, setBootstrapError] = useState('');
+  const confirmedSettings = useRef<Record<string, string>>({});
+  const pendingSettings = useRef(new Map<string, { value: string; revision: number }>());
+  const saveErrors = useRef(new Map<string, string>());
+  const saveQueue = useRef(Promise.resolve());
+  const saveRevision = useRef(0);
+  const [saveFeedback, setSaveFeedback] = useState({ state: 'idle', message: '' });
+  const loadedSections = useRef(new Set<NavId>());
+  const activeSection = useRef(nav);
+  activeSection.current = nav;
   const [systemAppearance, setSystemAppearance] = useState<'dark' | 'light'>('dark');
   const [hotkeyStatus, setHotkeyStatus] = useState<HotkeyStatus | null>(null);
   const [overrides, setOverrides] = useState<CommandOverride[]>([]);
@@ -429,8 +443,10 @@ export const SettingsApp: React.FC = () => {
   };
 
   useEffect(() => {
-    callBridge<BootstrapData>('bootstrap.get').then((b) => {
-      setSettings(b.settings);
+    callBridge('settings.loading', { percent: 70, stage: 'Reading saved preferences…' }).catch(() => {});
+    callBridge<BootstrapData>('settings.bootstrap', {}, 8000).then((b) => {
+      confirmedSettings.current = b.settings;
+      setSettings({ ...b.settings, ...Object.fromEntries(Array.from(pendingSettings.current, ([k, v]) => [k, v.value])) });
       const sysApp = b.systemAppearance ?? 'dark';
       setSystemAppearance(sysApp);
       setHotkeyStatus(b.hotkeyStatus);
@@ -438,19 +454,14 @@ export const SettingsApp: React.FC = () => {
       setCustomThemes(b.customThemes);
       setExtensionStates(b.extensionStates ?? {});
       setDataDir(b.dataDir);
+      callBridge('settings.loading', { percent: 90, stage: 'Rendering saved preferences…' }).catch(() => {});
       applyThemeToDocument(
         resolveEffectiveThemeId(b.settings, sysApp),
         b.customThemes,
         b.settings.interfaceSize ?? 'medium'
       );
-    });
-    callBridge<AppInfo[]>('apps.list').then(setApps);
-    callBridge<AppInfo[]>('games.list').then(setGames);
-    callBridge<UpdateCheckInfo>('update.status').then((u) => { if (u) setUpdateInfo(u); }).catch(() => {});
-    callBridge<FileIndexStatus>('files.indexStatus').then((f) => { if (f) setFileIndex(f); }).catch(() => {});
-    callBridge<GoogleDriveIndexStatus>('gdrive.status').then((g) => { if (g) setGdriveIndex(g); }).catch(() => {});
-    callBridge<CurrencyRatesResponse>('calc.currencyRates').then((r) => { if (r) setCurrencyRates(r); }).catch(() => {});
-    callBridge<GeminiDesktopStatus>('gemini.status').then((gm) => { if (gm) setGeminiStatus(gm); }).catch(() => {});
+    }).catch(e => setBootstrapError(e instanceof Error ? e.message : 'Could not load settings.'))
+      .finally(() => setBootstrapLoaded(true));
 
     const u1 = onBridgeEvent<{ tab: string }>('settings:tab', (p) => {
       if (p?.tab) {
@@ -460,7 +471,8 @@ export const SettingsApp: React.FC = () => {
     });
     const u2 = onBridgeEvent<{ all: Record<string, string>; systemAppearance?: 'dark' | 'light' }>('settings:changed', (p) => {
       if (p?.all) {
-        setSettings(p.all);
+        confirmedSettings.current = p.all;
+        setSettings({ ...p.all, ...Object.fromEntries(Array.from(pendingSettings.current, ([k, v]) => [k, v.value])) });
         if (p.systemAppearance) setSystemAppearance(p.systemAppearance);
       }
     });
@@ -478,10 +490,10 @@ export const SettingsApp: React.FC = () => {
       if (prog) setUpdateProgress(prog);
     });
     const u8 = onBridgeEvent<FileIndexStatus>('files:indexProgress', (st) => {
-      if (st) setFileIndex(st);
+      if (st && activeSection.current === 'file-search') setFileIndex(st);
     });
     const u9 = onBridgeEvent<GoogleDriveIndexStatus>('gdrive:indexProgress', (st) => {
-      if (st) setGdriveIndex(st);
+      if (st && activeSection.current === 'google-drive') setGdriveIndex(st);
     });
     const u10 = onBridgeEvent<CurrencyRatesResponse>('currency:ratesUpdated', (res) => {
       if (res) setCurrencyRates(res);
@@ -505,6 +517,42 @@ export const SettingsApp: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!bootstrapLoaded) return;
+    let first = 0;
+    let second = 0;
+    const ready = () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+      first = requestAnimationFrame(() => {
+        second = requestAnimationFrame(() => { callBridge('settings.ready').catch(() => {}); });
+      });
+    };
+    ready();
+    const unsubscribe = onBridgeEvent('settings:resume', ready);
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); unsubscribe(); };
+  }, [bootstrapLoaded]);
+
+  useEffect(() => {
+    if (loadedSections.current.has(nav)) return;
+    loadedSections.current.add(nav);
+    let request: Promise<unknown> | undefined;
+    switch (nav) {
+      case 'applications': request = callBridge<AppInfo[]>('apps.list').then(setApps); break;
+      case 'games': request = callBridge<AppInfo[]>('games.list').then(setGames); break;
+      case 'about': request = callBridge<UpdateCheckInfo>('update.status').then(setUpdateInfo); break;
+      case 'file-search': request = callBridge<FileIndexStatus>('files.indexStatus').then(setFileIndex); break;
+      case 'google-drive': request = callBridge<GoogleDriveIndexStatus>('gdrive.status').then(setGdriveIndex); break;
+      case 'calculator': request = callBridge<CurrencyRatesResponse>('calc.currencyRates').then(setCurrencyRates); break;
+      case 'gemini': request = callBridge<GeminiDesktopStatus>('gemini.status').then(setGeminiStatus); break;
+    }
+    request?.catch(() => loadedSections.current.delete(nav));
+    // Indexing changes while another page is open; refresh its status on return.
+    return () => {
+      if (nav === 'file-search' || nav === 'google-drive') loadedSections.current.delete(nav);
+    };
+  }, [nav]);
+
+  useEffect(() => {
     applyThemeToDocument(
       resolveEffectiveThemeId(settings, systemAppearance),
       customThemes,
@@ -512,10 +560,40 @@ export const SettingsApp: React.FC = () => {
     );
   }, [settings, systemAppearance, customThemes]);
 
-  const updateSetting = async (key: string, value: string) => {
+  const updateSetting = (key: string, value: string): Promise<void> => {
+    const revision = ++saveRevision.current;
+    pendingSettings.current.set(key, { value, revision });
+    saveErrors.current.delete(key);
     setSettings((prev) => ({ ...prev, [key]: value }));
-    const res = await callBridge<HotkeyStatus>('settings.set', { key, value });
-    if (res && typeof res.activeLauncherHotkey === 'string') setHotkeyStatus(res);
+    setSaveFeedback({ state: 'saving', message: 'Saving…' });
+    const job = saveQueue.current.then(async () => {
+      try {
+        const res = await callBridge<HotkeyStatus>('settings.set', { key, value }, 8000);
+        confirmedSettings.current = { ...confirmedSettings.current, [key]: value };
+        saveErrors.current.delete(key);
+        if (res && typeof res.activeLauncherHotkey === 'string') setHotkeyStatus(res);
+        if (key === 'keyRemaps') {
+          flash('Keyboard mapping saved and applied');
+        }
+      } catch (e) {
+        const message = e instanceof Error ? e.message : 'The app could not save this change.';
+        saveErrors.current.set(key, message);
+        if (pendingSettings.current.get(key)?.revision === revision) {
+          setSettings(prev => ({ ...prev, [key]: confirmedSettings.current[key] ?? '' }));
+        }
+      } finally {
+        if (pendingSettings.current.get(key)?.revision === revision) pendingSettings.current.delete(key);
+        if (saveErrors.current.size) {
+          setSaveFeedback({ state: 'error', message: `Couldn’t save: ${saveErrors.current.values().next().value}` });
+        } else {
+          setSaveFeedback(pendingSettings.current.size
+            ? { state: 'saving', message: 'Saving…' }
+            : { state: 'saved', message: 'Saved · Changes applied' });
+        }
+      }
+    });
+    saveQueue.current = job;
+    return job;
   };
 
   const upsertOverride = async (id: string, patch: Partial<CommandOverride>) => {
@@ -611,6 +689,12 @@ export const SettingsApp: React.FC = () => {
     );
   };
 
+  if (!bootstrapLoaded) return <div className="nsplash"><div className="nsplash-status">Loading saved settings…</div></div>;
+  if (bootstrapError) return <div style={{ padding: 24 }} role="alert">
+    <p>Could not load saved settings: {bootstrapError}</p>
+    <button className="ray-btn" onClick={() => window.location.reload()}>Retry loading settings</button>
+  </div>;
+
   return (
     <div className="ray-settings-layout">
       {/* Left Navigation Sidebar */}
@@ -701,6 +785,9 @@ export const SettingsApp: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {saveFeedback.message && <span role="status" aria-live="polite" style={{
+              fontSize: 12, maxWidth: 360, color: saveFeedback.state === 'error' ? 'var(--accent)' : 'var(--color-text-secondary)',
+            }}>{saveFeedback.message}</span>}
             {activeNavDef.extensionId && (
               <Toggle
                 checked={extensionStates[activeNavDef.extensionId] !== false}
@@ -1135,123 +1222,9 @@ export const SettingsApp: React.FC = () => {
                 updateSetting('keyRemaps', JSON.stringify(next));
               };
 
-              const isCapsRule = (r: KeyRemapRule) =>
-                r.id === 'default-capslock-lang' || (r.trigger ?? '').trim().toLowerCase() === 'capslock';
-              const capsRule = remaps.find(isCapsRule);
-
-              const getCapsMode = (): string => {
-                if (!capsRule || !capsRule.enabled) return 'default';
-                if (capsRule.action === 'switch-language') return 'switch-language';
-                if (capsRule.action === 'send-shortcut') {
-                  const t = (capsRule.target || '').trim().toLowerCase();
-                  if (t === 'alt+shift') return 'alt-shift';
-                  if (t === 'ctrl+shift') return 'ctrl-shift';
-                  if (t === 'escape' || t === 'esc') return 'escape';
-                  if (t === 'backspace') return 'backspace';
-                  return 'custom';
-                }
-                if (
-                  capsRule.action === 'toggle-launcher' ||
-                  capsRule.action === 'open-clipboard' ||
-                  capsRule.action === 'open-notes' ||
-                  capsRule.action === 'media-play-pause' ||
-                  capsRule.action === 'disable'
-                ) {
-                  return capsRule.action;
-                }
-                return 'custom';
-              };
-
-              const capsMode = getCapsMode();
-
-              const applyCapsRule = (patch: Partial<KeyRemapRule> & { enabled: boolean }) => {
-                const exists = remaps.some(isCapsRule);
-                const baseRule: KeyRemapRule = {
-                  id: 'default-capslock-lang',
-                  trigger: 'CapsLock',
-                  action: patch.action ?? 'switch-language',
-                  target: patch.target ?? '',
-                  enabled: patch.enabled,
-                  description: patch.description ?? 'CapsLock behavior (use Shift+CapsLock for real CapsLock)',
-                };
-                const next = exists
-                  ? remaps.map((r) => (isCapsRule(r) ? { ...r, ...patch, trigger: 'CapsLock' } : r))
-                  : [baseRule, ...remaps];
-                saveRemaps(next);
-                updateSetting('capsLockPrompted', 'true');
-              };
-
-              const setCapsMode = (mode: string) => {
-                switch (mode) {
-                  case 'default':
-                    applyCapsRule({ enabled: false });
-                    break;
-                  case 'switch-language':
-                    applyCapsRule({ enabled: true, action: 'switch-language', target: '' });
-                    break;
-                  case 'alt-shift':
-                    applyCapsRule({ enabled: true, action: 'send-shortcut', target: 'Alt+Shift' });
-                    break;
-                  case 'ctrl-shift':
-                    applyCapsRule({ enabled: true, action: 'send-shortcut', target: 'Ctrl+Shift' });
-                    break;
-                  case 'escape':
-                    applyCapsRule({ enabled: true, action: 'send-shortcut', target: 'Escape' });
-                    break;
-                  case 'backspace':
-                    applyCapsRule({ enabled: true, action: 'send-shortcut', target: 'Backspace' });
-                    break;
-                  case 'toggle-launcher':
-                  case 'open-clipboard':
-                  case 'open-notes':
-                  case 'media-play-pause':
-                  case 'disable':
-                    applyCapsRule({ enabled: true, action: mode, target: '' });
-                    break;
-                  case 'custom':
-                    applyCapsRule({
-                      enabled: true,
-                      action: 'send-shortcut',
-                      target: capsRule?.action === 'send-shortcut' ? capsRule.target : '',
-                    });
-                    break;
-                }
-              };
-
               return (
                 <>
                   <div className="ray-settings-group">
-                    <Row
-                      title="CapsLock Behavior"
-                      desc="Choose what pressing CapsLock does (Shift+CapsLock always toggles real CapsLock)"
-                    >
-                      <select
-                        className="ray-input"
-                        style={{ width: 220, height: 30, fontSize: 12, padding: '0 10px' }}
-                        value={capsMode}
-                        onChange={(e) => setCapsMode(e.target.value)}
-                      >
-                        <option value="default">Default (Normal CapsLock)</option>
-                        <option value="switch-language">Switch Language (Win+Space)</option>
-                        <option value="alt-shift">Switch Language (Alt+Shift)</option>
-                        <option value="ctrl-shift">Switch Language (Ctrl+Shift)</option>
-                        <option value="escape">Act as Escape</option>
-                        <option value="backspace">Act as Backspace</option>
-                        <option value="toggle-launcher">Toggle nstart77</option>
-                        <option value="open-clipboard">Open Clipboard History</option>
-                        <option value="open-notes">Toggle Floating Notes</option>
-                        <option value="media-play-pause">Play / Pause Media</option>
-                        <option value="disable">Disable CapsLock</option>
-                        <option value="custom">Custom Key / Shortcut...</option>
-                      </select>
-                      {capsMode === 'custom' && (
-                        <RemapKeyInput
-                          value={capsRule?.target ?? ''}
-                          placeholder="Target key..."
-                          onChange={(target) => applyCapsRule({ enabled: true, action: 'send-shortcut', target })}
-                        />
-                      )}
-                    </Row>
                     <Row title="Replace Start Menu (Win Key)" desc="Intercept solo Windows Key press to toggle nstart77">
                       <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
                     </Row>
@@ -1307,7 +1280,7 @@ export const SettingsApp: React.FC = () => {
                     <div style={{ minWidth: 0, flex: '1 1 260px' }}>
                       <div className="ray-settings-section-title" style={{ margin: 0 }}>Custom Shortcuts &amp; Key Remaps</div>
                       <div className="ray-settings-row-desc" style={{ marginTop: 2 }}>
-                        Remap single keys (like CapsLock) or shortcuts globally · Press Shift+CapsLock for real CapsLock
+                        Remap keys or shortcuts globally. CapsLock is managed by Windows.
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
@@ -2419,6 +2392,7 @@ export const SettingsApp: React.FC = () => {
               </>
             )}
             {nav === 'herdr' && <HerdrSettingsSection settings={settings} updateSetting={updateSetting} flash={flash} />}
+            {nav === 'addons' && <AddonsSettingsSection flash={flash} openTab={(t) => { if (NAV_ITEMS.some((n) => n.id === t)) navigate(t as NavId); }} />}
             {nav === 'downloads-stack' && <DownloadsStackSettingsSection settings={settings} updateSetting={updateSetting} flash={flash} />}
             {nav === 'dictation' && (
               <DictationSettingsSection settings={settings} updateSetting={updateSetting} flash={flash} hotkeyStatus={hotkeyStatus} HotkeyInput={HotkeyInput} />

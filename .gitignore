@@ -3,6 +3,8 @@ node_modules/
 frontend/dist/
 host/bin/
 host/obj/
+tests/**/bin/
+tests/**/obj/
 host/wwwroot/
 *.db
 *.db-wal

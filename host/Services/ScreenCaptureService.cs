@@ -16,6 +16,7 @@ public sealed class ScreenCaptureService
     private readonly DatabaseService _db;
     private readonly ClipboardMonitorService _clipboard;
     private readonly WindowManagerService _windowManager;
+    private Task<CaptureResultDto?>? _areaCaptureTask;
     public string CapturesDirectory { get; }
 
     public ScreenCaptureService(DatabaseService db, ClipboardMonitorService clipboard, WindowManagerService windowManager)
@@ -43,45 +44,66 @@ public sealed class ScreenCaptureService
         return CaptureRectAndShowPreview(rect.Left, rect.Top, rect.Width, rect.Height, ocrOnly: false);
     }
 
-    public Task<CaptureResultDto?> CaptureAreaAsync(bool startInOcrMode = false)
+    public async Task<CaptureResultDto?> CaptureAreaAsync(bool startInOcrMode = false)
     {
-        var tcs = new TaskCompletionSource<CaptureResultDto?>();
+        if (_areaCaptureTask != null) return await _areaCaptureTask;
+        var task = CaptureFrozenAreaAsync(startInOcrMode);
+        _areaCaptureTask = task;
+        try { return await task; }
+        finally { _areaCaptureTask = null; }
+    }
+
+    private async Task<CaptureResultDto?> CaptureFrozenAreaAsync(bool startInOcrMode)
+    {
+        // Capture before Show/Activate dismisses menus and popups. Every output
+        // path crops this frame, never the desktop after the user finishes dragging.
+        using var desktop = FrozenDesktop.Capture();
+        var primaryBounds = Screen.PrimaryScreen?.Bounds ?? desktop.Bounds;
+        var activeBounds = desktop.Bounds;
+        var hwnd = Win32Native.GetForegroundWindow();
+        if (hwnd != 0 && Win32Native.GetWindowRect(hwnd, out var rect) && rect.Width > 0 && rect.Height > 0)
+            activeBounds = new System.Drawing.Rectangle(rect.Left, rect.Top, rect.Width, rect.Height);
+
+        var tcs = new TaskCompletionSource<CaptureResultDto?>(TaskCreationOptions.RunContinuationsAsynchronously);
         System.Windows.Application.Current.Dispatcher.Invoke(() =>
         {
-            var overlay = new RegionCaptureOverlay(startInOcrMode);
+            var overlay = new RegionCaptureOverlay(desktop.Image, desktop.Bounds, startInOcrMode);
+            void Complete(System.Drawing.Rectangle region, bool ocrOnly)
+            {
+                try
+                {
+                    region = System.Drawing.Rectangle.Intersect(desktop.Bounds, region);
+                    tcs.TrySetResult(CaptureRectAndShowPreview(region.X, region.Y, region.Width, region.Height, ocrOnly, desktop));
+                }
+                catch (Exception ex) { tcs.TrySetException(ex); }
+            }
             overlay.RegionSelected += (x, y, w, h, ocrOnly) =>
             {
-                var res = CaptureRectAndShowPreview(x, y, w, h, ocrOnly);
-                tcs.TrySetResult(res);
+                Complete(new System.Drawing.Rectangle(x, y, w, h), ocrOnly);
             };
-            overlay.FullScreenRequested += () =>
-            {
-                var res = CaptureFullScreen();
-                tcs.TrySetResult(res);
-            };
-            overlay.ActiveWindowRequested += () =>
-            {
-                var res = CaptureActiveWindow();
-                tcs.TrySetResult(res);
-            };
+            overlay.FullScreenRequested += () => Complete(primaryBounds, false);
+            overlay.ActiveWindowRequested += () => Complete(activeBounds, false);
             overlay.Cancelled += () => tcs.TrySetResult(null);
             overlay.Show();
             overlay.Activate();
         });
-        return tcs.Task;
+        return await tcs.Task;
     }
 
-    private CaptureResultDto CaptureRectAndShowPreview(int x, int y, int w, int h, bool ocrOnly)
+    private CaptureResultDto CaptureRectAndShowPreview(int x, int y, int w, int h, bool ocrOnly, FrozenDesktop? desktop = null)
     {
         w = Math.Max(1, w);
         h = Math.Max(1, h);
-        var fileName = $"shot_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+        var fileName = $"shot_{DateTime.Now:yyyyMMdd_HHmmss_fffffff}.png";
         var fullPath = Path.Combine(CapturesDirectory, fileName);
 
-        using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
-        using (var g = Graphics.FromImage(bmp))
+        using (var bmp = desktop?.Crop(new System.Drawing.Rectangle(x, y, w, h)) ?? new Bitmap(w, h, PixelFormat.Format32bppArgb))
         {
-            g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(w, h), CopyPixelOperation.SourceCopy);
+            if (desktop == null)
+            {
+                using var g = Graphics.FromImage(bmp);
+                g.CopyFromScreen(x, y, 0, 0, new System.Drawing.Size(w, h), CopyPixelOperation.SourceCopy);
+            }
             bmp.Save(fullPath, ImageFormat.Png);
         }
 

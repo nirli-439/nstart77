@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using RaycastPersonal.Models;
 using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 
@@ -15,6 +16,25 @@ public sealed class SystemCommandService
         {
             switch (actionId)
             {
+                case "nfence-open":
+                case "nfence-toggle":
+                case "nfence-new":
+                    var fenceExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "nFence", "nFence.exe");
+                    if (!File.Exists(fenceExe))
+                    {
+                        Process.Start(new ProcessStartInfo("https://github.com/nirli-439/nfence/releases/latest") { UseShellExecute = true });
+                        return (true, "Download and run nFence.exe to install the desktop organizer, then run this command again.");
+                    }
+                    var fenceArgument = actionId == "nfence-toggle" ? "--toggle" : actionId == "nfence-new" ? "--new-fence" : "--show";
+                    Process.Start(new ProcessStartInfo(fenceExe, fenceArgument) { UseShellExecute = true });
+                    return (true, actionId == "nfence-new" ? "Creating a desktop fence" : actionId == "nfence-toggle" ? "Toggling desktop fences" : "Opened nFence");
+
+                case "nfence-storage":
+                    var fenceStorage = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "nFence Storage");
+                    if (!Directory.Exists(fenceStorage)) return (false, "Open nFence first to create its storage folder.");
+                    Process.Start(new ProcessStartInfo(fenceStorage) { UseShellExecute = true });
+                    return (true, "Opened nFence storage");
+
                 case "lock-screen":
                     Win32Native.LockWorkStation();
                     return (true, "Screen locked");

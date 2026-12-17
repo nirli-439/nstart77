@@ -12,6 +12,8 @@ interface Props {
   setActions: (actions: ActionItem[]) => void;
   showToast: (msg: string) => void;
   timeFormat?: '12h' | '24h';
+  /** 'addon' = the standalone Clipboard Manager window: Enter pastes into the app you came from and hides it. */
+  surface?: 'launcher' | 'addon';
 }
 
 function getDateSection(ts: number): string {
@@ -47,7 +49,10 @@ export const ClipboardHistoryView: React.FC<Props> = ({
   setActions,
   showToast,
   timeFormat = '24h',
+  surface = 'launcher',
 }) => {
+  const inWindow = surface === 'addon';
+  const pasteParams = inWindow ? { surface: 'addon' } : {};
   const [items, setItems] = useState<ClipboardItem[]>([]);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -108,29 +113,30 @@ export const ClipboardHistoryView: React.FC<Props> = ({
       setActions([]);
       return;
     }
+    const copyAction = {
+      id: 'copy',
+      title: 'Copy to Clipboard',
+      shortcut: inWindow ? ['Ctrl', '↵'] : ['↵'],
+      icon: <Copy size={14} />,
+      onSelect: async () => {
+        await callBridge('clipboard.copy', { id: current.id });
+        showToast('Copied to Clipboard');
+      },
+    };
+    const pasteAction = {
+      id: 'paste',
+      title: 'Paste to Active App',
+      shortcut: inWindow ? ['↵'] : ['Ctrl', '↵'],
+      icon: <CornerDownLeft size={14} />,
+      onSelect: () => { callBridge('clipboard.paste', { id: current.id, ...pasteParams }); },
+    };
     setActions([
-      {
-        id: 'copy',
-        title: 'Copy to Clipboard',
-        shortcut: ['↵'],
-        icon: <Copy size={14} />,
-        onSelect: async () => {
-          await callBridge('clipboard.copy', { id: current.id });
-          showToast('Copied to Clipboard');
-        },
-      },
-      {
-        id: 'paste',
-        title: 'Paste to Active App',
-        shortcut: ['Ctrl', '↵'],
-        icon: <CornerDownLeft size={14} />,
-        onSelect: () => callBridge('clipboard.paste', { id: current.id }),
-      },
+      ...(inWindow ? [pasteAction, copyAction] : [copyAction, pasteAction]),
       {
         id: 'paste-plain',
         title: 'Paste as Plain Text',
         shortcut: ['Ctrl', 'Shift', '↵'],
-        onSelect: () => callBridge('clipboard.pasteText', { text: current.content }),
+        onSelect: () => { callBridge('clipboard.pasteText', { text: current.content, ...pasteParams }); },
       },
       ...(current.kind === 'link' || /^https?:\/\//i.test(current.content.trim())
         ? [
@@ -242,7 +248,7 @@ export const ClipboardHistoryView: React.FC<Props> = ({
                   className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
                   onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
                   onClick={() => setSelectedIndex(idx)}
-                  onDoubleClick={() => callBridge('clipboard.paste', { id: it.id })}
+                  onDoubleClick={() => callBridge('clipboard.paste', { id: it.id, ...pasteParams })}
                 >
                   <div className="ray-row-icon">{renderRowIcon(it)}</div>
                   <div className="ray-row-main">

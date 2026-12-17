@@ -55,17 +55,28 @@ public partial class App : Application
     private NotesWindow? _notesWindow;
     private SettingsWindow? _settingsWindow;
     private NotificationToastWindow? _activeToast;
+    private CoreWebView2Environment? _webEnv;
+    private readonly Dictionary<string, AddonWindow> _addonWindows = new();
+    private AddonService? _addons;
+    private KeepAwakeService? _keepAwake;
+    private string? _pendingAddonOpen;
+    private const string AddonEventPrefix = "nstart77_OpenAddon_";
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
+        var addonArg = GetAddonArg(e.Args);
         _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool createdNew);
         if (!createdNew)
         {
             try
             {
-                if (EventWaitHandle.TryOpenExisting(ShowLauncherEventName, out var existingEvent))
+                if (addonArg != null && EventWaitHandle.TryOpenExisting(AddonEventPrefix + addonArg, out var addonEvent))
+                {
+                    using (addonEvent) addonEvent.Set();
+                }
+                else if (EventWaitHandle.TryOpenExisting(ShowLauncherEventName, out var existingEvent))
                 {
                     using (existingEvent)
                         existingEvent.Set();
@@ -94,6 +105,8 @@ public partial class App : Application
             Name = "SingleInstanceWakeListener"
         };
         showListener.Start();
+        _pendingAddonOpen = addonArg;
+        StartAddonEventListeners(showToken);
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -136,6 +149,7 @@ public partial class App : Application
         var wv2Data = Path.Combine(_db.DataDirectory, "WebView2");
         Directory.CreateDirectory(wv2Data);
         var env = await CoreWebView2Environment.CreateAsync(null, wv2Data);
+        _webEnv = env;
 
         _dispatcher = new BridgeDispatcher(
             _db, _hotkeys, _windowManager, _apps, _clipboard, _snippets, _files, _system, _scripts, _colorPicker, _winKey,
@@ -191,6 +205,7 @@ public partial class App : Application
             _mainWindow?.HideLauncher();
             _ = _capture?.CaptureAreaAsync();
         };
+        _winKey.AddonTakeoverTriggered += id => OpenAddonWindow(id, popup: true);
         _winKey.AltTabTriggered += reverse =>
         {
             _mainWindow?.SetSuppressDeactivate(true);
@@ -251,6 +266,25 @@ public partial class App : Application
         _tips.SettingChanged += (key, value) => BroadcastEvent("settings:changed", new { key, value, all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
         if (!IsTempSmokeRun()) _tips.Start();
 
+        // Add-ons (Settings > Add-ons): Task Manager / Clipboard Manager windows, Keep Awake, Downloads Stack, Mister DM.
+        try
+        {
+            _keepAwake = new KeepAwakeService(_db, BroadcastEvent);
+            KeepAwakeService.Current = _keepAwake;
+            _keepAwake.Changed += () => Dispatcher.BeginInvoke(() => UpdateTrayKeepAwake(updateTooltip: true));
+            _addons = new AddonService(_db, BroadcastEvent)
+            {
+                OpenWindow = (id, popup) => OpenAddonWindow(id, popup),
+                HideWindow = id => { if (_addonWindows.TryGetValue(id, out var w)) w.HideWindow(); },
+                ReplaceChanged = () => Dispatcher.BeginInvoke(ApplyAddonTakeovers),
+            };
+            AddonService.Current = _addons;
+            _addons.ApplySetupSelections();
+            ApplyAddonTakeovers();
+            if (!IsTempSmokeRun()) _ = Task.Run(() => _addons.SyncShortcuts());
+        }
+        catch (Exception adx) { LogError("Addons", adx); }
+
         // Downloads Stack: default companion app, installed/adopted in the background ~20s after launch.
         try
         {
@@ -299,11 +333,19 @@ public partial class App : Application
 
         // Start minimized in the tray only when launched with --minimized (e.g. Windows boot autorun) or smoke-test;
         // otherwise open the launcher immediately so manual launches visibly appear.
-        bool startMinimized = IsTempSmokeRun() || e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
-        if (startMinimized)
+        var settingsArgument = e.Args.FirstOrDefault(a => a.Equals("--settings", StringComparison.OrdinalIgnoreCase) || a.StartsWith("--settings=", StringComparison.OrdinalIgnoreCase));
+        bool startMinimized = IsTempSmokeRun() || _pendingAddonOpen != null || e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
+        if (settingsArgument != null)
+            _settingsWindow.OpenTab(settingsArgument.Contains('=') ? settingsArgument.Split('=', 2)[1] : null);
+        else if (startMinimized)
             _mainWindow.PrewarmOffscreen();
         else
             ShowLauncherWithRoute(null);
+        if (_pendingAddonOpen != null)
+        {
+            OpenAddonWindow(_pendingAddonOpen, popup: false);
+            _pendingAddonOpen = null;
+        }
         }
         catch (Exception ex)
         {
@@ -420,6 +462,7 @@ public partial class App : Application
         if (_mainWindow != null) list.Add(new WindowInteropHelper(_mainWindow).Handle);
         if (_notesWindow != null) list.Add(new WindowInteropHelper(_notesWindow).Handle);
         if (_settingsWindow != null) list.Add(new WindowInteropHelper(_settingsWindow).Handle);
+        foreach (var w in _addonWindows.Values) list.Add(new WindowInteropHelper(w).Handle);
         return list.ToArray();
     }
 
@@ -430,6 +473,7 @@ public partial class App : Application
             _mainWindow?.SendEvent(name, payload);
             _notesWindow?.SendEvent(name, payload);
             _settingsWindow?.SendEvent(name, payload);
+            foreach (var w in _addonWindows.Values) w.SendEvent(name, payload);
             ProductivityBridge.Current?.Widgets.Broadcast(name, payload);
         });
     }
@@ -442,6 +486,29 @@ public partial class App : Application
         menu.Items.Add("Open Launcher", null, (_, _) => ShowLauncherWithRoute(null));
         menu.Items.Add("Clipboard History", null, (_, _) => ShowLauncherWithRoute("clipboard"));
         menu.Items.Add("Floating Notes", null, (_, _) => _notesWindow?.Toggle());
+        var taskMgrItem = new ToolStripMenuItem("Task Manager", null, (_, _) => OpenAddonWindow("task-manager", false));
+        menu.Items.Add(taskMgrItem);
+        _keepAwakeMenu = new ToolStripMenuItem("Keep Awake");
+        void AddAwake(string label, Action act) => _keepAwakeMenu.DropDownItems.Add(label, null, (_, _) => act());
+        AddAwake("Until I turn it off", () => _keepAwake?.Start());
+        AddAwake("For 30 minutes", () => _keepAwake?.Start(30));
+        AddAwake("For 1 hour", () => _keepAwake?.Start(60));
+        AddAwake("For 2 hours", () => _keepAwake?.Start(120));
+        AddAwake("For 4 hours", () => _keepAwake?.Start(240));
+        _keepAwakeMenu.DropDownItems.Add(new ToolStripSeparator());
+        _keepAwakeDisplayItem = new ToolStripMenuItem("Keep the screen on too") { CheckOnClick = false };
+        _keepAwakeDisplayItem.Click += (_, _) =>
+        {
+            if (_keepAwake == null || _db == null) return;
+            var on = !string.Equals(_db.GetSetting("keepAwake.keepDisplay"), "true", StringComparison.OrdinalIgnoreCase);
+            _keepAwake.SetKeepDisplay(on);
+            _keepAwakeDisplayItem.Checked = on;
+        };
+        _keepAwakeMenu.DropDownItems.Add(_keepAwakeDisplayItem);
+        _keepAwakeOffItem = new ToolStripMenuItem("Turn off", null, (_, _) => _keepAwake?.Stop());
+        _keepAwakeMenu.DropDownItems.Add(_keepAwakeOffItem);
+        menu.Items.Add(_keepAwakeMenu);
+        menu.Items.Add("Add-ons...", null, (_, _) => _settingsWindow?.OpenTab("addons"));
         menu.Items.Add("Settings & Themes...", null, (_, _) => _settingsWindow?.OpenTab("general"));
         menu.Items.Add("Indexing & Ignored Folders...", null, (_, _) => _settingsWindow?.OpenTab("file-search"));
         menu.Items.Add("Quick Guide (5 Steps)...", null, (_, _) => ShowLauncherWithRoute("tour"));
@@ -493,6 +560,12 @@ public partial class App : Application
                     : "Dictation";
             }
             if (_tipsMenuItem != null && _tips != null) _tipsMenuItem.Checked = _tips.IsEnabled;
+            if (_addons != null)
+            {
+                taskMgrItem.Visible = _addons.IsEnabled("task-manager");
+                if (_keepAwakeMenu != null) _keepAwakeMenu.Visible = _addons.IsEnabled(KeepAwakeService.AddonId);
+            }
+            UpdateTrayKeepAwake(updateTooltip: false);
             if (_tips != null) { voiceItem.Checked = _tips.VoiceEnabled; voiceItem.Enabled = _tips.IsEnabled; }
         };
         menu.Items.Add(new ToolStripSeparator());
@@ -656,6 +729,87 @@ public partial class App : Application
         catch { }
     }
 
+    // ------------------------------------------------------------------ add-ons
+
+    private ToolStripMenuItem? _keepAwakeMenu;
+    private ToolStripMenuItem? _keepAwakeDisplayItem;
+    private ToolStripMenuItem? _keepAwakeOffItem;
+
+    private static string? GetAddonArg(string[] args)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (!args[i].Equals("--addon", StringComparison.OrdinalIgnoreCase)) continue;
+            var id = args[i + 1].Trim().ToLowerInvariant();
+            return AddonService.Catalog.Any(a => a.Id == id && a.Kind == "window") ? id : null;
+        }
+        return null;
+    }
+
+    /// <summary>A second "nstart77.exe --addon id" (Start menu shortcut / pinned taskbar icon) signals us to open it.</summary>
+    private void StartAddonEventListeners(CancellationToken token)
+    {
+        foreach (var a in AddonService.Catalog.Where(x => x.Kind == "window"))
+        {
+            var id = a.Id;
+            EventWaitHandle ev;
+            try { ev = new EventWaitHandle(false, EventResetMode.AutoReset, AddonEventPrefix + id); }
+            catch { continue; }
+            new Thread(() =>
+            {
+                var handles = new WaitHandle[] { ev, token.WaitHandle };
+                while (!token.IsCancellationRequested)
+                {
+                    if (WaitHandle.WaitAny(handles) != 0) break;
+                    try { Dispatcher.BeginInvoke(() => OpenAddonWindow(id, popup: false)); } catch { }
+                }
+                try { ev.Dispose(); } catch { }
+            }) { IsBackground = true, Name = "AddonWake:" + id }.Start();
+        }
+    }
+
+    private void OpenAddonWindow(string id, bool popup)
+    {
+        if (_dispatcher == null || _db == null || _webEnv == null) { _pendingAddonOpen = id; return; }
+        var def = AddonService.Get(id);
+        if (def == null || def.Kind != "window") return;
+        if (!_addonWindows.TryGetValue(id, out var w))
+        {
+            w = id == "clipboard-manager"
+                ? new AddonWindow(id, "Clipboard Manager", 760, 520, _dispatcher, _db, _webEnv) { PopupWhenHotkey = true }
+                : new AddonWindow(id, "Task Manager", 900, 620, _dispatcher, _db, _webEnv);
+            _addonWindows[id] = w;
+        }
+        // Paste targets the app that was in front before the clipboard window opened.
+        if (id == "clipboard-manager") _windowManager?.CaptureForegroundWindow(GetOwnHandles());
+        _mainWindow?.HideLauncher();
+        if (popup && w.IsVisible && w.IsActive) w.HideWindow();
+        else w.ShowWindow(popup);
+    }
+
+    private void ApplyAddonTakeovers()
+    {
+        if (_winKey == null || _addons == null) return;
+        _winKey.SetAddonTakeovers(_addons.IsReplacing("task-manager"), _addons.IsReplacing("clipboard-manager"));
+    }
+
+    private void UpdateTrayKeepAwake(bool updateTooltip)
+    {
+        if (_keepAwake == null) return;
+        var active = _keepAwake.IsActive;
+        if (_keepAwakeMenu != null)
+        {
+            _keepAwakeMenu.Checked = active;
+            _keepAwakeMenu.Text = active ? "Keep Awake (on)" : "Keep Awake";
+            _keepAwakeMenu.ToolTipText = _keepAwake.Describe();
+        }
+        if (_keepAwakeOffItem != null) _keepAwakeOffItem.Enabled = active;
+        if (_keepAwakeDisplayItem != null && _db != null)
+            _keepAwakeDisplayItem.Checked = string.Equals(_db.GetSetting("keepAwake.keepDisplay"), "true", StringComparison.OrdinalIgnoreCase);
+        if (updateTooltip && _trayIcon != null)
+            _trayIcon.Text = active ? "nstart77 · Keep Awake on" : "nstart77";
+    }
+
     private void QuitApp()
     {
         try { _showEventCts?.Cancel(); } catch { }
@@ -672,6 +826,7 @@ public partial class App : Application
         _trayIconGraphic?.Dispose();
         _appControl?.Dispose();
         try { _dictation?.Dispose(); } catch { }
+        try { _keepAwake?.Dispose(); } catch { }
         _hotkeys?.Dispose();
         _winKey?.Dispose();
         _snippets?.Dispose();

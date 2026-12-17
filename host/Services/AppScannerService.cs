@@ -14,7 +14,9 @@ public sealed class AppScannerService : IDisposable
     private readonly DatabaseService _db;
     private List<AppInfo> _cachedApps = new();
     private readonly object _lock = new();
-    private bool _scanning;
+    private Task<List<AppInfo>>? _scanTask;
+    private readonly string _catalogPath;
+    private readonly string _catalogConfiguration;
 
     private readonly List<FileSystemWatcher> _watchers = new();
     private System.Threading.Timer? _watchDebounceTimer;
@@ -32,6 +34,33 @@ public sealed class AppScannerService : IDisposable
     public AppScannerService(DatabaseService db)
     {
         _db = db;
+        _catalogPath = Path.Combine(db.DataDirectory, "apps-cache.json");
+        _catalogConfiguration = (_db.GetSetting("appSearchScopes") ?? "") + "\n" + (_db.GetSetting("appDeepSearch") ?? "false");
+        try
+        {
+            if (File.Exists(_catalogPath))
+            {
+                var cached = JsonSerializer.Deserialize<AppCatalogCache>(File.ReadAllText(_catalogPath));
+                if (cached?.Configuration == _catalogConfiguration && cached.Apps.Count > 0)
+                {
+                    _cachedApps = cached.Apps;
+                    _knownAppKeys = new HashSet<string>(_cachedApps.Select(a => a.Id).Concat(_cachedApps.Select(a => a.Name)), StringComparer.OrdinalIgnoreCase);
+                    _baselineCaptured = true;
+                }
+            }
+        }
+        catch { } // A missing or corrupt cache is rebuilt by the normal scan.
+    }
+
+    private sealed class AppCatalogCache
+    {
+        public string Configuration { get; set; } = "";
+        public List<AppInfo> Apps { get; set; } = new();
+    }
+
+    public List<AppInfo> GetCachedApps()
+    {
+        lock (_lock) return _cachedApps;
     }
 
     public List<AppInfo> GetApps(bool forceRefresh = false)
@@ -46,19 +75,26 @@ public sealed class AppScannerService : IDisposable
 
     public void WarmupAsync()
     {
-        Task.Run(() => RefreshApps());
+        _ = RefreshAppsAsync();
     }
 
-    public List<AppInfo> RefreshApps()
+    public Task<List<AppInfo>> RefreshAppsAsync()
     {
         lock (_lock)
         {
-            if (_scanning && _cachedApps.Count > 0) return _cachedApps;
-            _scanning = true;
+            // Startup warmup, the first launcher request and filesystem watchers
+            // share one scan, including when the in-memory catalog is still empty.
+            if (_scanTask is { IsCompleted: false }) return _scanTask;
+            return _scanTask = Task.Run(ScanApps);
         }
+    }
 
-        try
+    public List<AppInfo> RefreshApps() => RefreshAppsAsync().GetAwaiter().GetResult();
+
+    private List<AppInfo> ScanApps()
+    {
         {
+            var scanConfiguration = (_db.GetSetting("appSearchScopes") ?? "") + "\n" + (_db.GetSetting("appDeepSearch") ?? "false");
             var map = new Dictionary<string, AppInfo>(StringComparer.OrdinalIgnoreCase);
 
             var startDirs = GetConfiguredScopes();
@@ -248,11 +284,15 @@ public sealed class AppScannerService : IDisposable
             {
                 try { NewAppsDetected?.Invoke(newlyDetected); } catch { }
             }
+            try
+            {
+                var temporary = _catalogPath + "." + Environment.ProcessId + ".tmp";
+                File.WriteAllText(temporary, JsonSerializer.Serialize(new AppCatalogCache { Configuration = scanConfiguration, Apps = sorted }));
+                File.Move(temporary, _catalogPath, true);
+            }
+            catch { } // Search remains available if the optional disk cache cannot be written.
+            try { AppsUpdated?.Invoke(sorted); } catch { }
             return sorted;
-        }
-        finally
-        {
-            lock (_lock) _scanning = false;
         }
     }
 
@@ -990,8 +1030,7 @@ public sealed class AppScannerService : IDisposable
                     {
                         try
                         {
-                            var updated = RefreshApps();
-                            AppsUpdated?.Invoke(updated);
+                            RefreshApps();
                         }
                         catch { }
                     }, null, 2500, Timeout.Infinite);

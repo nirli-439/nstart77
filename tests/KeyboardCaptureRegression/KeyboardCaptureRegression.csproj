@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(NativeSmoke)' == 'true'">
+    <DefineConstants>$(DefineConstants);NATIVE_SMOKE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../host/Services/WinKeyInterceptorService.cs" Link="WinKeyInterceptorService.cs" />
+    <Compile Include="../../host/Services/FrozenDesktop.cs" Link="FrozenDesktop.cs" />
+    <Compile Include="../../host/Windows/SplashOverlay.xaml.cs" Link="SplashOverlay.xaml.cs" />
+    <Page Include="../../host/Windows/SplashOverlay.xaml" Link="SplashOverlay.xaml" />
+    <Compile Include="../../host/Services/Win32Native.cs" Link="Win32Native.cs" Condition="'$(NativeSmoke)' == 'true'" />
+    <Compile Remove="Program.cs" Condition="'$(NativeSmoke)' == 'true'" />
+    <Compile Remove="NativeSmoke.cs" Condition="'$(NativeSmoke)' != 'true'" />
+  </ItemGroup>
+</Project>

@@ -8,6 +8,8 @@ namespace RaycastPersonal.Services;
 
 public sealed class BridgeDispatcher
 {
+    public event Action? SettingsReady;
+    public event Action<int, string>? SettingsLoading;
     private readonly DatabaseService _db;
     private readonly HotkeyService _hotkeys;
     private readonly WindowManagerService _windowManager;
@@ -221,6 +223,11 @@ public sealed class BridgeDispatcher
                 return true;
 
             case "app.launcherReady":
+                if (Environment.GetCommandLineArgs().Contains("--debug-startup"))
+                {
+                    var line = $"[{DateTimeOffset.Now:O}] Search interactive after {GetInt(p, "elapsedMs", 0)} ms of frontend initialization; cached apps={GetInt(p, "cachedApps", 0)}{Environment.NewLine}";
+                    _ = Task.Run(() => { try { File.AppendAllText(Path.Combine(_db.DataDirectory, "search-startup.log"), line); } catch { } });
+                }
                 System.Windows.Application.Current.Dispatcher.Invoke(_onLauncherReady);
                 return true;
 
@@ -233,6 +240,26 @@ public sealed class BridgeDispatcher
                 }
 
             // Bootstrap / Settings
+            case "settings.loading":
+                SettingsLoading?.Invoke(Math.Clamp(GetInt(p, "percent", 0), 0, 95), GetString(p, "stage") ?? "Loading Settings…");
+                return true;
+
+            case "settings.ready":
+                SettingsReady?.Invoke();
+                return true;
+
+            case "settings.bootstrap":
+                return new
+                {
+                    settings = _db.GetAllSettings(),
+                    systemAppearance = GetWindowsAppearance(),
+                    hotkeyStatus = _hotkeys.CurrentStatus,
+                    overrides = _db.GetCommandOverrides(),
+                    customThemes = _db.GetCustomThemes(),
+                    extensionStates = _extensions.GetInstallStates(),
+                    dataDir = _db.DataDirectory
+                };
+
             case "bootstrap.get":
                 return new
                 {
@@ -272,7 +299,7 @@ public sealed class BridgeDispatcher
                     else if (key == "replaceSnippingTool")
                         _winKey.SetSnippingEnabled(val != "false");
                     else if (key == "keyRemaps")
-                        _winKey.ReloadRemaps();
+                        _winKey.RestartHook();
                     else if (key == "showInTray")
                         System.Windows.Application.Current.Dispatcher.Invoke(() => _setTrayVisible(val == "true"));
                     else if (key == "notesAlwaysOnTop")
@@ -376,6 +403,9 @@ public sealed class BridgeDispatcher
                 }
 
             // Applications & Games
+            case "apps.snapshot":
+                return _apps.GetCachedApps();
+
             case "apps.list":
                 return await Task.Run(() => _apps.GetApps(GetBool(p, "refresh", false)));
 
@@ -494,11 +524,11 @@ public sealed class BridgeDispatcher
 
             case "clipboard.paste":
                 return await await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                    _clipboard.PasteItemAsync(GetLong(p, "id"), _hideLauncher));
+                    _clipboard.PasteItemAsync(GetLong(p, "id"), PasteHider(p)));
 
             case "clipboard.pasteText":
                 return await await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                    _clipboard.PasteTextAsync(GetString(p, "text") ?? "", _hideLauncher));
+                    _clipboard.PasteTextAsync(GetString(p, "text") ?? "", PasteHider(p)));
 
             case "clipboard.pasteSequential":
                 return await await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
@@ -845,7 +875,7 @@ public sealed class BridgeDispatcher
 
             // Gemini Desktop Popup
             case "gemini.status":
-                return _gemini.GetStatus();
+                return await Task.Run(() => _gemini.GetStatus());
 
             case "gemini.ask":
                 {
@@ -917,6 +947,100 @@ public sealed class BridgeDispatcher
                     System.IO.Directory.CreateDirectory(dict.ModelsDirectory);
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = dict.ModelsDirectory, UseShellExecute = true });
                     return true;
+                }
+
+            // Add-ons (AddonService.cs): catalog, enable, install, replace a Windows shortcut, open
+            case "addons.list":
+                return await Task.Run(() => AddonService.Current?.List() ?? Array.Empty<object>());
+
+            case "addons.setEnabled":
+                {
+                    if (AddonService.Current == null) return new { ok = false, message = "Add-ons aren't ready yet" };
+                    var (ok, message) = await AddonService.Current.SetEnabledAsync(GetString(p, "id") ?? "", GetBool(p, "enabled", true));
+                    return new { ok, message };
+                }
+
+            case "addons.setReplace":
+                {
+                    if (AddonService.Current == null) return new { ok = false, message = "Add-ons aren't ready yet" };
+                    var (ok, message) = await AddonService.Current.SetReplaceAsync(GetString(p, "id") ?? "", GetBool(p, "on", true));
+                    return new { ok, message };
+                }
+
+            case "addons.install":
+                {
+                    if (AddonService.Current == null) return new { ok = false, message = "Add-ons aren't ready yet" };
+                    var (ok, message) = await AddonService.Current.InstallAsync(GetString(p, "id") ?? "");
+                    return new { ok, message };
+                }
+
+            case "addons.uninstall":
+                {
+                    if (AddonService.Current == null) return new { ok = false, message = "Add-ons aren't ready yet" };
+                    var (ok, message) = await AddonService.Current.UninstallAsync(GetString(p, "id") ?? "");
+                    return new { ok, message };
+                }
+
+            case "addons.open":
+                {
+                    if (AddonService.Current == null) return new { ok = false, message = "Add-ons aren't ready yet" };
+                    var id = GetString(p, "id") ?? "";
+                    if (AddonService.Get(id)?.Kind is "companion" or "external") _hideLauncher();
+                    var (ok, message) = AddonService.Current.Open(id);
+                    return new { ok, message };
+                }
+
+            case "addons.hide":
+                AddonService.Current?.HideWindow?.Invoke(GetString(p, "id") ?? "");
+                return true;
+
+            // Keep Awake add-on (KeepAwakeService.cs)
+            case "keepAwake.status":
+                return KeepAwakeService.Current?.GetStatus() ?? new { active = false, mode = "off", description = "Keep Awake isn't ready yet" };
+
+            case "keepAwake.start":
+                {
+                    var ka = KeepAwakeService.Current;
+                    if (ka == null) return new { ok = false, message = "Keep Awake isn't ready yet" };
+                    if (AddonService.Current != null && !AddonService.Current.IsEnabled(KeepAwakeService.AddonId))
+                        await AddonService.Current.SetEnabledAsync(KeepAwakeService.AddonId, true);
+                    bool? display = p.HasValue && p.Value.TryGetProperty("keepDisplay", out var kd) && kd.ValueKind is JsonValueKind.True or JsonValueKind.False ? kd.GetBoolean() : null;
+                    var (ok, message) = ka.Start(GetInt(p, "minutes", 0), GetString(p, "app"), display);
+                    return new { ok, message };
+                }
+
+            case "keepAwake.stop":
+                {
+                    var ka = KeepAwakeService.Current;
+                    if (ka == null) return new { ok = false, message = "Keep Awake isn't ready yet" };
+                    var (ok, message) = ka.Stop();
+                    return new { ok, message };
+                }
+
+            case "keepAwake.setDisplay":
+                KeepAwakeService.Current?.SetKeepDisplay(GetBool(p, "on", false));
+                return true;
+
+            // Task Manager add-on window (TaskManagerService.cs)
+            case "taskmgr.snapshot":
+                return await Task.Run(() => TaskManagerService.Current.GetSnapshot());
+
+            case "taskmgr.endTask":
+                {
+                    var (ok, message) = await Task.Run(() => TaskManagerService.Current.EndTask(GetInt(p, "pid", 0), GetBool(p, "tree", false)));
+                    return new { ok, message };
+                }
+
+            case "taskmgr.openLocation":
+                {
+                    var (ok, message) = TaskManagerService.Current.OpenLocation(GetInt(p, "pid", 0));
+                    return new { ok, message };
+                }
+
+            case "taskmgr.openWindows":
+                {
+                    var (ok, message) = TaskManagerService.OpenWindowsTaskManager();
+                    return new { ok, message };
                 }
 
             // Downloads Stack (default companion app, DownloadsStackService.cs)
@@ -1796,6 +1920,12 @@ public sealed class BridgeDispatcher
             return (false, ex.Message);
         }
     }
+
+    /// <summary>Pasting from the Clipboard Manager window (surface "addon") hides that window instead of the launcher.</summary>
+    private Action PasteHider(JsonElement? p) =>
+        GetString(p, "surface") == "addon"
+            ? () => AddonService.Current?.HideWindow?.Invoke("clipboard-manager")
+            : _hideLauncher;
 
     internal static bool CreateShortcut(string lnkPath, string targetExe, string workingDir, string description, string arguments = "")
     {

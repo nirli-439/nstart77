@@ -3,6 +3,9 @@ using System.Windows.Controls;
 using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Interop;
+using RaycastPersonal.Services;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using Point = System.Windows.Point;
@@ -21,23 +24,36 @@ public partial class RegionCaptureOverlay : Window
     public event Action? ActiveWindowRequested;
     public event Action? Cancelled;
 
-    public RegionCaptureOverlay(bool startInOcrMode = false)
+    public RegionCaptureOverlay(BitmapSource frozenDesktop, System.Drawing.Rectangle bounds, bool startInOcrMode = false)
     {
         InitializeComponent();
         _ocrMode = startInOcrMode;
         UpdateModeVisuals();
 
-        var bounds = SystemInformation.VirtualScreen;
+        Background = new ImageBrush(frozenDesktop) { Stretch = Stretch.Fill };
         Left = bounds.Left;
         Top = bounds.Top;
         Width = bounds.Width;
         Height = bounds.Height;
+        // Bounds are physical pixels, while WPF Left/Top are DIPs. Position the
+        // actual HWND so negative monitor origins and display scaling stay exact.
+        SourceInitialized += (_, _) => Win32Native.SetWindowPos(
+            new WindowInteropHelper(this).Handle, Win32Native.HWND_TOPMOST,
+            bounds.Left, bounds.Top, bounds.Width, bounds.Height, Win32Native.SWP_NOACTIVATE);
 
         MouseLeftButtonDown += OnDown;
         MouseMove += OnMove;
         MouseLeftButtonUp += OnUp;
         MouseRightButtonDown += (_, _) => Cancel();
         KeyDown += OnKey;
+        Closed += (_, _) =>
+        {
+            if (!_done)
+            {
+                _done = true;
+                Cancelled?.Invoke();
+            }
+        };
     }
 
     private void UpdateModeVisuals()
@@ -85,6 +101,7 @@ public partial class RegionCaptureOverlay : Window
     {
         _start = e.GetPosition(this);
         _dragging = true;
+        CaptureMouse();
         SelectionBox.Visibility = Visibility.Visible;
         SizeBadge.Visibility = Visibility.Visible;
         HintPill.Visibility = Visibility.Collapsed;
@@ -120,14 +137,13 @@ public partial class RegionCaptureOverlay : Window
         _done = true;
 
         var cur = e.GetPosition(this);
-        var source = PresentationSource.FromVisual(this);
-        double scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-        double scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
-
-        int x = (int)Math.Round((Left + Math.Min(_start.X, cur.X)) * scaleX);
-        int y = (int)Math.Round((Top + Math.Min(_start.Y, cur.Y)) * scaleY);
-        int w = (int)Math.Round(Math.Abs(cur.X - _start.X) * scaleX);
-        int h = (int)Math.Round(Math.Abs(cur.Y - _start.Y) * scaleY);
+        var startPixel = PointToScreen(_start);
+        var endPixel = PointToScreen(cur);
+        int x = (int)Math.Round(Math.Min(startPixel.X, endPixel.X));
+        int y = (int)Math.Round(Math.Min(startPixel.Y, endPixel.Y));
+        int w = (int)Math.Round(Math.Abs(endPixel.X - startPixel.X));
+        int h = (int)Math.Round(Math.Abs(endPixel.Y - startPixel.Y));
+        ReleaseMouseCapture();
 
         Close();
         if (w >= 6 && h >= 6)

@@ -3,12 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None"
         AllowsTransparency="True"
-        Background="#28000000"
+        Background="Black"
         Topmost="True"
         ShowInTaskbar="False"
         ResizeMode="NoResize"
         Cursor="Cross">
-    <Canvas x:Name="OverlayCanvas">
+    <Canvas x:Name="OverlayCanvas" Background="#28000000">
         <Border x:Name="SelectionBox"
                 Visibility="Collapsed"
                 BorderBrush="#FF6363"

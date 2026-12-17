@@ -82,7 +82,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Theme the native splash + window/WebView2 background from saved settings (no WebView2 needed).</summary>
-    internal static void ApplySplashAppearance(Window window, Microsoft.Web.WebView2.Wpf.WebView2 webView, SplashOverlay overlay, DatabaseService db)
+    internal static void ApplySplashAppearance(Window window, Microsoft.Web.WebView2.Wpf.IWebView2 webView, SplashOverlay overlay, DatabaseService db)
     {
         try
         {

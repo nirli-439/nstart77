@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -44,7 +45,7 @@ namespace NStart77Setup
                 string dir = string.IsNullOrEmpty(overrideDir) ? GetDefaultInstallDir() : overrideDir;
                 try
                 {
-                    InstallCore(dir, true, true, true, !noLaunch, null, true);
+                    InstallCore(dir, true, true, true, !noLaunch, null, null);
                     return 0;
                 }
                 catch (Exception ex)
@@ -89,7 +90,7 @@ namespace NStart77Setup
             bool enableAutorun,
             bool launchAfter,
             Action<int, string> reportProgress,
-            bool includeDownloadsStack)
+            IDictionary<string, bool> addons)
         {
             Action<int, string> progress = delegate(int pct, string msg)
             {
@@ -143,13 +144,20 @@ namespace NStart77Setup
             if (!File.Exists(targetExe))
                 throw new FileNotFoundException("nstart77.exe was not found after extraction.", targetExe);
 
-            // Downloads Stack (companion app): nstart77 installs it itself shortly after first launch.
-            // Unchecked = leave a marker that nstart77 turns into downloadsStackEnabled=false on its next start.
-            string optOut = Path.Combine(installDir, "downloadsstack.optout");
+            // Add-ons: nstart77 applies these "id=1|0" choices on its next start (AddonService.ApplySetupSelections)
+            // and installs the checked companion apps itself. null (silent install) = keep the app's defaults.
             try
             {
-                if (includeDownloadsStack) { if (File.Exists(optOut)) File.Delete(optOut); }
-                else File.WriteAllText(optOut, "Downloads Stack was unchecked in Setup.");
+                string legacyOptOut = Path.Combine(installDir, "downloadsstack.optout");
+                if (File.Exists(legacyOptOut)) File.Delete(legacyOptOut);
+                string selections = Path.Combine(installDir, "addons.setup");
+                if (addons != null)
+                {
+                    var sb = new StringBuilder();
+                    foreach (var kv in addons) sb.AppendLine(kv.Key + "=" + (kv.Value ? "1" : "0"));
+                    File.WriteAllText(selections, sb.ToString());
+                }
+                else if (File.Exists(selections)) File.Delete(selections);
             }
             catch { }
 
@@ -311,6 +319,10 @@ if (-not $Quiet) {
         private readonly CheckBox _chkAutorun;
         private readonly CheckBox _chkLaunch;
         private readonly CheckBox _chkDownloadsStack;
+        private readonly CheckBox _chkTaskManager;
+        private readonly CheckBox _chkClipboard;
+        private readonly CheckBox _chkKeepAwake;
+        private readonly CheckBox _chkMisterDm;
         private readonly ProgressBar _progress;
         private readonly Label _statusLabel;
         private readonly Button _installBtn;
@@ -324,7 +336,7 @@ if (-not $Quiet) {
             string ver = SetupProgram.GetAppVersion();
 
             Text = "nstart77 Setup v" + ver;
-            ClientSize = new Size(490, 443);
+            ClientSize = new Size(490, 527);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -403,9 +415,33 @@ if (-not $Quiet) {
             _chkStartMenu = MakeCheck("Create Start Menu shortcut", 164, true);
             _chkDesktop = MakeCheck("Create Desktop shortcut", 192, true);
             _chkAutorun = MakeCheck("Run automatically at Windows boot (minimized in tray)", 220, true);
-            _chkDownloadsStack = MakeCheck("Include Downloads Stack (Mac-style Downloads stack, Ctrl+Alt+D)", 248, true);
-            _chkLaunch = MakeCheck("Launch nstart77 after installation", 276, !_noLaunch);
+            var addonsLbl = new Label
+            {
+                Text = "Add-ons  (change anytime in Settings > Add-ons)",
+                Location = new Point(24, 254),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(200, 204, 212)
+            };
+            Controls.Add(addonsLbl);
+            _chkTaskManager = MakeCheck("Task Manager", 278, true);
+            _chkClipboard = MakeCheck("Clipboard Manager", 278, true);
+            _chkClipboard.Left = 250;
+            _chkKeepAwake = MakeCheck("Keep Awake (no sleep)", 304, true);
+            _chkDownloadsStack = MakeCheck("Downloads Stack", 304, true);
+            _chkDownloadsStack.Left = 250;
+            _chkMisterDm = MakeCheck("Mister Download Manager (installs with winget)", 330, false);
+            var tips = new ToolTip();
+            tips.SetToolTip(_chkTaskManager, "Its own window with live CPU and memory. Can replace Ctrl+Shift+Esc.");
+            tips.SetToolTip(_chkClipboard, "Clipboard history in its own window. Can replace Win+V.");
+            tips.SetToolTip(_chkKeepAwake, "Stops your PC from sleeping, from the tray or by typing \"awake 2h\".");
+            tips.SetToolTip(_chkDownloadsStack, "Mac-style Downloads stack (Ctrl+Alt+D), from GitHub.");
+            tips.SetToolTip(_chkMisterDm, "Fast, modern download manager by Ahmed Nefzaoui.");
+            _chkLaunch = MakeCheck("Launch nstart77 after installation", 364, !_noLaunch);
+            Controls.Add(_chkTaskManager);
+            Controls.Add(_chkClipboard);
+            Controls.Add(_chkKeepAwake);
             Controls.Add(_chkDownloadsStack);
+            Controls.Add(_chkMisterDm);
             Controls.Add(_chkStartMenu);
             Controls.Add(_chkDesktop);
             Controls.Add(_chkAutorun);
@@ -414,7 +450,7 @@ if (-not $Quiet) {
             _statusLabel = new Label
             {
                 Text = "Ready to install nstart77.",
-                Location = new Point(24, 322),
+                Location = new Point(24, 406),
                 Size = new Size(442, 20),
                 ForeColor = Color.FromArgb(175, 180, 190)
             };
@@ -422,7 +458,7 @@ if (-not $Quiet) {
 
             _progress = new ProgressBar
             {
-                Location = new Point(24, 346),
+                Location = new Point(24, 430),
                 Size = new Size(442, 16),
                 Minimum = 0,
                 Maximum = 100
@@ -432,7 +468,7 @@ if (-not $Quiet) {
             _installBtn = new Button
             {
                 Text = "Install",
-                Location = new Point(282, 386),
+                Location = new Point(282, 470),
                 Size = new Size(92, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(255, 99, 99),
@@ -446,7 +482,7 @@ if (-not $Quiet) {
             _cancelBtn = new Button
             {
                 Text = "Cancel",
-                Location = new Point(382, 386),
+                Location = new Point(382, 470),
                 Size = new Size(84, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(46, 46, 56),
@@ -487,12 +523,23 @@ if (-not $Quiet) {
             _chkAutorun.Enabled = false;
             _chkLaunch.Enabled = false;
             _chkDownloadsStack.Enabled = false;
+            _chkTaskManager.Enabled = false;
+            _chkClipboard.Enabled = false;
+            _chkKeepAwake.Enabled = false;
+            _chkMisterDm.Enabled = false;
 
             bool sm = _chkStartMenu.Checked;
             bool desk = _chkDesktop.Checked;
             bool autorun = _chkAutorun.Checked;
             bool launch = _chkLaunch.Checked && !_noLaunch;
-            bool downloadsStack = _chkDownloadsStack.Checked;
+            var addons = new Dictionary<string, bool>
+            {
+                { "task-manager", _chkTaskManager.Checked },
+                { "clipboard-manager", _chkClipboard.Checked },
+                { "keep-awake", _chkKeepAwake.Checked },
+                { "downloads-stack", _chkDownloadsStack.Checked },
+                { "mister-dm", _chkMisterDm.Checked },
+            };
 
             var worker = new Thread(delegate()
             {
@@ -505,7 +552,7 @@ if (-not $Quiet) {
                             _progress.Value = Math.Max(0, Math.Min(100, pct));
                             _statusLabel.Text = msg;
                         });
-                    }, downloadsStack);
+                    }, addons);
 
                     BeginInvoke((MethodInvoker)delegate
                     {

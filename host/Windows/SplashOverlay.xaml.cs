@@ -21,6 +21,30 @@ public partial class SplashOverlay : UserControl
     private bool _introPlayed;
     private bool _loopsRunning;
     private bool _hiding;
+    private int? _progress;
+    public int? ProgressPercentage => _progress;
+
+    public void BeginProgress(string status, int initialPercent = 0)
+    {
+        _progress = 0;
+        ShowSplash(status);
+        SetProgress(initialPercent, status);
+    }
+
+    public void SetProgress(int percent, string status)
+    {
+        if (percent < (_progress ?? 0)) return;
+        _progress = Math.Clamp(Math.Max(_progress ?? 0, percent), 0, 100);
+        Status = status;
+        // Settings loading is always visible, even when decorative splashes are off.
+        SplashContent.Visibility = Visibility.Visible;
+        TitleText.Visibility = Visibility.Visible;
+        StatusText.Visibility = Visibility.Visible;
+        Track.Visibility = Visibility.Collapsed;
+        ProgressContent.Visibility = Visibility.Visible;
+        DeterminateProgress.Value = _progress.Value;
+        ProgressText.Text = $"{_progress.Value}%";
+    }
 
     public SplashOverlay()
     {
@@ -73,6 +97,9 @@ public partial class SplashOverlay : UserControl
         TitleText.Foreground = Freeze(new SolidColorBrush(fg));
         StatusText.Foreground = Freeze(new SolidColorBrush(WithAlpha(fg, 0x8C)));
         Track.Background = Freeze(new SolidColorBrush(WithAlpha(fg, 0x1A)));
+        DeterminateProgress.Foreground = Freeze(new SolidColorBrush(accent));
+        ProgressText.Foreground = Freeze(new SolidColorBrush(fg));
+        ProgressHint.Foreground = Freeze(new SolidColorBrush(WithAlpha(fg, 0x8C)));
         BarStop0.Color = WithAlpha(accent, 0);
         BarStop1.Color = accent;
         BarStop2.Color = WithAlpha(accent, 0);
@@ -90,6 +117,7 @@ public partial class SplashOverlay : UserControl
         BadgeGlyph.FontSize = full ? 25 : 18;
         Track.Width = full ? 168 : 120;
         Bar.Width = Track.Width * 0.4;
+        if (_progress.HasValue) SetProgress(_progress.Value, Status);
         if (_loopsRunning) { StopAnimations(); StartAnimations(playIntro: false); }
     }
 

@@ -34,20 +34,35 @@ public sealed class DatabaseService
         SeedDefaultsIfFirstRun();
         MigrateFileScopesToHomeIfNeeded();
         MigrateKeyRemapsIfNeeded();
+        RemoveLegacyCapsLockRemaps();
     }
 
-    public static string DefaultKeyRemapsJson() => JsonSerializer.Serialize(new[]
+    public static string DefaultKeyRemapsJson() => "[]";
+
+    private void RemoveLegacyCapsLockRemaps()
     {
-        new KeyRemapDto
+        if (GetSetting("capsLockWindowsDefault") == "1") return;
+        var raw = GetSetting("keyRemaps");
+        if (!string.IsNullOrWhiteSpace(raw))
         {
-            Id = "default-capslock-lang",
-            Trigger = "CapsLock",
-            Action = "switch-language",
-            Target = "",
-            Enabled = false,
-            Description = "Switch input language (use Shift+CapsLock for real CapsLock)"
+            List<KeyRemapDto> rules;
+            try
+            {
+                rules = JsonSerializer.Deserialize<List<KeyRemapDto>>(raw,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+            }
+            catch (JsonException) { rules = new(); }
+            static bool ContainsCapsLock(string? shortcut) => (shortcut ?? "")
+                .Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(key => key.Equals("CapsLock", StringComparison.OrdinalIgnoreCase) || key.Equals("Caps", StringComparison.OrdinalIgnoreCase));
+            var remaining = rules.Where(rule => rule.Id != "default-capslock-lang" &&
+                !ContainsCapsLock(rule.Trigger) && !ContainsCapsLock(rule.Target)).ToList();
+            SetSetting("keyRemaps", JsonSerializer.Serialize(remaining));
         }
-    });
+        SetSetting("capsLockFeedback", "false");
+        SetSetting("capsLockPrompted", "true");
+        SetSetting("capsLockWindowsDefault", "1");
+    }
 
     private void MigrateKeyRemapsIfNeeded()
     {

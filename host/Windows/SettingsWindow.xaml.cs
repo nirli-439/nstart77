@@ -40,6 +40,7 @@ public partial class SettingsWindow : Window
         };
 
         Loaded += OnLoaded;
+        WebViewLifecycle.UnloadWhenIdle(this, UnloadWebView);
         Closing += (_, e) =>
         {
             e.Cancel = true;
@@ -84,7 +85,12 @@ public partial class SettingsWindow : Window
                 _needsReload = true;
                 ShowLoadingOverlay("Recovering preferences...");
             },
-            onReloaded: () => _needsReload = false);
+            onReloaded: () => _needsReload = false,
+            onBrowserExited: () =>
+            {
+                UnloadWebView();
+                if (IsVisible) OnLoaded(this, new RoutedEventArgs());
+            });
             var tabQuery = string.IsNullOrEmpty(_pendingTab) ? "" : $"?tab={Uri.EscapeDataString(_pendingTab)}";
             WebView.CoreWebView2.Navigate(MainWindow.GetAppUrl($"/settings{tabQuery}"));
         }
@@ -95,6 +101,17 @@ public partial class SettingsWindow : Window
             ReportProgress(LoadingOverlay.ProgressPercentage ?? 0, $"Could not start Settings: {ex.Message}");
             RetrySettingsButton.Visibility = Visibility.Visible;
         }
+    }
+
+    /// <summary>Frees the page and its renderer; the next OpenTab (or the caller) loads it again.</summary>
+    private void UnloadWebView()
+    {
+        if (!_isInitialized) return;
+        _isInitialized = false;
+        _webViewReady = false;
+        _needsReload = false;
+        _loadingWatchdog.Stop();
+        WebView = WebViewLifecycle.Replace(WebView, new Microsoft.Web.WebView2.Wpf.WebView2CompositionControl());
     }
 
     private void ShowLoadingOverlay(string text)
@@ -151,6 +168,7 @@ public partial class SettingsWindow : Window
         Activate();
         var hwnd = new WindowInteropHelper(this).Handle;
         Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
+        if (!_isInitialized && IsLoaded) OnLoaded(this, new RoutedEventArgs()); // unloaded while hidden
         if (WebView.CoreWebView2 != null)
         {
             var src = WebView.CoreWebView2.Source ?? "";

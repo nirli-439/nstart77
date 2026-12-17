@@ -14,7 +14,15 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Version>1.31.0</Version>
     <Authors>Personal Build</Authors>
+    <!-- Published builds are precompiled: less JIT work at startup. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
+
+  <!-- Prefer a compact heap: this is a tray app that idles almost all the time. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2957.106" />

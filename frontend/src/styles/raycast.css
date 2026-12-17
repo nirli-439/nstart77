@@ -1648,3 +1648,8 @@ select.ray-input option {
 .tm-card-head b { font-size: 15px; }
 .tm-card-head .tm-dim { margin-left: auto; font-size: 11.5px; }
 .tm-top-row { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; }
+
+/* Respect the Windows "Animation effects" setting: no endless decorative motion. */
+@media (prefers-reduced-motion: reduce) {
+  .ray-snow-layer { display: none; }
+}

@@ -109,10 +109,12 @@ public sealed class FrecencyEntryDto
 
 public sealed class FileSearchResultDto
 {
+    // The index holds 100k+ of these: only the name is unique per entry, Directory is one shared string per
+    // folder, and the full path / extension are derived when a result is actually returned.
     public string Name { get; set; } = "";
-    public string Path { get; set; } = "";
     public string Directory { get; set; } = "";
-    public string Extension { get; set; } = "";
+    public string Path => Directory.Length == 0 ? Name : Directory[^1] == '\\' ? Directory + Name : Directory + "\\" + Name;
+    public string Extension => IsDirectory ? "folder" : System.IO.Path.GetExtension(Name).ToLowerInvariant();
     public bool IsDirectory { get; set; }
     public long SizeBytes { get; set; }
     public long ModifiedAt { get; set; }

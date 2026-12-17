@@ -22,7 +22,7 @@ public sealed class AddonWindow : Window
     private readonly BridgeDispatcher _dispatcher;
     private readonly DatabaseService _db;
     private readonly CoreWebView2Environment _env;
-    private readonly WebView2 _web = new();
+    private WebView2 _web = new();
     private bool _initialized;
     private bool _popup;          // opened by a hotkey takeover: hide when it loses focus
     private readonly string _boundsKey;
@@ -50,7 +50,7 @@ public sealed class AddonWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0x1E, 0x22));
         _web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x1E, 0x1E, 0x22);
-        Content = _web;
+        Content = new System.Windows.Controls.Grid { Children = { _web } };
         try
         {
             var exe = Environment.ProcessPath;
@@ -75,6 +75,12 @@ public sealed class AddonWindow : Window
         catch { }
 
         Loaded += OnLoaded;
+        // The clipboard window is a hotkey popup that has to appear instantly, so it stays warm.
+        WebViewLifecycle.UnloadWhenIdle(this, () => { if (!PopupWhenHotkey) UnloadWebView(); });
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible && !_initialized && IsLoaded) OnLoaded(this, new RoutedEventArgs()); // unloaded while hidden
+        };
         Closing += (_, e) =>
         {
             e.Cancel = true;
@@ -100,8 +106,20 @@ public sealed class AddonWindow : Window
         Win32Native.ApplyWindowDwmStyle(new WindowInteropHelper(this).Handle, dark: true);
         await _web.EnsureCoreWebView2Async(_env);
         MainWindow.ConfigureWebView(_web.CoreWebView2, _db, _dispatcher);
-        MainWindow.AttachWebViewRecovery(_web.CoreWebView2, _db, "AddonWindow:" + AddonId, () => MainWindow.GetAppUrl("/addon/" + AddonId));
+        MainWindow.AttachWebViewRecovery(_web.CoreWebView2, _db, "AddonWindow:" + AddonId, () => MainWindow.GetAppUrl("/addon/" + AddonId),
+            onBrowserExited: () =>
+            {
+                UnloadWebView();
+                if (IsVisible) OnLoaded(this, new RoutedEventArgs());
+            });
         _web.CoreWebView2.Navigate(MainWindow.GetAppUrl("/addon/" + AddonId));
+    }
+
+    private void UnloadWebView()
+    {
+        if (!_initialized) return;
+        _initialized = false;
+        _web = WebViewLifecycle.Replace(_web, new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x1E, 0x1E, 0x22) });
     }
 
     /// <summary>Shows and focuses the window. popup = opened by a hotkey takeover (hides again on focus loss).</summary>

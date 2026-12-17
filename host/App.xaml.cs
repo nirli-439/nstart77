@@ -57,6 +57,10 @@ public partial class App : Application
     private MainWindow? _mainWindow;
     private NotesWindow? _notesWindow;
     private SettingsWindow? _settingsWindow;
+
+    // Created the first time they are opened; most sessions never need them.
+    private NotesWindow? Notes => _notesWindow ??= _dispatcher != null && _db != null && _webEnv != null ? new NotesWindow(_dispatcher, _db, _webEnv) : null;
+    private SettingsWindow? Settings => _settingsWindow ??= _dispatcher != null && _db != null && _webEnv != null ? new SettingsWindow(_dispatcher, _db, _webEnv) : null;
     private NotificationToastWindow? _activeToast;
     private CoreWebView2Environment? _webEnv;
     private readonly Dictionary<string, AddonWindow> _addonWindows = new();
@@ -129,6 +133,10 @@ public partial class App : Application
         try
         {
             _db = new DatabaseService();
+        // The browser process takes a while to start: launch it first, build the services meanwhile.
+        var wv2Data = Path.Combine(_db.DataDirectory, "WebView2");
+        Directory.CreateDirectory(wv2Data);
+        var envTask = CoreWebView2Environment.CreateAsync(null, wv2Data, RaycastPersonal.Windows.MainWindow.CreateWebViewOptions());
         _windowManager = new WindowManagerService(_db);
         _apps = new AppScannerService(_db);
         _apps.WarmupAsync();
@@ -149,9 +157,7 @@ public partial class App : Application
         _gemini = new GeminiDesktopService(_db, _clipboard);
         _hotkeys = new HotkeyService(_db);
 
-        var wv2Data = Path.Combine(_db.DataDirectory, "WebView2");
-        Directory.CreateDirectory(wv2Data);
-        var env = await CoreWebView2Environment.CreateAsync(null, wv2Data);
+        var env = await envTask;
         _webEnv = env;
 
         _dispatcher = new BridgeDispatcher(
@@ -166,11 +172,11 @@ public partial class App : Application
                 _mainWindow?.HideLauncher();
             },
             setLauncherHeight: h => _mainWindow?.SetLauncherHeight(h),
-            toggleNotes: noteId => _notesWindow?.Toggle(noteId),
+            toggleNotes: noteId => Notes?.Toggle(noteId),
             hideNotes: () => _notesWindow?.Hide(),
             setNotesTopmost: top => { if (_notesWindow != null) _notesWindow.Topmost = top; },
             setNotesOpacity: op => { if (_notesWindow != null) _notesWindow.Opacity = op; },
-            openSettings: tab => _settingsWindow?.OpenTab(tab),
+            openSettings: tab => Settings?.OpenTab(tab),
             setTrayStatus: status =>
             {
                 if (_trayIcon == null) return;
@@ -186,16 +192,14 @@ public partial class App : Application
         );
 
         _mainWindow = new MainWindow(_dispatcher, _db, env);
-        _notesWindow = new NotesWindow(_dispatcher, _db, env);
-        _settingsWindow = new SettingsWindow(_dispatcher, _db, env);
         ProductivityBridge.Current = new ProductivityBridge(_db, _clipboard, BroadcastEvent, () => _mainWindow?.HideLauncher(), env, _dispatcher);
         try { ProductivityBridge.Current.Widgets.RestoreOnStartup(); } catch (Exception wex) { LogError("RestoreWidgets", wex); }
 
         _clipboard.ItemCaptured += item => BroadcastEvent("clipboard:updated", item);
         if (!IsIsolated) _clipboard.Initialize();
         if (!IsIsolated) _snippets.Start();
-        _files.IndexProgressChanged += status => BroadcastEvent("files:indexProgress", status);
-        _gdrive.IndexProgressChanged += status => BroadcastEvent("gdrive:indexProgress", status);
+        _files.IndexProgressChanged += status => BroadcastProgress("files:indexProgress", status, status.IsIndexing);
+        _gdrive.IndexProgressChanged += status => BroadcastProgress("gdrive:indexProgress", status, status.IsIndexing);
         _ = Task.Run(async () =>
         {
             _files?.StartScheduler();
@@ -241,7 +245,7 @@ public partial class App : Application
                     ShowLauncherWithRoute("run:cmd:switch-windows");
                     break;
                 case "open-notes":
-                    _notesWindow?.Toggle();
+                    Notes?.Toggle();
                     break;
                 case "open-clipboard":
                     ShowLauncherWithRoute("clipboard");
@@ -256,7 +260,7 @@ public partial class App : Application
         if (!IsIsolated) _hotkeys.Initialize();
 
         _dictation = new DictationService(_db, _clipboard, _windowManager, _hotkeys, BroadcastEvent,
-            tab => Dispatcher.BeginInvoke(() => _settingsWindow?.OpenTab(tab)));
+            tab => Dispatcher.BeginInvoke(() => Settings?.OpenTab(tab)));
         DictationService.Current = _dictation;
 
         _tips = new TipsAssistantService(
@@ -340,6 +344,13 @@ public partial class App : Application
             _apps?.StartWatching();
         });
 
+        // Startup leaves a lot of garbage behind (index parsing, XAML, JSON): hand it back once things are quiet.
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10));
+            MemoryTrim.AfterLargeRelease();
+        });
+
         // Background GitHub update check 5s after startup + every 4 hours
         _ = Task.Run(async () =>
         {
@@ -353,7 +364,7 @@ public partial class App : Application
         var settingsArgument = e.Args.FirstOrDefault(a => a.Equals("--settings", StringComparison.OrdinalIgnoreCase) || a.StartsWith("--settings=", StringComparison.OrdinalIgnoreCase));
         bool startMinimized = IsTempSmokeRun() || _pendingAddonOpen != null || e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         if (settingsArgument != null)
-            _settingsWindow.OpenTab(settingsArgument.Contains('=') ? settingsArgument.Split('=', 2)[1] : null);
+            Settings?.OpenTab(settingsArgument.Contains('=') ? settingsArgument.Split('=', 2)[1] : null);
         else if (startMinimized)
             _mainWindow.PrewarmOffscreen();
         else
@@ -378,7 +389,7 @@ public partial class App : Application
         }
         else if (actionKey == "notes:toggle")
         {
-            _notesWindow?.Toggle();
+            Notes?.Toggle();
         }
         else if (actionKey == "clipboard:open")
         {
@@ -489,6 +500,17 @@ public partial class App : Application
         return list.ToArray();
     }
 
+    /// <summary>Progress arrives several times a second; hidden windows only get the final state instead of re-rendering for each step.</summary>
+    private void BroadcastProgress(string name, object payload, bool inProgress)
+    {
+        if (!inProgress) { BroadcastEvent(name, payload); return; }
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_mainWindow is { IsVisible: true }) _mainWindow.SendEvent(name, payload);
+            if (_settingsWindow is { IsVisible: true }) _settingsWindow.SendEvent(name, payload);
+        });
+    }
+
     private void BroadcastEvent(string name, object? payload)
     {
         Dispatcher.BeginInvoke(() =>
@@ -508,7 +530,7 @@ public partial class App : Application
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Launcher", null, (_, _) => ShowLauncherWithRoute(null));
         menu.Items.Add("Clipboard History", null, (_, _) => ShowLauncherWithRoute("clipboard"));
-        menu.Items.Add("Floating Notes", null, (_, _) => _notesWindow?.Toggle());
+        menu.Items.Add("Floating Notes", null, (_, _) => Notes?.Toggle());
         var taskMgrItem = new ToolStripMenuItem("Task Manager", null, (_, _) => OpenAddonWindow("task-manager", false));
         menu.Items.Add(taskMgrItem);
         _keepAwakeMenu = new ToolStripMenuItem("Keep Awake");
@@ -531,11 +553,11 @@ public partial class App : Application
         _keepAwakeOffItem = new ToolStripMenuItem("Turn off", null, (_, _) => _keepAwake?.Stop());
         _keepAwakeMenu.DropDownItems.Add(_keepAwakeOffItem);
         menu.Items.Add(_keepAwakeMenu);
-        menu.Items.Add("Add-ons...", null, (_, _) => _settingsWindow?.OpenTab("addons"));
-        menu.Items.Add("Settings & Themes...", null, (_, _) => _settingsWindow?.OpenTab("general"));
-        menu.Items.Add("Indexing & Ignored Folders...", null, (_, _) => _settingsWindow?.OpenTab("file-search"));
+        menu.Items.Add("Add-ons...", null, (_, _) => Settings?.OpenTab("addons"));
+        menu.Items.Add("Settings & Themes...", null, (_, _) => Settings?.OpenTab("general"));
+        menu.Items.Add("Indexing & Ignored Folders...", null, (_, _) => Settings?.OpenTab("file-search"));
         menu.Items.Add("Quick Guide (5 Steps)...", null, (_, _) => ShowLauncherWithRoute("tour"));
-        menu.Items.Add("Check for Updates...", null, (_, _) => _settingsWindow?.OpenTab("about"));
+        menu.Items.Add("Check for Updates...", null, (_, _) => Settings?.OpenTab("about"));
         menu.Items.Add(new ToolStripSeparator());
         _tipsMenuItem = new ToolStripMenuItem("Show Nova assistant") { CheckOnClick = false };
         _tipsMenuItem.Click += (_, _) =>
@@ -608,9 +630,9 @@ public partial class App : Application
         _trayIcon.BalloonTipClicked += (_, _) =>
         {
             if (_lastBalloonAction == "update")
-                _settingsWindow?.OpenTab("about");
+                Settings?.OpenTab("about");
             else if (_lastBalloonAction == "new-apps")
-                _settingsWindow?.OpenTab("applications");
+                Settings?.OpenTab("applications");
             else
                 ShowLauncherWithRoute(null);
         };
@@ -724,9 +746,9 @@ public partial class App : Application
                 Action onClick = () =>
                 {
                     if (clickAction == "update")
-                        _settingsWindow?.OpenTab("about");
+                        Settings?.OpenTab("about");
                     else if (clickAction == "new-apps")
-                        _settingsWindow?.OpenTab("applications");
+                        Settings?.OpenTab("applications");
                     else
                         ShowLauncherWithRoute(null);
                 };

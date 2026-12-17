@@ -51,7 +51,11 @@ public partial class MainWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
         ApplySplashAppearance(this, WebView, LoadingOverlay, _db);
+        await InitWebViewAsync();
+    }
 
+    private async Task InitWebViewAsync()
+    {
         await WebView.EnsureCoreWebView2Async(_env);
         LoadingOverlay.Status = "Loading interface...";
         ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
@@ -70,8 +74,32 @@ public partial class MainWindow : Window
                 _needsReload = true;
                 ShowLoadingOverlay("Recovering interface...");
             },
-            onReloaded: () => _needsReload = false);
+            onReloaded: () => _needsReload = false,
+            onBrowserExited: RecreateWebView);
         WebView.CoreWebView2.Navigate(GetAppUrl("/"));
+    }
+
+    private bool _recreating;
+
+    /// <summary>The WebView2 browser process died: start over with a new control, or the launcher stays dead until restart.</summary>
+    private async void RecreateWebView()
+    {
+        if (_recreating) return;
+        _recreating = true;
+        try
+        {
+            ShowLoadingOverlay("Recovering interface...");
+            await Task.Delay(500);
+            WebView = WebViewLifecycle.Replace(WebView, new Microsoft.Web.WebView2.Wpf.WebView2());
+            ApplySplashAppearance(this, WebView, LoadingOverlay, _db);
+            _needsReload = false;
+            await InitWebViewAsync();
+        }
+        catch (Exception ex)
+        {
+            try { File.AppendAllText(Path.Combine(_db.DataDirectory, "error.log"), $"[{DateTime.Now:O}] MainWindow WebView2 recovery failed: {ex.Message}\n"); } catch { }
+        }
+        finally { _recreating = false; }
     }
 
     private void ShowLoadingOverlay(string text)
@@ -132,6 +160,14 @@ public partial class MainWindow : Window
         Opacity = 1;
         ShowActivated = true;
     }
+
+    /// <summary>
+    /// The UI is served from virtual hosts ending in .local, which Chromium first tries to resolve on the network
+    /// (about 2 s per page load). Mapping them to loopback skips the lookup; requests are still answered from disk.
+    /// The names stay as they are because saved web data (search history, recent emojis) belongs to them.
+    /// </summary>
+    internal static CoreWebView2EnvironmentOptions CreateWebViewOptions() => new(
+        "--host-resolver-rules=\"MAP app.local 127.0.0.1, MAP icons.local 127.0.0.1, MAP clipboard.local 127.0.0.1, MAP captures.local 127.0.0.1\"");
 
     internal static void SetWebViewMemoryTarget(CoreWebView2? core, bool low)
     {
@@ -197,7 +233,8 @@ public partial class MainWindow : Window
         Func<string> getUrl,
         Action<bool>? onNavigationCompleted = null,
         Action? onProcessFailed = null,
-        Action? onReloaded = null)
+        Action? onReloaded = null,
+        Action? onBrowserExited = null)
     {
         core.NavigationCompleted += (_, args) =>
         {
@@ -231,6 +268,16 @@ public partial class MainWindow : Window
                     $"[{DateTime.Now:O}] {windowName} WebView2 ProcessFailed: {args.ProcessFailedKind} ({args.Reason})\n");
             }
             catch { }
+            if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            {
+                // This control is closed for good; navigating it again can never work.
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => onBrowserExited?.Invoke());
+                return;
+            }
+            // GPU and utility processes restart by themselves: reloading would only flash the UI and lose its state.
+            if (args.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.RenderProcessExited
+                or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive
+                or CoreWebView2ProcessFailedKind.FrameRenderProcessExited)) return;
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () =>
             {
                 onProcessFailed?.Invoke();

@@ -17,7 +17,10 @@ function collect(key) {
 const main = Object.keys(manifest).find(key => manifest[key].isEntry);
 collect(main);
 collect('src/apps/SettingsApp.tsx');
-assert(!files.has(manifest['src/apps/LauncherApp.tsx'].file), 'Settings must not eagerly load the launcher');
+// Vite keys a chunk by source path or by chunk name depending on what else imports it, so look it up by output file.
+const launcher = Object.values(manifest).find(item => /\/LauncherApp-[^/]+\.js$/.test(item.file));
+assert(launcher, 'Missing launcher chunk');
+assert(!files.has(launcher.file), 'Settings must not eagerly load the launcher');
 let bytes = 0;
 let gzip = 0;
 for (const file of files) {

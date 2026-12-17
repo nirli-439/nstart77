@@ -14,6 +14,7 @@ public sealed class FileSearchService
     private CancellationTokenSource? _indexCts;
     private volatile FileSearchResultDto[] _index = Array.Empty<FileSearchResultDto>();
     private bool _hasStarted;
+    private readonly Task _cacheLoad;
 
     private bool _isIndexing;
     private int _indexedCount;
@@ -51,7 +52,8 @@ public sealed class FileSearchService
     {
         _db = db;
         _cachePath = Path.Combine(_db.DataDirectory, "file_index.tsv");
-        LoadCacheFromDisk();
+        // ~17 MB of text: parse it off the UI thread so it never delays startup.
+        _cacheLoad = Task.Run(LoadCacheFromDisk);
     }
 
     public List<string> GetScopes()
@@ -175,6 +177,7 @@ public sealed class FileSearchService
         }
 
         var (userNames, userPaths) = BuildExclusionRules(list);
+        _cacheLoad.Wait();
         var pruned = _index.Where(it => !IsItemMatchingExclusion(it, userNames, userPaths)).ToArray();
         _index = pruned;
         SaveCacheToDisk(pruned);
@@ -275,6 +278,7 @@ public sealed class FileSearchService
         _ = Task.Run(async () =>
         {
             await Task.Delay(TimeSpan.FromSeconds(20)); // let startup finish first
+            await _cacheLoad;
             while (true)
             {
                 try
@@ -293,7 +297,9 @@ public sealed class FileSearchService
         var bg = Win32Native.SetThreadPriority(Win32Native.GetCurrentThread(), Win32Native.THREAD_MODE_BACKGROUND_BEGIN);
         try
         {
+            _cacheLoad.Wait();
             RunIndexingPass(scopes, ct);
+            MemoryTrim.AfterLargeRelease(); // the previous index is garbage now
         }
         finally
         {
@@ -358,6 +364,8 @@ public sealed class FileSearchService
 
             var lastEmit = DateTime.UtcNow;
             int lastSnapshotCount = 0;
+            // Partial results only help the very first index. Later passes keep serving the complete old one.
+            bool publishPartial = _index.Length == 0;
 
             foreach (var topDir in workUnits)
             {
@@ -402,7 +410,7 @@ public sealed class FileSearchService
                         collected.Add(ToDto(entry, dir));
                     }
 
-                    if (collected.Count - lastSnapshotCount >= 2500)
+                    if (publishPartial && collected.Count - lastSnapshotCount >= 10_000)
                     {
                         lastSnapshotCount = collected.Count;
                         _index = collected.ToArray();
@@ -468,6 +476,7 @@ public sealed class FileSearchService
 
     public List<FileSearchResultDto> Search(string query, int limit = 60)
     {
+        _cacheLoad.Wait();
         if (_index.Length == 0 && !_hasStarted && !File.Exists(_cachePath))
             StartIndexing();
 
@@ -489,7 +498,7 @@ public sealed class FileSearchService
 
         foreach (var item in snapshot)
         {
-            if (terms.All(t => item.Name.Contains(t, StringComparison.OrdinalIgnoreCase)))
+            if (NameMatches(item, terms))
             {
                 if (item.Name.StartsWith(terms[0], StringComparison.OrdinalIgnoreCase))
                     nameStartMatches.Add(item);
@@ -498,7 +507,7 @@ public sealed class FileSearchService
                 continue;
             }
 
-            if (terms.All(t => item.Path.Contains(t, StringComparison.OrdinalIgnoreCase)))
+            if (PathMatches(item, terms))
                 pathMatches.Add(item);
         }
 
@@ -508,6 +517,24 @@ public sealed class FileSearchService
             .Concat(pathMatches.OrderByDescending(r => r.ModifiedAt))
             .Take(limit)
             .ToList();
+    }
+
+    private static bool NameMatches(FileSearchResultDto item, string[] terms)
+    {
+        foreach (var t in terms)
+            if (!item.Name.Contains(t, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    /// <summary>Same as matching on the full path, but only builds it for terms that can span the last separator.</summary>
+    private static bool PathMatches(FileSearchResultDto item, string[] terms)
+    {
+        foreach (var t in terms)
+        {
+            if (item.Directory.Contains(t, StringComparison.OrdinalIgnoreCase) || item.Name.Contains(t, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!t.Contains('\\') || !item.Path.Contains(t, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
     }
 
     private static bool IsExplicitAppDataScope(string scope)
@@ -529,9 +556,7 @@ public sealed class FileSearchService
         return new FileSearchResultDto
         {
             Name = entry.Name,
-            Path = entry.FullName,
-            Directory = Path.GetDirectoryName(entry.FullName) ?? parentDir,
-            Extension = isDir ? "folder" : entry.Extension.ToLowerInvariant(),
+            Directory = parentDir, // shared by every entry in the folder
             IsDirectory = isDir,
             SizeBytes = size,
             ModifiedAt = mod
@@ -548,30 +573,47 @@ public sealed class FileSearchService
         try
         {
             if (!File.Exists(_cachePath)) return;
-            var lines = File.ReadAllLines(_cachePath, Encoding.UTF8);
-            var list = new List<FileSearchResultDto>(lines.Length);
-            foreach (var line in lines)
+            var list = new List<FileSearchResultDto>(16384);
+            var folders = new Dictionary<string, string>(StringComparer.Ordinal);
+            var folder = "";
+            using (var reader = new StreamReader(_cachePath, Encoding.UTF8))
             {
-                if (string.IsNullOrEmpty(line)) continue;
-                var parts = line.Split('\t');
-                if (parts.Length < 4) continue;
-                bool isDir = parts[0] == "1";
-                long.TryParse(parts[1], out long size);
-                long.TryParse(parts[2], out long mod);
-                var fullPath = parts[3];
-                var name = Path.GetFileName(fullPath);
-                if (string.IsNullOrEmpty(name)) name = fullPath;
-
-                list.Add(new FileSearchResultDto
+                while (reader.ReadLine() is { } line)
                 {
-                    Name = name,
-                    Path = fullPath,
-                    Directory = Path.GetDirectoryName(fullPath) ?? "",
-                    Extension = isDir ? "folder" : Path.GetExtension(fullPath).ToLowerInvariant(),
-                    IsDirectory = isDir,
-                    SizeBytes = size,
-                    ModifiedAt = mod
-                });
+                    // isDir \t size \t modified \t full path
+                    var rest = line.AsSpan();
+                    int tab = rest.IndexOf('\t');
+                    if (tab < 0) continue;
+                    bool isDir = rest[..tab].SequenceEqual("1");
+                    rest = rest[(tab + 1)..];
+                    if ((tab = rest.IndexOf('\t')) < 0) continue;
+                    long.TryParse(rest[..tab], out long size);
+                    rest = rest[(tab + 1)..];
+                    if ((tab = rest.IndexOf('\t')) < 0) continue;
+                    long.TryParse(rest[..tab], out long mod);
+                    var fullPath = rest[(tab + 1)..];
+                    if (fullPath.IsEmpty) continue;
+
+                    var name = Path.GetFileName(fullPath);
+                    var dir = name.IsEmpty ? ReadOnlySpan<char>.Empty : Path.GetDirectoryName(fullPath);
+                    if (name.IsEmpty) name = fullPath;
+                    if (!dir.SequenceEqual(folder))
+                    {
+                        // Entries are grouped by folder, so this runs once per folder, not once per file.
+                        folder = dir.ToString();
+                        if (folders.TryGetValue(folder, out var known)) folder = known;
+                        else folders[folder] = folder;
+                    }
+
+                    list.Add(new FileSearchResultDto
+                    {
+                        Name = name.ToString(),
+                        Directory = folder,
+                        IsDirectory = isDir,
+                        SizeBytes = size,
+                        ModifiedAt = mod
+                    });
+                }
             }
 
             _index = list.ToArray();

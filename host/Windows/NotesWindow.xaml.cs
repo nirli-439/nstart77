@@ -29,6 +29,11 @@ public partial class NotesWindow : Window
             Opacity = Math.Clamp(op, 0.4, 1.0);
 
         Loaded += OnLoaded;
+        WebViewLifecycle.UnloadWhenIdle(this, UnloadWebView);
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible && !_isInitialized && IsLoaded) OnLoaded(this, new RoutedEventArgs()); // unloaded while hidden
+        };
         Closing += (s, e) =>
         {
             e.Cancel = true;
@@ -47,8 +52,23 @@ public partial class NotesWindow : Window
 
         await WebView.EnsureCoreWebView2Async(_env);
         MainWindow.ConfigureWebView(WebView.CoreWebView2, _db, _dispatcher);
-        MainWindow.AttachWebViewRecovery(WebView.CoreWebView2, _db, "NotesWindow", () => MainWindow.GetAppUrl("/notes"));
+        MainWindow.AttachWebViewRecovery(WebView.CoreWebView2, _db, "NotesWindow", () => MainWindow.GetAppUrl("/notes"),
+            onBrowserExited: () =>
+            {
+                UnloadWebView();
+                if (IsVisible) OnLoaded(this, new RoutedEventArgs());
+            });
         WebView.CoreWebView2.Navigate(MainWindow.GetAppUrl("/notes"));
+    }
+
+    private void UnloadWebView()
+    {
+        if (!_isInitialized) return;
+        _isInitialized = false;
+        WebView = WebViewLifecycle.Replace(WebView, new Microsoft.Web.WebView2.Wpf.WebView2
+        {
+            DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x1E, 0x1E, 0x22)
+        });
     }
 
     public void Toggle(long? noteId = null)

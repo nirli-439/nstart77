@@ -16,6 +16,16 @@ This project follows [Semantic Versioning](https://semver.org/).
   - **Settings → General → Nova:** Notification Chat on/off, **Preview**, **Open Chat**, **Replace Windows Pop-ups**, and your muted apps (click to unmute).
 - **Replace Windows Pop-ups (on by default):** Windows' own notification banners are turned off per app, so only Nova's bubbles show. Notifications still land in Windows' Notification Center. System alerts, Phone Link and alarms keep their Windows pop-up, since they can have buttons. Your original settings are restored when you turn this off or quit nstart77.
 
+### Performance
+- **Startup is more than twice as fast.** Page loads no longer wait about 2 seconds for a network lookup of the app's internal addresses (this also affected Settings, Notes and Add-ons), the browser process starts in parallel with the services, and the file index is read in the background.
+- **Much less memory.** The file index takes about a quarter of the memory it did. Settings, Notes and Task Manager free their page after 5 minutes closed, and the launcher loads each view the first time it is opened.
+- File search is faster, and keeps serving complete results while a re-index is running.
+- Indexing progress no longer re-renders hidden windows. Snowfall is off when Windows animation effects are turned off.
+
+### Fixed
+- The launcher recovers by itself when the WebView2 browser process dies. Before, it stayed dead until nstart77 was restarted.
+- A restart of WebView2's graphics process no longer reloads the page.
+
 ## [1.30.8] - 2026-12-05
 
 ### Removed

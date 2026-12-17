@@ -86,6 +86,7 @@ A small on-screen buddy above your taskbar. Click it to search. It shares tips n
 </table>
 
 **Also included:**
+- **nFence desktop organizer**: search `nFence` to open or install it, show/hide fences, create a fence, browse storage, or get updates. Uses the per-user installation of [nFence](https://github.com/nirli-439/nfence).
 - Screenshots that zoom into a mini preview, with a markup editor
 - <kbd>Alt</kbd>+<kbd>Tab</kbd> window switcher
 - Snippets

@@ -189,6 +189,8 @@ public sealed class DesktopWidgetWindow : Window
         {
             await _webView.EnsureCoreWebView2Async(_env);
             MainWindow.ConfigureWebView(_webView.CoreWebView2, _db, _dispatcher);
+            // Reload after a renderer crash (it can share a renderer with the launcher), instead of staying blank.
+            MainWindow.AttachWebViewRecovery(_webView.CoreWebView2, _db, "DesktopWidget", () => MainWindow.GetAppUrl($"/widget?wid={Uri.EscapeDataString(_rec.Id)}"));
             _webView.CoreWebView2.Navigate(MainWindow.GetAppUrl($"/widget?wid={Uri.EscapeDataString(_rec.Id)}"));
         }
         catch { }

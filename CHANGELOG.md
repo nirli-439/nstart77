@@ -3,6 +3,15 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.31.1] - 2026-12-18
+
+### Fixed
+- **The launcher could open as an empty frame.** It now shows its loading screen until the interface has painted, instead of a blank window.
+- If the interface stops responding or comes up empty, it reloads by itself the next time the launcher opens. A frozen page is restarted in a fresh process.
+- A problem while setting up the interface (for example a missing data folder) no longer leaves the launcher empty until nstart77 restarts: it retries.
+- The faster page loading from 1.31.0 could occasionally stall the first load for up to 20 seconds. It now fails the lookup without any connection, keeping the speed-up.
+- Desktop widgets (sticky notes) reload after their page crashes instead of staying blank.
+
 ## [1.31.0] - 2026-12-17
 
 ### Added

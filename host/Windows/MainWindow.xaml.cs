@@ -51,7 +51,13 @@ public partial class MainWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         Win32Native.ApplyWindowDwmStyle(hwnd, dark: true);
         ApplySplashAppearance(this, WebView, LoadingOverlay, _db);
-        await InitWebViewAsync();
+        try { await InitWebViewAsync(); }
+        catch (Exception ex) { LogError("init", ex); RecreateWebView(); }
+    }
+
+    private void LogError(string what, Exception ex)
+    {
+        try { File.AppendAllText(Path.Combine(_db.DataDirectory, "error.log"), $"[{DateTime.Now:O}] MainWindow WebView2 {what} failed: {ex.Message}\n"); } catch { }
     }
 
     private async Task InitWebViewAsync()
@@ -80,6 +86,7 @@ public partial class MainWindow : Window
     }
 
     private bool _recreating;
+    private int _recoveries;
 
     /// <summary>The WebView2 browser process died: start over with a new control, or the launcher stays dead until restart.</summary>
     private async void RecreateWebView()
@@ -89,7 +96,8 @@ public partial class MainWindow : Window
         try
         {
             ShowLoadingOverlay("Recovering interface...");
-            await Task.Delay(500);
+            // Back off when recovery keeps failing, instead of spinning.
+            await Task.Delay(Math.Min(30_000, 500 * (1 << Math.Min(6, _recoveries++))));
             WebView = WebViewLifecycle.Replace(WebView, new Microsoft.Web.WebView2.Wpf.WebView2());
             ApplySplashAppearance(this, WebView, LoadingOverlay, _db);
             _needsReload = false;
@@ -97,14 +105,19 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            try { File.AppendAllText(Path.Combine(_db.DataDirectory, "error.log"), $"[{DateTime.Now:O}] MainWindow WebView2 recovery failed: {ex.Message}\n"); } catch { }
+            LogError("recovery", ex);
+            _recreating = false;
+            if (_recoveries < 8) RecreateWebView();
+            return;
         }
-        finally { _recreating = false; }
+        _recreating = false;
     }
 
     private void ShowLoadingOverlay(string text)
     {
         _webViewReady = false;
+        // The WebView is a native child window drawn above all WPF content: hide it so the splash shows instead of an empty frame.
+        WebView.Visibility = Visibility.Hidden;
         ApplySplashAppearance(this, WebView, LoadingOverlay, _db);
         LoadingOverlay.ShowSplash(text);
     }
@@ -135,6 +148,7 @@ public partial class MainWindow : Window
         catch { }
         if (_webViewReady) return;
         _webViewReady = true;
+        _recoveries = 0;
         WebView.Visibility = Visibility.Visible;
         LoadingOverlay.FadeOut();
         if (IsVisible && !_isPrewarming) WebView.Focus();
@@ -163,11 +177,13 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// The UI is served from virtual hosts ending in .local, which Chromium first tries to resolve on the network
-    /// (about 2 s per page load). Mapping them to loopback skips the lookup; requests are still answered from disk.
+    /// (about 2 s per page load). ~NOTFOUND fails that lookup at once, exactly like the slow lookup eventually did,
+    /// and WebView2 answers the requests from disk. (Mapping them to 127.0.0.1 instead let Chromium open real
+    /// connections to the local machine, which could stall the first load for ~20 s.)
     /// The names stay as they are because saved web data (search history, recent emojis) belongs to them.
     /// </summary>
     internal static CoreWebView2EnvironmentOptions CreateWebViewOptions() => new(
-        "--host-resolver-rules=\"MAP app.local 127.0.0.1, MAP icons.local 127.0.0.1, MAP clipboard.local 127.0.0.1, MAP captures.local 127.0.0.1\"");
+        "--host-resolver-rules=\"MAP app.local ~NOTFOUND, MAP icons.local ~NOTFOUND, MAP clipboard.local ~NOTFOUND, MAP captures.local ~NOTFOUND\"");
 
     internal static void SetWebViewMemoryTarget(CoreWebView2? core, bool low)
     {
@@ -189,15 +205,28 @@ public partial class MainWindow : Window
 
     public static void ConfigureWebView(CoreWebView2 core, DatabaseService db, BridgeDispatcher dispatcher)
     {
+        // The UI itself must map, or nothing can load. The data folders are best effort: a folder that cannot be
+        // created (or vanished) only costs its images, never the whole window.
         var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
         Directory.CreateDirectory(wwwroot);
-
         core.SetVirtualHostNameToFolderMapping("app.local", wwwroot, CoreWebView2HostResourceAccessKind.Allow);
-        core.SetVirtualHostNameToFolderMapping("icons.local", db.IconsDirectory, CoreWebView2HostResourceAccessKind.Allow);
-        core.SetVirtualHostNameToFolderMapping("clipboard.local", db.ClipboardDirectory, CoreWebView2HostResourceAccessKind.Allow);
-        var capturesDir = Path.Combine(db.DataDirectory, "captures");
-        Directory.CreateDirectory(capturesDir);
-        core.SetVirtualHostNameToFolderMapping("captures.local", capturesDir, CoreWebView2HostResourceAccessKind.Allow);
+        foreach (var (host, dir) in new[]
+        {
+            ("icons.local", db.IconsDirectory),
+            ("clipboard.local", db.ClipboardDirectory),
+            ("captures.local", Path.Combine(db.DataDirectory, "captures")),
+        })
+        {
+            try
+            {
+                Directory.CreateDirectory(dir);
+                core.SetVirtualHostNameToFolderMapping(host, dir, CoreWebView2HostResourceAccessKind.Allow);
+            }
+            catch (Exception ex)
+            {
+                try { File.AppendAllText(Path.Combine(db.DataDirectory, "error.log"), $"[{DateTime.Now:O}] Mapping {host} failed: {ex.Message}\n"); } catch { }
+            }
+        }
 
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
@@ -310,6 +339,16 @@ public partial class MainWindow : Window
             }
             WebView.InvalidateVisual();
         }
+        if (App.IsIsolated)
+        {
+            // Test instance: render off-screen and never take focus from the person at the keyboard.
+            ShowActivated = false;
+            Left = Top = -32000;
+            Show();
+            SendEvent("window:shown", new { route });
+            _ = CheckHealthAfterShowAsync();
+            return;
+        }
         PositionOnMonitor();
         Show();
         Activate();
@@ -318,6 +357,63 @@ public partial class MainWindow : Window
         Win32Native.ForceForeground(hwnd);
         WebView.Focus();
         SendEvent("window:shown", new { route });
+        _ = CheckHealthAfterShowAsync();
+    }
+
+    private bool _checkingHealth;
+
+    private static async Task<bool> KillRendererAsync(CoreWebView2 core)
+    {
+        try
+        {
+            foreach (var info in await core.Environment.GetProcessExtendedInfosAsync())
+            {
+                if (info.ProcessInfo.Kind != CoreWebView2ProcessKind.Renderer) continue;
+                if (!info.AssociatedFrameInfos.Any(f => f.FrameId == core.FrameId)) continue;
+                using var renderer = System.Diagnostics.Process.GetProcessById(info.ProcessInfo.ProcessId);
+                renderer.Kill();
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    /// <summary>
+    /// Every time the launcher opens: if the page does not answer, or has nothing in it, reload it (and rebuild the
+    /// WebView if reloading does not help) instead of leaving an empty frame on screen.
+    /// </summary>
+    private async Task CheckHealthAfterShowAsync()
+    {
+        if (_checkingHealth || _recreating) return;
+        _checkingHealth = true;
+        try
+        {
+            await Task.Delay(1500);
+            if (!IsVisible || _recreating) return;
+            if (!_webViewReady)
+            {
+                if (WebView.CoreWebView2 == null || (DateTime.UtcNow - _lastShownUtc).TotalSeconds < 1) return;
+                // Still loading after the launcher has been open for 1.5 s: give it 8 s more, then start over.
+                await Task.Delay(8000);
+                if (IsVisible && !_webViewReady && !_recreating) { LogError("load (stuck)", new TimeoutException("page never painted")); RecreateWebView(); }
+                return;
+            }
+            var core = WebView.CoreWebView2;
+            if (core == null) { RecreateWebView(); return; }
+            var probe = core.ExecuteScriptAsync("document.getElementById('root')?.childElementCount ?? 0");
+            var done = await Task.WhenAny(probe, Task.Delay(3000));
+            bool healthy = done == probe && probe.Status == TaskStatus.RanToCompletion && probe.Result.Trim('"') is not ("0" or "null");
+            if (healthy || !IsVisible) return;
+            LogError("health check", new InvalidOperationException(done == probe ? "empty page" : "page not responding"));
+            ShowLoadingOverlay("Reloading interface...");
+            if (done == probe) { core.Navigate(GetAppUrl("/")); return; }
+            // A frozen page keeps its renderer busy, so navigating it never completes. End that renderer: WebView2
+            // reports RenderProcessExited and the recovery handler loads the page again in a fresh one.
+            if (!await KillRendererAsync(core)) RecreateWebView();
+        }
+        catch (Exception ex) { LogError("health check", ex); }
+        finally { _checkingHealth = false; }
     }
 
     public void HideLauncher()

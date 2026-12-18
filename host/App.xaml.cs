@@ -15,7 +15,7 @@ namespace RaycastPersonal;
 public partial class App : Application
 {
     /// <summary>Isolated test instance (NSTART77_DATA_DIR set): own single-instance names, no global hooks, no toasts.</summary>
-    private static readonly bool IsIsolated = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NSTART77_DATA_DIR"));
+    internal static readonly bool IsIsolated = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NSTART77_DATA_DIR"));
     private static readonly string InstanceSuffix = IsIsolated ? "_" + Environment.ProcessId : "";
     private static readonly string SingleInstanceMutexName = "nstart77_SingleInstance_Mutex" + InstanceSuffix;
     private static readonly string ShowLauncherEventName = "nstart77_ShowLauncher_Event" + InstanceSuffix;

@@ -12,7 +12,8 @@
         Topmost="True"
         Background="#1C1C1F">
     <Grid>
-        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#1C1C1F" />
+        <!-- Hidden until the page has painted (RevealWebView): the native WebView window covers the WPF splash. -->
+        <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#1C1C1F" Visibility="Hidden" />
         <local:SplashOverlay x:Name="LoadingOverlay" ShowFrame="True" />
     </Grid>
 </Window>

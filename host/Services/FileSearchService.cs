@@ -33,8 +33,41 @@ public sealed class FileSearchService
         "node_modules", ".git", ".hg", ".svn", "bin", "obj", ".vs", ".idea", "__pycache__",
         "$RECYCLE.BIN", "System Volume Information", ".venv", "venv", "dist", "target", ".tools",
         ".cache", ".nuget", ".gradle", ".cargo", ".rustup", ".npm", ".pnpm-store",
-        "OneDriveTemp", "Application Data", "Local Settings", "Cookies", "NetHood", "PrintHood", "Recent", "SendTo", "Templates"
+        "OneDriveTemp", "Application Data", "Local Settings", "Cookies", "NetHood", "PrintHood", "Recent", "SendTo", "Templates",
+        "site-packages", "__pypackages__", "allure-results", "worktrees", "_deps"
     };
+
+    /// <summary>
+    /// Developer clutter stays out of the index: tool and config folders whose names start with a dot
+    /// (.codex, .vscode, .claude...), plus the build/cache folders above.
+    /// </summary>
+    private static bool IsBuiltInExcluded(string name) => name.StartsWith('.') || ExcludedDirs.Contains(name);
+
+    /// <summary>Files that mark a folder as a code project.</summary>
+    private static readonly HashSet<string> ProjectMarkers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".git", ".gitignore", ".github", "package.json", "pyproject.toml", "setup.py", "requirements.txt", "Pipfile", "Cargo.toml", "go.mod",
+        "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "CMakeLists.txt", "composer.json", "Gemfile",
+        "pubspec.yaml", "deno.json", "global.json", "Directory.Build.props",
+    };
+
+    /// <summary>
+    /// A code project is indexed as one entry (its folder stays findable by name), not file by file.
+    /// .git is often hidden, so it is checked directly.
+    /// </summary>
+    private static bool IsCodeProject(string dir, FileSystemInfo[] entries)
+    {
+        foreach (var e in entries)
+        {
+            if (ProjectMarkers.Contains(e.Name)) return true;
+            if (e is FileInfo && (e.Name.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) || e.Name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || e.Name.EndsWith(".vcxproj", StringComparison.OrdinalIgnoreCase))) return true;
+        }
+        var git = Path.Combine(dir, ".git");
+        return Directory.Exists(git) || File.Exists(git);
+    }
+
+    /// <summary>Bump when the rules above change, so the saved index is rebuilt with them.</summary>
+    private const string IndexRulesVersion = "2";
 
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -261,6 +294,7 @@ public sealed class FileSearchService
     private bool IsIndexStale()
     {
         if (_index.Length == 0 || _lastIndexedAt == 0) return true;
+        if (_db.GetSetting("fileIndexRules") != IndexRulesVersion) return true;
         var interval = GetIndexInterval();
         if (interval is null) return false;
         var age = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(_lastIndexedAt);
@@ -345,7 +379,7 @@ public sealed class FileSearchService
                     if (entry is DirectoryInfo dirInfo)
                     {
                         if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                        if (ExcludedDirs.Contains(dirInfo.Name)) continue;
+                        if (IsBuiltInExcluded(dirInfo.Name)) continue;
                         if (IsExcludedPath(dirInfo.Name, dirInfo.FullName, userNames, userPaths)) continue;
                         if (skipAppData && dirInfo.Name.Equals("AppData", StringComparison.OrdinalIgnoreCase)) continue;
                         workUnits.Add(dirInfo.FullName);
@@ -377,12 +411,14 @@ public sealed class FileSearchService
                 while (stack.Count > 0 && !ct.IsCancellationRequested && collected.Count < maxEntries)
                 {
                     var (dir, depth) = stack.Pop();
-                    IEnumerable<FileSystemInfo> entries;
+                    FileSystemInfo[] entries;
                     try
                     {
-                        entries = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", opts);
+                        entries = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", opts).ToArray();
                     }
                     catch { continue; }
+                    // The project folder itself was already added by its parent; its contents stay out.
+                    if (IsCodeProject(dir, entries)) continue;
 
                     int dirsNow;
                     lock (_indexLock)
@@ -401,7 +437,7 @@ public sealed class FileSearchService
                         if (isDir)
                         {
                             if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                            if (ExcludedDirs.Contains(entry.Name)) continue;
+                            if (IsBuiltInExcluded(entry.Name)) continue;
                             if (IsExcludedPath(entry.Name, entry.FullName, userNames, userPaths)) continue;
                             if (depth < maxDepth)
                                 stack.Push((entry.FullName, depth + 1));
@@ -447,6 +483,7 @@ public sealed class FileSearchService
             var finalArray = collected.ToArray();
             _index = finalArray;
             SaveCacheToDisk(finalArray);
+            if (!ct.IsCancellationRequested) _db.SetSetting("fileIndexRules", IndexRulesVersion);
 
             lock (_indexLock)
             {

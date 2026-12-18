@@ -1776,6 +1776,12 @@ export const SettingsApp: React.FC = () => {
                   )}
                 </div>
 
+                <div className="ray-settings-group">
+                  <Row title="Show Files in Main Search" desc="List up to 5 matching files under the other results as you type">
+                    <Toggle checked={settings.rootFileResults !== 'false'} onChange={(v) => updateSetting('rootFileResults', String(v))} />
+                  </Row>
+                </div>
+
                 <div className="ray-settings-section-title">Indexed Folders</div>
                 <div className="ray-settings-group">
                   {fileScopes.map((dir, i) => (

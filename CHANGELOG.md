@@ -3,6 +3,11 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Matching files in the main search.** Type two or more letters and up to 5 matching files and folders from the file index appear under the other results. Enter opens one, and the Actions menu has Show in Explorer and Copy Path. To turn it off, go to Settings → File Search → Show Files in Main Search.
+
 ## [1.31.1] - 2026-12-18
 
 ### Fixed

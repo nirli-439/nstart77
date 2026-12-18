@@ -26,6 +26,7 @@ import { formatTimerClock, parseTimerExpression, QuickTimerItem, QuickTimersView
 import { buildPasswordFallbackRow, buildPasswordRootRows, buildToolRootRows, usePasswordRootMatches } from '../lib/rootExtras';
 import { useRequiredTools } from '../lib/requiredTools';
 import { buildIndexRootRows, useRootIndex } from '../lib/rootIndex';
+import { buildFileRootRows, useFileRootMatches } from '../lib/rootFiles';
 import { buildHerdrRootRows, useHerdr } from '../lib/herdr';
 import { buildDownloadsStackRootRows, useDownloadsStack } from '../lib/downloadsStack';
 import { buildAddonRootRows, useAddons } from '../lib/addons';
@@ -952,6 +953,11 @@ export const LauncherApp: React.FC = () => {
 
   const wslRootDistros = useWslRootDistros(extensionStates['wsl'] !== false);
   const pwRoot = usePasswordRootMatches(route === 'root' ? query : '', extensionStates['passwords'] !== false);
+  // Matching files from the local index, under the other results (Settings > File Search can turn it off).
+  const fileRoot = useFileRootMatches(
+    route === 'root' && !scopeId ? query : '',
+    extensionStates['file-search'] !== false && settingOn(settings, 'rootFileResults'),
+  );
   const { tools: reqTools, install: reqInstall } = useRequiredTools();
   // All-in-one search: SSH hosts, projects, open tasks and Docker containers in root results.
   const rootIndex = useRootIndex({
@@ -1559,6 +1565,7 @@ export const LauncherApp: React.FC = () => {
         openTasks: () => { setQuery(''); setRoute('tasks'); setSelectedIndex(0); },
       }), q);
 
+      trimmed.push(...buildFileRootRows(fileRoot, showToast));
       const noLocalMatch = trimmed.length === 0;
       const useSection = `Use "${q}" with...`;
       if (extensionStates['package-manager'] !== false) {
@@ -1731,7 +1738,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, addons, notifItems]);
+  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, addons, notifItems, fileRoot]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({

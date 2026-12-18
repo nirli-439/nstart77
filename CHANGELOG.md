@@ -12,6 +12,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - The faster page loading from 1.31.0 could occasionally stall the first load for up to 20 seconds. It now fails the lookup without any connection, keeping the speed-up.
 - Desktop widgets (sticky notes) reload after their page crashes instead of staying blank.
 
+### Performance
+- **The first open after startup no longer stutters.** The launcher used to be hidden at startup before it had drawn once, so the first open stalled for about 0.7 s while it painted. It now finishes that first paint in the background. The first frame now shows in about 50 ms.
+- **Removed the falling-snow overlay.** It ran 23 animated layers whenever the launcher was open. CPU use with the launcher open and idle dropped from about 10% of a core to almost nothing.
+
 ## [1.31.0] - 2026-12-17
 
 ### Added

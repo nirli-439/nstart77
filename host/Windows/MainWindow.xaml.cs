@@ -165,10 +165,21 @@ public partial class MainWindow : Window
         Show();
     }
 
-    public void CompletePrewarm()
+    public async void CompletePrewarm()
     {
         IsPrewarmed = true;
         if (!_isPrewarming) return;
+        // Hide only after the page has really been drawn once. Hiding earlier left the first paint (and the GPU
+        // surface setup) to the first time the launcher opens, which then stalled for ~0.7 s.
+        try
+        {
+            for (int i = 0; i < 60 && !_webViewReady && _isPrewarming; i++) await Task.Delay(50);
+            if (_isPrewarming && WebView.CoreWebView2 != null)
+                await WebView.CoreWebView2.ExecuteScriptAsync("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))))");
+            await Task.Delay(120);
+        }
+        catch { }
+        if (!_isPrewarming) return; // opened in the meantime: ShowLauncher took over
         _isPrewarming = false;
         Hide();
         Opacity = 1;

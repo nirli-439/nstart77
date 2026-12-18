@@ -17,7 +17,6 @@ import { applyThemeToDocument, resolveEffectiveThemeId } from '../lib/themes';
 import { BuiltinRoute, PERSONAL_COMMANDS, PersonalCommandDef, WINDOW_LAYOUTS } from '../data/commands';
 import { ActionItem, ActionPanel } from '../components/ActionPanel';
 import { ConfettiCanvas } from '../components/ConfettiCanvas';
-import { SnowfallOverlay } from '../components/SnowfallOverlay';
 import { BootSplash, BootSplashFade } from '../components/BootSplash';
 import { RowDetail, RowUsage, useRowDetails } from '../components/ResultRowDetails';
 import { HighlightText, Shortcut, WindowLayoutThumb } from '../components/Keycap';
@@ -2077,7 +2076,6 @@ export const LauncherApp: React.FC = () => {
 
   return (
     <div className={`ray-shell ${isCompact ? 'is-compact' : ''}`}>
-      <SnowfallOverlay active={launcherVisible} />
       <BootSplashFade />
       <ConfettiCanvas burstKey={confettiKey} />
 

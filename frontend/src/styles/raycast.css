@@ -1581,40 +1581,6 @@ select.ray-input option {
   border-color: var(--fg-20);
 }
 
-/* Christmas Snowfall Overlay */
-.ray-snow-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 4;
-}
-
-.ray-snowflake {
-  position: absolute;
-  top: -20px;
-  color: #ffffff;
-  text-shadow: 0 0 6px rgba(190, 225, 255, 0.55);
-  line-height: 1;
-  user-select: none;
-  will-change: transform;
-  animation-name: ray-snow-fall;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-@keyframes ray-snow-fall {
-  0% {
-    transform: translate3d(0, -10px, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(var(--snow-drift, 16px), 270px, 0) rotate(160deg);
-  }
-  100% {
-    transform: translate3d(0, 560px, 0) rotate(320deg);
-  }
-}
-
 /* ---------- Add-on windows (Task Manager / Clipboard Manager, apps/AddonApp.tsx) ---------- */
 .addon-shell {
   border: none;
@@ -1649,7 +1615,3 @@ select.ray-input option {
 .tm-card-head .tm-dim { margin-left: auto; font-size: 11.5px; }
 .tm-top-row { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; }
 
-/* Respect the Windows "Animation effects" setting: no endless decorative motion. */
-@media (prefers-reduced-motion: reduce) {
-  .ray-snow-layer { display: none; }
-}

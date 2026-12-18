@@ -5,6 +5,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Simple mode, on by default.** The launcher is now a fast search for programs and files, plus clipboard history, the calculator and window tools (Alt+Tab switcher, snapping, Kill Process). Every other feature is hidden from search, including extensions, AI rows, notes, snippets, quicklinks, Nova and Windows Settings shortcuts. Google is the only web fallback. In the background, Nova, the notification chat, snippet expansion, Google Drive indexing and Downloads Stack no longer start. Nothing is deleted: Settings → General → **Simple Mode** brings everything back (background features return after a restart).
+
 ### Added
 - **Matching files in the main search.** Type two or more letters and up to 5 matching files and folders from the file index appear under the other results. Enter opens one, and the Actions menu has Show in Explorer and Copy Path. To turn it off, go to Settings → File Search → Show Files in Main Search.
 

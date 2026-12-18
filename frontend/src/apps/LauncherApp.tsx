@@ -27,6 +27,7 @@ import { buildPasswordFallbackRow, buildPasswordRootRows, buildToolRootRows, use
 import { useRequiredTools } from '../lib/requiredTools';
 import { buildIndexRootRows, useRootIndex } from '../lib/rootIndex';
 import { buildFileRootRows, useFileRootMatches } from '../lib/rootFiles';
+import { isSimpleMode, simpleExtensionStates, simpleKeepsCommandId, simpleKeepsRow } from '../lib/simpleMode';
 import { buildHerdrRootRows, useHerdr } from '../lib/herdr';
 import { buildDownloadsStackRootRows, useDownloadsStack } from '../lib/downloadsStack';
 import { buildAddonRootRows, useAddons } from '../lib/addons';
@@ -310,7 +311,9 @@ export const LauncherApp: React.FC = () => {
   const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
   const [frecency, setFrecency] = useState<FrecencyEntry[]>([]);
   const [overrides, setOverrides] = useState<CommandOverride[]>([]);
-  const [extensionStates, setExtensionStates] = useState<Record<string, boolean>>({});
+  const [rawExtensionStates, setExtensionStates] = useState<Record<string, boolean>>({});
+  const simple = isSimpleMode(settings);
+  const extensionStates = useMemo(() => (simple ? simpleExtensionStates(rawExtensionStates) : rawExtensionStates), [simple, rawExtensionStates]);
   const [localExtensions, setLocalExtensions] = useState<CustomExtension[]>([]);
   const [apps, setApps] = useState<AppInfo[]>([]);
   // App ids currently pinned to the Windows taskbar (drives "Pin to Taskbar" vs "Unpin from Taskbar")
@@ -967,13 +970,13 @@ export const LauncherApp: React.FC = () => {
     containers: extensionStates['docker-wsl'] !== false,
   });
   // Herdr spaces & agents in root search (lib/herdr.tsx).
-  const herdr = useHerdr(settings.herdrEnabled !== 'false');
+  const herdr = useHerdr(settings.herdrEnabled !== 'false' && !simple);
   // Downloads Stack (companion app): toggle / install / pin from root search (lib/downloadsStack.tsx).
   const downloadsStack = useDownloadsStack();
   // Add-ons (Task Manager / Clipboard Manager windows, Keep Awake, Mister DM): open / install / replace (lib/addons.tsx).
   const addons = useAddons();
   // Nova's notification chat: open it and search recent Windows notifications from root (lib/notifChat.tsx).
-  const notifItems = useNotifChatItems(notifChatEnabled(settings));
+  const notifItems = useNotifChatItems(notifChatEnabled(settings) && !simple);
   /** Masked input in the search bar (e.g. master password to unlock a vault from root search). */
   const askSecret = useCallback((title: string, placeholder: string, secret = true) => new Promise<string | null>((resolve) => {
     setInlineArgVal('');
@@ -1460,7 +1463,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     if (scopeDef?.match) ordered = ordered.filter(scopeDef.match);
-    const trimmed = ordered.slice(0, q || scopeDef ? 45 : 35);
+    const trimmed = (simple ? ordered.filter(simpleKeepsRow) : ordered).slice(0, q || scopeDef ? 45 : 35);
     if (scopeDef && q && trimmed.length === 0) {
       trimmed.push({
         id: 'scope:everywhere',
@@ -1737,12 +1740,12 @@ export const LauncherApp: React.FC = () => {
       trimmed.splice(0, trimmed.length, ...rest, ...fallbacks);
     }
 
-    return trimmed;
-  }, [route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, addons, notifItems, fileRoot]);
+    return simple ? trimmed.filter(simpleKeepsRow) : trimmed;
+  }, [simple, route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, addons, notifItems, fileRoot]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({
-    query: route === 'root' && !scopeId ? query : '',
+    query: route === 'root' && !scopeId && !simple ? query : '',
     settings,
     calcActive: Boolean(calcResult),
     baseRows: rootItems,
@@ -2747,7 +2750,7 @@ export const LauncherApp: React.FC = () => {
       {/* Compact Mode Favorites Dock */}
       {showCompactFavs && (
         <div className="ray-compact-favs">
-          {(['cmd:clipboard', 'cmd:confetti', 'cmd:emoji', 'cmd:calc-history', 'cmd:window-management', 'cmd:notes', 'cmd:store'] as const).map((cid) => {
+          {(['cmd:clipboard', 'cmd:confetti', 'cmd:emoji', 'cmd:calc-history', 'cmd:window-management', 'cmd:notes', 'cmd:store'] as const).filter((cid) => !simple || simpleKeepsCommandId(cid)).map((cid) => {
             const cmd = PERSONAL_COMMANDS.find((c) => c.id === cid);
             if (!cmd) return null;
             return (

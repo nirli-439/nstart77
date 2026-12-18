@@ -53,6 +53,7 @@ public partial class App : Application
     private TipsAssistantService? _tips;
     private ToolStripMenuItem? _tipsMenuItem;
     private DictationService? _dictation;
+    internal static bool SimpleMode { get; private set; } = true;
 
     private MainWindow? _mainWindow;
     private NotesWindow? _notesWindow;
@@ -137,6 +138,8 @@ public partial class App : Application
         var wv2Data = Path.Combine(_db.DataDirectory, "WebView2");
         Directory.CreateDirectory(wv2Data);
         var envTask = CoreWebView2Environment.CreateAsync(null, wv2Data, RaycastPersonal.Windows.MainWindow.CreateWebViewOptions());
+        // Simple mode (default): only search + clipboard + calculator + window tools; background extras stay off.
+        SimpleMode = (_db.GetSetting("simpleMode") ?? "true") != "false";
         _windowManager = new WindowManagerService(_db);
         _apps = new AppScannerService(_db);
         _apps.WarmupAsync();
@@ -197,14 +200,14 @@ public partial class App : Application
 
         _clipboard.ItemCaptured += item => BroadcastEvent("clipboard:updated", item);
         if (!IsIsolated) _clipboard.Initialize();
-        if (!IsIsolated) _snippets.Start();
+        if (!IsIsolated && !SimpleMode) _snippets.Start();
         _files.IndexProgressChanged += status => BroadcastProgress("files:indexProgress", status, status.IsIndexing);
         _gdrive.IndexProgressChanged += status => BroadcastProgress("gdrive:indexProgress", status, status.IsIndexing);
         _ = Task.Run(async () =>
         {
             _files?.StartScheduler();
             await Task.Delay(1500);
-            _gdrive?.StartIndexing();
+            if (!SimpleMode) _gdrive?.StartIndexing();
         });
         _winKey.StartMenuTriggered += ToggleLauncher;
         _winKey.SnippingTriggered += () =>
@@ -271,7 +274,7 @@ public partial class App : Application
         TipsAssistantService.Current = _tips;
         _tips.EnabledChanged += enabled => BroadcastEvent("settings:changed", new { key = TipsAssistantService.EnabledSettingKey, value = enabled ? "true" : "false", all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
         _tips.SettingChanged += (key, value) => BroadcastEvent("settings:changed", new { key, value, all = _db?.GetAllSettings(), systemAppearance = BridgeDispatcher.GetWindowsAppearance() });
-        if (!IsTempSmokeRun()) _tips.Start();
+        if (!IsTempSmokeRun() && !SimpleMode) _tips.Start();
 
         // Add-ons (Settings > Add-ons): Task Manager / Clipboard Manager windows, Keep Awake, Downloads Stack, Mister DM.
         try
@@ -302,7 +305,7 @@ public partial class App : Application
                 novaRect: () => tips.NovaScreenRect(),
                 setUnread: n => tips.SetChatUnread(n),
                 nudgeNova: () => tips.Nudge());
-            if (!IsTempSmokeRun()) NotificationChatService.Current.Apply();
+            if (!IsTempSmokeRun() && !SimpleMode) NotificationChatService.Current.Apply();
         }
         catch (Exception ncx) { LogError("NotificationChat", ncx); }
 
@@ -310,7 +313,7 @@ public partial class App : Application
         try
         {
             DownloadsStackService.Current ??= new DownloadsStackService(_db, BroadcastEvent);
-            if (!IsTempSmokeRun()) DownloadsStackService.Current.StartBackground(TimeSpan.FromSeconds(20));
+            if (!IsTempSmokeRun() && !SimpleMode) DownloadsStackService.Current.StartBackground(TimeSpan.FromSeconds(20));
         }
         catch (Exception dsx) { LogError("DownloadsStack", dsx); }
 

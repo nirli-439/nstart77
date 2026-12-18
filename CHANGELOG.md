@@ -3,10 +3,10 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.31.2] - 2026-12-18
 
 ### Changed
-- **Simple mode, on by default.** The launcher is now a fast search for programs and files, plus clipboard history, the calculator and window tools (Alt+Tab switcher, snapping, Kill Process). Every other feature is hidden from search, including extensions, AI rows, notes, snippets, quicklinks, Nova and Windows Settings shortcuts. Google is the only web fallback. In the background, Nova, the notification chat, snippet expansion, Google Drive indexing and Downloads Stack no longer start. Nothing is deleted: Settings → General → **Simple Mode** brings everything back (background features return after a restart).
+- **Simple mode, on by default.** The launcher is now a fast search for programs and files, plus clipboard history, the calculator, the Alt+Tab switcher and Kill Process. Every other feature is hidden from search, including extensions, window snapping layouts, AI rows, notes, snippets, quicklinks, Nova and Windows Settings shortcuts. Google is the only web fallback. In the background, Nova, the notification chat, snippet expansion, Google Drive indexing and Downloads Stack no longer start. Nothing is deleted: Settings → General → **Simple Mode** brings everything back (background features return after a restart).
 - **File search skips developer clutter.** Folders whose names start with a dot (.codex, .vscode, .claude…) and Python/test/build caches are no longer indexed. A code project (a folder with .git, package.json, pyproject.toml, a .sln/.csproj and so on) is indexed as just its folder, so you can still find and open it by name. On a typical developer machine the index shrinks from about 143,000 entries to about 9,000, and a full rebuild takes about 20 seconds. The existing index rebuilds once with the new rules, by itself.
 
 ### Added

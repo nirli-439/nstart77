@@ -817,7 +817,7 @@ export const SettingsApp: React.FC = () => {
                       <Plus size={13} /> Create Shortcuts
                     </button>
                   </Row>
-                  <Row title="Simple Mode" desc="Search only programs, files, clipboard, calculator and window tools. Turn off to bring back every other feature (Nova, notes, AI, extensions...). Background features follow after a restart.">
+                  <Row title="Simple Mode" desc="Search only programs, files, clipboard, calculator, Alt+Tab and Kill Process. Turn off to bring back every other feature (Nova, notes, AI, extensions...). Background features follow after a restart.">
                     <Toggle checked={settings.simpleMode !== 'false'} onChange={(v) => updateSetting('simpleMode', String(v))} />
                   </Row>
                   <Row title="Show in System Tray" desc="Show quick-access icon in the Windows notification area">

@@ -3,12 +3,12 @@ import { settingOn } from './searchBar';
 
 /**
  * Simple mode (on by default; Settings > General): the launcher is a fast search for programs and files, plus
- * clipboard history, the calculator and window tools. Everything else stays installed but out of sight, and
+ * clipboard history, the calculator, the Alt+Tab switcher and Kill Process. Everything else stays installed but out of sight, and
  * turning Simple mode off brings it all back.
  */
 export const isSimpleMode = (settings: Record<string, string> | null | undefined) => settingOn(settings, 'simpleMode');
 
-const KEEP_EXTENSIONS = new Set(['clipboard-ocr', 'file-search', 'task-switcher', 'window-management', 'kill-process']);
+const KEEP_EXTENSIONS = new Set(['clipboard-ocr', 'file-search', 'task-switcher', 'kill-process']);
 /** Commands without an extension: the calculator, and nstart77's own (Settings, Themes, Updates, Quit...). */
 const KEEP_CATEGORIES = new Set(['Calculator', 'nstart77']);
 /** Search plumbing that stays: open a typed path or URL, Search Files, and Google as the one web fallback. */
@@ -27,7 +27,7 @@ export function simpleKeepsCommandId(id: string): boolean {
 /** Whether a main-search row stays visible in Simple mode. */
 export function simpleKeepsRow(row: { id: string; tag?: string }): boolean {
   if (row.tag === 'Application' || row.tag === 'Game') return true;
-  if (KEEP_IDS.has(row.id) || row.id.startsWith('file:') || row.id.startsWith('wm:')) return true;
+  if (KEEP_IDS.has(row.id) || row.id.startsWith('file:')) return true;
   return simpleKeepsCommandId(row.id);
 }
 

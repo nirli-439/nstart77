@@ -3,7 +3,7 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.31.3] - 2026-12-18
 
 ### Changed
 - **Simple mode also trims Settings and hotkeys.** Settings shows 11 pages instead of 35: General, Launcher, Shortcuts, Keyboard, Advanced, About, Applications, Games, Calculator, Clipboard History and File Search. The Floating Notes (Alt+Shift+N) and Dictation hotkeys are not registered, and Ctrl+Shift+Esc opens Windows Task Manager again. The launcher hotkey, the clipboard hotkey and Win+V stay. Hotkeys follow a change of Simple mode after a restart.

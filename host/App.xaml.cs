@@ -838,7 +838,8 @@ public partial class App : Application
     private void ApplyAddonTakeovers()
     {
         if (_winKey == null || _addons == null) return;
-        _winKey.SetAddonTakeovers(_addons.IsReplacing("task-manager"), _addons.IsReplacing("clipboard-manager"));
+        // Simple mode hides the Task Manager add-on, so Ctrl+Shift+Esc goes back to Windows. Win+V stays: clipboard is kept.
+        _winKey.SetAddonTakeovers(!SimpleMode && _addons.IsReplacing("task-manager"), _addons.IsReplacing("clipboard-manager"));
     }
 
     private void UpdateTrayKeepAwake(bool updateTooltip)

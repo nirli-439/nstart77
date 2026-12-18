@@ -23,6 +23,7 @@ import { SearchBarSettings } from '../components/SearchBarSettings';
 import { CURRENCY_CATALOG, DEFAULT_CURRENCIES, getEffectiveRate, parseCurrenciesSetting } from '../lib/calculator';
 import { sanitizeName, USER_NAME_MAX } from '../lib/greeting';
 import { PERSONAL_COMMANDS, PersonalCommandDef } from '../data/commands';
+import { isSimpleMode } from '../lib/simpleMode';
 
 type NavId =
   | 'general'
@@ -78,6 +79,9 @@ const DEFAULT_APP_SCOPES = [
   'C:\\ProgramData\\Microsoft\\Windows\\Start Menu',
   'C:\\Users\\Public\\Desktop',
 ];
+
+/** Settings pages shown in Simple mode (lib/simpleMode.ts); the rest come back when it is turned off. */
+const SIMPLE_NAV = new Set<string>(['general', 'launcher', 'shortcuts', 'keyboard', 'advanced', 'about', 'applications', 'games', 'calculator', 'clipboard', 'file-search']);
 
 const NAV_ITEMS: NavDef[] = [
   // Core Settings
@@ -635,13 +639,16 @@ export const SettingsApp: React.FC = () => {
   const fileScopes = useMemo(() => parseJsonList(settings.fileSearchScopes, []), [settings.fileSearchScopes]);
   const fileExcludedFolders = useMemo(() => parseJsonList(settings.fileSearchExcludedFolders, []), [settings.fileSearchExcludedFolders]);
 
+  const simple = isSimpleMode(settings);
   const filteredNav = useMemo(() => {
     const q = sidebarSearch.trim().toLowerCase();
-    if (!q) return NAV_ITEMS;
-    return NAV_ITEMS.filter(
+    // Simple mode: only the pages for what the launcher still does.
+    const items = simple ? NAV_ITEMS.filter((n) => SIMPLE_NAV.has(n.id)) : NAV_ITEMS;
+    if (!q) return items;
+    return items.filter(
       (item) => item.label.toLowerCase().includes(q) || item.keywords?.some((k) => k.toLowerCase().includes(q))
     );
-  }, [sidebarSearch]);
+  }, [sidebarSearch, simple]);
 
   const activeNavDef = NAV_ITEMS.find((n) => n.id === nav) ?? NAV_ITEMS[0];
 

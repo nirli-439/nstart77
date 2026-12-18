@@ -42,7 +42,9 @@ public sealed class HotkeyService : IDisposable
         UnregisterAll();
 
         var requestedLauncher = _db.GetSetting("launcherHotkey") ?? "Alt+Space";
-        var notesHotkey = _db.GetSetting("notesHotkey") ?? "Alt+Shift+N";
+        // Simple mode keeps only the launcher and clipboard hotkeys; Floating Notes and Dictation stay unregistered.
+        var simple = App.SimpleMode;
+        var notesHotkey = simple ? "None" : _db.GetSetting("notesHotkey") ?? "Alt+Shift+N";
         var clipboardHotkey = _db.GetSetting("clipboardHotkey") ?? "Alt+Shift+V";
 
         var status = new HotkeyStatusDto
@@ -77,11 +79,11 @@ public sealed class HotkeyService : IDisposable
             }
         }
 
-        TryRegister("notes:toggle", notesHotkey);
+        if (!simple) TryRegister("notes:toggle", notesHotkey);
         TryRegister("clipboard:open", clipboardHotkey);
 
         // Local dictation (Whisper): "None"/empty or dictationEnabled=false disables it; a taken combo is reported, never fatal.
-        var dictationEnabled = (_db.GetSetting(DictationService.EnabledKey) ?? "true") != "false";
+        var dictationEnabled = !simple && (_db.GetSetting(DictationService.EnabledKey) ?? "true") != "false";
         var dictationHotkey = (_db.GetSetting(DictationService.HotkeyKey) ?? DictationService.DefaultHotkey).Trim();
         status.DictationHotkey = !dictationEnabled || string.IsNullOrWhiteSpace(dictationHotkey) ? "None" : dictationHotkey;
         if (dictationEnabled &&

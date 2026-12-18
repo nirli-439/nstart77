@@ -24,6 +24,14 @@ public sealed class WinKeyInterceptorService : IDisposable
     private bool _comboUsed;
     private volatile bool _altTabActive;
 
+    // Hook watchdog: Windows silently removes a low-level hook whose callback is ever too slow (a long GC pause,
+    // heavy load, resume from sleep), and the Win key then stops working until restart. Raw keyboard input keeps
+    // arriving either way, so keystrokes the hook never saw mean it is gone and must be installed again.
+    private System.Windows.Interop.HwndSource? _rawSink;
+    private long _rawCount;
+    private long _rawAtLastHook;
+    private DateTime _lastReinstallUtc = DateTime.MinValue;
+
     private sealed record CompiledRemap(
         uint TriggerVk,
         bool NeedCtrl,
@@ -57,10 +65,13 @@ public sealed class WinKeyInterceptorService : IDisposable
     }
 
     public bool IsEnabled => _enabled;
+    public bool IsEnabledSetting => (_db.GetSetting("replaceStartMenu") ?? "true") == "true";
     public bool IsAltTabEnabled => _altTabEnabled;
     public bool IsAltTabActive => _altTabActive;
 
     public event Action? StartMenuTriggered;
+    /// <summary>"Replace Start Menu" switched on or off (raised on the UI thread).</summary>
+    public event Action<bool>? EnabledChanged;
     public event Action? SnippingTriggered;
     /// <summary>Add-on takeover: "task-manager" (Ctrl+Shift+Esc) or "clipboard-manager" (Win+V).</summary>
     public event Action<string>? AddonTakeoverTriggered;
@@ -95,12 +106,15 @@ public sealed class WinKeyInterceptorService : IDisposable
             {
                 var dispatcher = Dispatcher.CurrentDispatcher;
                 InstallHook();
+                StartWatchdog();
                 ready.SetResult(dispatcher);
                 Dispatcher.Run();
             }
             catch (Exception ex) { ready.TrySetException(ex); }
             finally
             {
+                try { _rawSink?.Dispose(); } catch { }
+                _rawSink = null;
                 if (_hookId != 0) Win32Native.UnhookWindowsHookEx(_hookId);
                 _hookId = 0;
             }
@@ -133,6 +147,55 @@ public sealed class WinKeyInterceptorService : IDisposable
         }
     }
 
+    private void StartWatchdog()
+    {
+        try
+        {
+            _rawSink = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("nstart77KeyboardWatchdog")
+            {
+                ParentWindow = new nint(-3), // HWND_MESSAGE
+                WindowStyle = 0,
+            });
+            _rawSink.AddHook(RawInputProc);
+            var dev = new[] { new Win32Native.RAWINPUTDEVICE { usUsagePage = 0x01, usUsage = 0x06, dwFlags = Win32Native.RIDEV_INPUTSINK, hwndTarget = _rawSink.Handle } };
+            if (!Win32Native.RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf<Win32Native.RAWINPUTDEVICE>()))
+                LogHook($"keyboard watchdog unavailable: err={Marshal.GetLastWin32Error()}");
+        }
+        catch (Exception ex) { LogHook("keyboard watchdog unavailable: " + ex.Message); }
+    }
+
+    private nint RawInputProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+    {
+        if (msg != Win32Native.WM_INPUT) return 0;
+        _rawCount++;
+        // The hook runs before raw input for every keystroke, so a few events with no hook call in between mean
+        // Windows dropped the hook. (Throttled: when an elevated window has focus neither may see keys reliably.)
+        if (_rawCount - _rawAtLastHook >= 4 && DateTime.UtcNow - _lastReinstallUtc > TimeSpan.FromSeconds(5))
+        {
+            _lastReinstallUtc = DateTime.UtcNow;
+            _rawAtLastHook = _rawCount;
+            try
+            {
+                if (_hookId != 0) Win32Native.UnhookWindowsHookEx(_hookId);
+                _hookId = 0;
+                _winDown = false;
+                _comboUsed = false;
+                _altTabActive = false;
+                _swallowedVks.Clear();
+                InstallHook();
+                LogHook("keyboard hook was removed by Windows; reinstalled");
+            }
+            catch (Exception ex) { LogHook("keyboard hook reinstall failed: " + ex.Message); }
+        }
+        return 0;
+    }
+
+    private void LogHook(string message)
+    {
+        try { System.IO.File.AppendAllText(System.IO.Path.Combine(_db.DataDirectory, "error.log"), $"[{DateTime.Now:O}] WinKeyInterceptorService {message}\n"); }
+        catch { }
+    }
+
     private void OnHookThread(Action action)
     {
         var dispatcher = _hookDispatcher;
@@ -148,6 +211,7 @@ public sealed class WinKeyInterceptorService : IDisposable
             _winDown = false;
             _comboUsed = false;
         });
+        Application.Current?.Dispatcher.BeginInvoke(() => EnabledChanged?.Invoke(enabled));
     }
 
     public void SetAltTabEnabled(bool enabled)
@@ -246,6 +310,7 @@ public sealed class WinKeyInterceptorService : IDisposable
 
     private nint HookCallback(int nCode, nint wParam, nint lParam)
     {
+        _rawAtLastHook = _rawCount;
         try
         {
             if (nCode >= 0)

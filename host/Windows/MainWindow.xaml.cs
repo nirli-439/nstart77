@@ -332,8 +332,13 @@ public partial class MainWindow : Window
         };
     }
 
-    public void ShowLauncher(string? route = null)
+    /// <summary>Bottom edge (DIPs) the launcher keeps when opened from Start, so growing results stay above the taskbar.</summary>
+    private double? _startAnchorBottom;
+    private double _startAnchorTop;
+
+    public void ShowLauncher(string? route = null, bool atStart = false)
     {
+        _openAtStart = atStart;
         _isPrewarming = false;
         Opacity = 1;
         ShowActivated = true;
@@ -360,7 +365,7 @@ public partial class MainWindow : Window
             _ = CheckHealthAfterShowAsync();
             return;
         }
-        PositionOnMonitor();
+        PositionOnMonitor(atStart);
         Show();
         Activate();
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -440,7 +445,16 @@ public partial class MainWindow : Window
         // Min is below the smallest compact bar (2px border + 50px search bar) so it is never padded.
         var clamped = Math.Clamp(height, 48, 620);
         if (Math.Abs(Height - clamped) > 0.5)
-            Height = clamped;
+        {
+            if (_startAnchorBottom is { } bottom)
+            {
+                // Start position: keep the search bar where it opened; only move up when results would reach the taskbar.
+                var top = Math.Min(_startAnchorTop, bottom - clamped);
+                if (clamped > Height) { Top = top; Height = clamped; }
+                else { Height = clamped; Top = top; }
+            }
+            else Height = clamped;
+        }
     }
 
     public void SetSuppressDeactivate(bool suppress) => _suppressDeactivateHide = suppress;
@@ -456,7 +470,9 @@ public partial class MainWindow : Window
         catch { }
     }
 
-    private void PositionOnMonitor()
+    private bool _openAtStart;
+
+    private void PositionOnMonitor(bool atStart = false)
     {
         var useActiveMonitor = (_db.GetSetting("showOnActiveMonitor") ?? "true") == "true";
         Screen screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
@@ -475,7 +491,54 @@ public partial class MainWindow : Window
         double waWidth = screen.WorkingArea.Width * scaleX;
         double waHeight = screen.WorkingArea.Height * scaleY;
 
+        _startAnchorBottom = null;
+        if (atStart)
+        {
+            PositionAtStart(screen, scaleX, scaleY);
+            return;
+        }
         Left = waLeft + (waWidth - Width) / 2.0;
         Top = waTop + Math.Max(48, waHeight * 0.17);
+    }
+
+    /// <summary>Where the Windows Start menu opens: next to the taskbar, centered or at the start of it like the icons.</summary>
+    private void PositionAtStart(Screen screen, double scaleX, double scaleY)
+    {
+        const double gap = 12, fullHeight = 475;
+        var b = screen.Bounds;
+        var wa = screen.WorkingArea;
+        double waLeft = wa.Left * scaleX, waTop = wa.Top * scaleY, waRight = wa.Right * scaleX, waBottom = wa.Bottom * scaleY;
+        bool centered = true;
+        if (RaycastPersonal.Windows.StartButtonOverlay.LastStartButton is { } sb)
+        {
+            // Follow the real Start button: at the start of the taskbar (Windows 10 style, left-aligned) or centered.
+            var sbScreen = Screen.FromPoint(new System.Drawing.Point(sb.Left + sb.Width / 2, sb.Top + sb.Height / 2)).Bounds;
+            centered = sb.Left + sb.Width / 2 > sbScreen.Left + sbScreen.Width / 3;
+        }
+        else try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
+            centered = key?.GetValue("TaskbarAl") is not int al || al != 0;
+        }
+        catch { }
+
+        // The taskbar is on whichever edge the working area gives up (auto-hide: assume the bottom).
+        bool top = wa.Top > b.Top, left = wa.Left > b.Left, right = wa.Right < b.Right;
+        if (left || right)
+        {
+            Left = left ? waLeft + gap : waRight - Width - gap;
+            Top = waTop + gap;
+            return;
+        }
+        Left = centered ? waLeft + (waRight - waLeft - Width) / 2.0 : waLeft + gap;
+        if (top)
+        {
+            Top = waTop + gap;
+            return;
+        }
+        // Bottom taskbar: reserve the full launcher height so the search bar stays put while results come and go.
+        _startAnchorBottom = waBottom - gap;
+        _startAnchorTop = Math.Max(waTop + gap, waBottom - gap - fullHeight);
+        Top = Math.Min(_startAnchorTop, waBottom - gap - Height);
     }
 }

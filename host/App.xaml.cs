@@ -209,7 +209,9 @@ public partial class App : Application
             await Task.Delay(1500);
             if (!SimpleMode) _gdrive?.StartIndexing();
         });
-        _winKey.StartMenuTriggered += ToggleLauncher;
+        _winKey.StartMenuTriggered += ToggleLauncherAtStart;
+        _winKey.EnabledChanged += SetStartButtonOverlay;
+        if (!IsIsolated) SetStartButtonOverlay(_winKey.IsEnabledSetting);
         _winKey.SnippingTriggered += () =>
         {
             _mainWindow?.HideLauncher();
@@ -477,6 +479,35 @@ public partial class App : Application
             _mainWindow.HideLauncher();
         else
             ShowLauncherWithRoute(null);
+    }
+
+    private StartButtonOverlay? _startOverlay;
+
+    private void ToggleLauncherAtStart()
+    {
+        if (_mainWindow == null || _windowManager == null) return;
+        if (_mainWindow.IsVisible && !_mainWindow.IsPrewarming)
+        {
+            _mainWindow.HideLauncher();
+            return;
+        }
+        _windowManager.CaptureForegroundWindow(GetOwnHandles());
+        _mainWindow.ShowLauncher(null, atStart: true);
+    }
+
+    private void SetStartButtonOverlay(bool on)
+    {
+        if (IsIsolated) return;
+        try
+        {
+            if (on)
+            {
+                _startOverlay ??= new StartButtonOverlay(ToggleLauncherAtStart);
+                _startOverlay.Enable();
+            }
+            else _startOverlay?.Disable();
+        }
+        catch { }
     }
 
     private void ToggleOrShowLauncher()
@@ -878,6 +909,7 @@ public partial class App : Application
         try { _keepAwake?.Dispose(); } catch { }
         try { NotificationChatService.Current?.Dispose(); } catch { }
         _hotkeys?.Dispose();
+        try { _startOverlay?.Disable(); _startOverlay?.Close(); } catch { }
         _winKey?.Dispose();
         _snippets?.Dispose();
         _clipboard?.Dispose();

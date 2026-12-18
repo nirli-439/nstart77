@@ -3,6 +3,15 @@
 All notable changes to **nstart77** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.31.4] - 2026-12-18
+
+### Fixed
+- The Win key no longer stops opening the launcher after a while. Windows silently removes a keyboard hook that answers too slowly once (a busy moment, resume from sleep); nstart77 now notices keystrokes the hook missed and installs it again.
+
+### Changed
+- Win key and the Start button open the launcher where the Start menu opens: just above the taskbar, at the start of it or centered, following where the Start button is (Windows 11 and Windows 10 style / ExplorerPatcher taskbars).
+- The Start button shows the nstart77 icon while "Replace Start Menu" is on. Left-click opens the launcher, right-click keeps the Win+X menu. Hidden while a full-screen app is in front or the taskbar is hidden.
+
 ## [1.31.3] - 2026-12-18
 
 ### Changed

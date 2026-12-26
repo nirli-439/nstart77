@@ -65,7 +65,7 @@ public sealed class RequiredToolsService
         new("git", "Git", "Git project switching and branch info",
             new[] { "git.exe" }, new[] { @"C:\Program Files\Git\cmd\git.exe" },
             WingetId: "Git.Git", Homepage: "https://git-scm.com/"),
-        new("herdr", "Herdr", "Spaces and agents (Claude Code, Codex, Gemini) from Herdr",
+        new("herdr", "Herdr", "Spaces and agents (Claude Code, Codex, Antigravity, Gemini) from Herdr",
             new[] { "herdr-app.exe" }, new[] { Local("Programs", "herdr-app", "herdr-app.exe") },
             Homepage: "https://herdr.dev/", PsScriptUrl: "https://releases.herdr.dev/app/install.ps1"),
     };
@@ -133,7 +133,7 @@ public sealed class RequiredToolsService
             else res = (false, t.Homepage != null ? $"No automatic installer. Download it from {t.Homepage}" : "No automatic installer");
 
             if (res.Ok && Locate(t) == null)
-                res = (true, $"{t.Name} installed. If it isn't detected yet, restart nstart77.");
+                res = (true, $"{t.Name} installed. If it isn't detected yet, restart nLaunch.");
             Progress("");
             return new { ok = res.Ok, message = res.Message };
         }

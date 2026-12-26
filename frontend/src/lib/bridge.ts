@@ -71,6 +71,7 @@ export interface FrecencyEntry {
 }
 
 export interface FileSearchResult {
+  matchKind?: 'exact' | 'stem' | 'prefix' | 'contains' | 'mixed' | 'path' | null;
   name: string;
   path: string;
   directory: string;
@@ -742,7 +743,7 @@ async function mockCall<T>(method: string, params?: Record<string, any>): Promis
         currentVersion: '1.1.0',
         latestVersion: '1.1.0',
         updateAvailable: false,
-        releaseName: 'nstart77 v1.1.0',
+        releaseName: 'nLaunch v1.1.0',
         releaseNotes: '',
         releaseUrl: 'https://github.com/nirli-439/nstart77/releases',
         publishedAt: '',

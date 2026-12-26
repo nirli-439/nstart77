@@ -132,7 +132,7 @@ export const TasksView: React.FC<Props> = ({ query, setQuery, selectedIndex, set
   return (
     <div className="ray-scroll">
       <div className="ray-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span>nstart77 Tasks · {openCount} open</span>
+        <span>nLaunch Tasks · {openCount} open</span>
         <button className="ray-btn" style={{ height: 22, padding: '0 8px', fontSize: 11 }} onClick={() => callBridge('widgets.showTasks', { hideLauncher: true })}>
           <LayoutDashboard size={11} /> Desktop Widget
         </button>

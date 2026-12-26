@@ -1,4 +1,4 @@
-# Developing nstart77
+# Developing nLaunch
 
 Technical notes for building from source, writing plugins, and how the app is put together. For features, see the [README](../README.md).
 
@@ -12,10 +12,19 @@ Requires the **.NET 8 SDK**, **Node.js 18+** and the **WebView2 Runtime** (inclu
 .\install.ps1    # install to %LOCALAPPDATA%\Programs\nstart77 with shortcuts and autorun
 ```
 
-Publishing a GitHub release (Setup.exe, standalone and framework-dependent zips, SHA256SUMS.txt):
+Run search checks on Windows with Node 22.6+ and the .NET 8 SDK. The Herdr test uses a fake executable and never contacts an AI service.
 
 ```powershell
-.\publish-release.ps1 -Version X.Y.Z
+node --experimental-strip-types --test tests/launcher-search.mjs
+dotnet run --project tests/AppSearchRegression -c Release
+dotnet run --project tests/FileSearchRegression -c Release
+dotnet run --project tests/HerdrPromptRegression -c Release
+```
+
+Build and smoke-test the installer, ZIP files and checksums locally with `-BuildOnly`. Omit that switch to publish to GitHub.
+
+```powershell
+.\publish-release.ps1 -Version X.Y.Z -BuildOnly
 ```
 
 ## Architecture

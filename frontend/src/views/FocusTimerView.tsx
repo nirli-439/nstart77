@@ -27,12 +27,12 @@ export const FocusTimerView: React.FC<Props> = ({ setActions, showToast }) => {
 
   useEffect(() => {
     if (!running) {
-      callBridge('tray.setStatus', { status: 'nstart77' });
+      callBridge('tray.setStatus', { status: 'nLaunch' });
       return;
     }
     const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
     const ss = String(secondsLeft % 60).padStart(2, '0');
-    callBridge('tray.setStatus', { status: `${label} ${mm}:${ss} — nstart77` });
+    callBridge('tray.setStatus', { status: `${label} ${mm}:${ss} — nLaunch` });
   }, [running, secondsLeft, label]);
 
   useEffect(() => {

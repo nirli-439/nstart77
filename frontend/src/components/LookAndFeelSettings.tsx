@@ -273,7 +273,7 @@ export const LookAndFeelSettings: React.FC<Props> = ({ settings, systemAppearanc
 
       <div className="ray-settings-section-title">Startup Splash</div>
       <div className="ray-settings-group">
-        <Row title="Show Splash Screen" desc="Branded loading animation while nstart77 starts. Turning it off never slows startup; you just see the plain theme background.">
+        <Row title="Show Splash Screen" desc="Branded loading animation while nLaunch starts. Turning it off never slows startup; you just see the plain theme background.">
           <Toggle checked={settings.splashEnabled !== 'false'} onChange={(v) => updateSetting('splashEnabled', String(v))} />
         </Row>
         <Row title="Splash Style" desc="Animated: icon glow, title, status and shimmer. Minimal: small icon and progress bar only.">

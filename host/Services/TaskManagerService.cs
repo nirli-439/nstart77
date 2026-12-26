@@ -174,7 +174,7 @@ public sealed class TaskManagerService
     public (bool ok, string message) EndTask(int pid, bool tree)
     {
         if (pid <= 4) return (false, "That is a system process");
-        if (pid == Environment.ProcessId) return (false, "That is nstart77 itself: quit it from the tray icon instead");
+        if (pid == Environment.ProcessId) return (false, "That is nLaunch itself: quit it from the tray icon instead");
         try
         {
             using var p = Process.GetProcessById(pid);

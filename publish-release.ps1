@@ -1,14 +1,15 @@
-﻿param(
+param(
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
     [string]$Version,
-    [string]$Notes = ''
+    [string]$Notes = '',
+    [switch]$BuildOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $tag = "v$Version"
-$stage = Join-Path $env:TEMP "nstart77-release-$Version"
+$stage = Join-Path $env:TEMP "nLaunch-release-$Version-$([guid]::NewGuid().ToString('N'))"
 
 Write-Host "Updating version to $Version in csproj & package.json..." -ForegroundColor Cyan
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -31,8 +32,7 @@ try {
     Pop-Location
 }
 
-if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-New-Item -ItemType Directory -Path $stage -Force | Out-Null
+New-Item -ItemType Directory -Path $stage | Out-Null
 
 Write-Host "Publishing standalone & net8 win-x64 builds..." -ForegroundColor Cyan
 dotnet publish $csprojPath -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o "$stage\standalone\nstart77"
@@ -46,7 +46,7 @@ $exeStandalone = "$stage\standalone\nstart77\nstart77.exe"
 # Isolated instance with its own data folder: never touches the real data or an nstart77 that is already running.
 $smokeData = Join-Path $stage 'smoke-data'
 $env:NSTART77_DATA_DIR = $smokeData
-try { $p = Start-Process -FilePath $exeStandalone -ArgumentList '--minimized' -PassThru } finally { Remove-Item Env:NSTART77_DATA_DIR }
+try { $p = Start-Process -FilePath $exeStandalone -ArgumentList '--minimized' -WindowStyle Hidden -PassThru } finally { Remove-Item Env:NSTART77_DATA_DIR }
 $readyLog = Join-Path $smokeData 'ready.log' # written once the launcher UI has loaded
 for ($i = 0; $i -lt 60 -and -not $p.HasExited -and -not (Test-Path $readyLog); $i++) { Start-Sleep -Milliseconds 500 }
 Start-Sleep -Seconds 2
@@ -56,14 +56,14 @@ $hasErr = Test-Path (Join-Path $smokeData 'error.log')
 if ($alive) { & taskkill.exe /PID $p.Id /T /F | Out-Null }
 if (-not $alive -or -not $ready -or $hasErr) { throw "Smoke test failed: ALIVE=$alive READY=$ready ERROR_LOG=$hasErr" }
 
-$zipStandalone = "$stage\nstart77-$tag-win-x64.zip"
-$zipNet8 = "$stage\nstart77-$tag-win-x64-net8.zip"
+$zipStandalone = "$stage\nLaunch-$tag-win-x64.zip"
+$zipNet8 = "$stage\nLaunch-$tag-win-x64-net8.zip"
 Compress-Archive -Path "$stage\standalone\nstart77\*" -DestinationPath $zipStandalone -CompressionLevel Optimal
 Compress-Archive -Path "$stage\net8\nstart77\*" -DestinationPath $zipNet8 -CompressionLevel Optimal
 
 Write-Host "Building native GUI Windows Setup installer..." -ForegroundColor Cyan
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$setupExe = "$stage\nstart77-$tag-Setup.exe"
+$setupExe = "$stage\nLaunch-$tag-Setup.exe"
 $setupSrc = Join-Path $root 'installer\SetupProgram.cs'
 $setupVerCs = "$stage\SetupVersion.cs"
 $icoPath = Join-Path $root 'host\app.ico'
@@ -73,8 +73,8 @@ $fxDir = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 using System.Reflection;
 [assembly: AssemblyVersion("$Version.0")]
 [assembly: AssemblyFileVersion("$Version.0")]
-[assembly: AssemblyTitle("nstart77 Setup")]
-[assembly: AssemblyProduct("nstart77")]
+[assembly: AssemblyTitle("nLaunch Setup")]
+[assembly: AssemblyProduct("nLaunch")]
 "@ | Set-Content -Path $setupVerCs -Encoding UTF8
 
 & $csc /nologo /target:winexe /optimize+ /out:$setupExe /win32icon:$icoPath `
@@ -85,38 +85,44 @@ using System.Reflection;
     "/r:$fxDir\System.IO.Compression.FileSystem.dll" `
     "/r:$fxDir\Microsoft.CSharp.dll" `
     $setupSrc $setupVerCs
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $setupExe)) { throw 'Failed to compile nstart77 Setup.exe' }
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $setupExe)) { throw 'Failed to compile nLaunch Setup.exe' }
 
 $hSetup = (Get-FileHash -Path $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
 $h1 = (Get-FileHash -Path $zipStandalone -Algorithm SHA256).Hash.ToLowerInvariant()
 $h2 = (Get-FileHash -Path $zipNet8 -Algorithm SHA256).Hash.ToLowerInvariant()
 @(
-    "$hSetup  nstart77-$tag-Setup.exe",
-    "$h1  nstart77-$tag-win-x64.zip",
-    "$h2  nstart77-$tag-win-x64-net8.zip"
+    "$hSetup  nLaunch-$tag-Setup.exe",
+    "$h1  nLaunch-$tag-win-x64.zip",
+    "$h2  nLaunch-$tag-win-x64-net8.zip"
 ) | Set-Content -Path "$stage\SHA256SUMS.txt" -Encoding ascii
 
 if ([string]::IsNullOrWhiteSpace($Notes)) {
     $Notes = @"
-## Download & Install (Windows 10 / 11 x64)
+## Install nLaunch on Windows 10 or 11 (x64)
 
-- **Recommended — Windows Installer:** Download and run **``nstart77-$tag-Setup.exe``**
+**nstart77 is now nLaunch.** Existing installations keep their settings, executable and install folder.
+
+- **Recommended — Windows Installer:** Download and run **``nLaunch-$tag-Setup.exe``**
   - Installs to ``%LOCALAPPDATA%\Programs\nstart77`` (zero .NET dependencies required)
   - Creates **Start Menu** & **Desktop** shortcuts
   - Enables **Autorun on Windows boot** (minimized in tray)
-  - Registers **nstart77** in Windows *Installed Apps* with a clean uninstaller
-- **Portable Standalone ZIP:** Download **``nstart77-$tag-win-x64.zip``**, extract anywhere, and run **``nstart77.exe``**.
-- **Lightweight (.NET 8 Desktop Runtime installed):** Download **``nstart77-$tag-win-x64-net8.zip``**.
+  - Registers **nLaunch** in Windows *Installed Apps* with a clean uninstaller
+- **Portable Standalone ZIP:** Download **``nLaunch-$tag-win-x64.zip``**, extract anywhere, and run **``nstart77.exe``**.
+- **Lightweight (.NET 8 Desktop Runtime installed):** Download **``nLaunch-$tag-win-x64-net8.zip``**.
 
-Existing **nstart77** users can update directly from inside the app via **Check for Updates** or **Settings → About**.
+To update an existing installation, use **Check for Updates** or **Settings → About**.
 "@
 }
 
-Write-Host "Creating GitHub Release $tag on nirli-439/nstart77..." -ForegroundColor Cyan
 # A file, not an argument: Windows PowerShell mangles quotes in native arguments.
 $notesFile = Join-Path $stage 'notes.md'
 [System.IO.File]::WriteAllText($notesFile, $Notes, $utf8NoBom)
-gh release create $tag $setupExe $zipStandalone $zipNet8 "$stage\SHA256SUMS.txt" --repo nirli-439/nstart77 --target main --title "nstart77 $tag" --notes-file $notesFile
+if ($BuildOnly) {
+    Write-Host "Built and smoke-tested nLaunch $tag in $stage" -ForegroundColor Green
+    return
+}
+Write-Host "Creating GitHub Release $tag on nirli-439/nstart77..." -ForegroundColor Cyan
+gh release create $tag $setupExe $zipStandalone $zipNet8 "$stage\SHA256SUMS.txt" --repo nirli-439/nstart77 --target main --title "nLaunch $tag" --notes-file $notesFile
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue

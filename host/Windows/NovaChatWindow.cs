@@ -67,7 +67,7 @@ public sealed class NovaChatWindow : Window
     public NovaChatWindow(Func<System.Drawing.Rectangle?> novaRect)
     {
         _novaRect = novaRect;
-        Title = "nstart77 Notifications";
+        Title = "nLaunch Notifications";
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;

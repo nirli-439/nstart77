@@ -511,67 +511,86 @@ public sealed class FileSearchService
         }
     }
 
+    // Higher values win. Recency breaks ties within a match kind.
+    private enum MatchKind { Recent, Path, Mixed, Contains, Prefix, Stem, Exact }
+
     public List<FileSearchResultDto> Search(string query, int limit = 60)
     {
+        if (limit <= 0) return new();
         _cacheLoad.Wait();
         if (_index.Length == 0 && !_hasStarted && !File.Exists(_cachePath))
             StartIndexing();
 
         var snapshot = _index;
-        var q = (query ?? "").Trim();
-        var terms = q.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var q = ExpandUserPath(query).Replace('/', '\\').TrimEnd('\\');
+        var terms = q.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var isPath = q.Contains('\\');
 
-        if (terms.Length == 0)
+        // Retain only the best distinct paths, even for common terms matching the entire index.
+        var best = new PriorityQueue<FileSearchResultDto, (MatchKind Kind, long Modified, int Order)>();
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < snapshot.Length; i++)
         {
-            return snapshot
-                .OrderByDescending(r => r.ModifiedAt)
-                .Take(limit)
-                .ToList();
-        }
-
-        var nameStartMatches = new List<FileSearchResultDto>();
-        var nameMatches = new List<FileSearchResultDto>();
-        var pathMatches = new List<FileSearchResultDto>();
-
-        foreach (var item in snapshot)
-        {
-            if (NameMatches(item, terms))
-            {
-                if (item.Name.StartsWith(terms[0], StringComparison.OrdinalIgnoreCase))
-                    nameStartMatches.Add(item);
-                else
-                    nameMatches.Add(item);
+            var item = snapshot[i];
+            if (Match(item, q, terms, isPath) is not { } kind) continue;
+            var priority = (kind, item.ModifiedAt, -i);
+            if (best.Count == limit && best.TryPeek(out _, out var worst) && priority.CompareTo(worst) <= 0)
                 continue;
-            }
-
-            if (PathMatches(item, terms))
-                pathMatches.Add(item);
+            if (!paths.Add(item.Path)) continue;
+            if (best.Count == limit) paths.Remove(best.Dequeue().Path);
+            best.Enqueue(item, priority);
         }
 
-        return nameStartMatches
-            .OrderByDescending(r => r.ModifiedAt)
-            .Concat(nameMatches.OrderByDescending(r => r.ModifiedAt))
-            .Concat(pathMatches.OrderByDescending(r => r.ModifiedAt))
-            .Take(limit)
-            .ToList();
-    }
-
-    private static bool NameMatches(FileSearchResultDto item, string[] terms)
-    {
-        foreach (var t in terms)
-            if (!item.Name.Contains(t, StringComparison.OrdinalIgnoreCase)) return false;
-        return true;
-    }
-
-    /// <summary>Same as matching on the full path, but only builds it for terms that can span the last separator.</summary>
-    private static bool PathMatches(FileSearchResultDto item, string[] terms)
-    {
-        foreach (var t in terms)
+        // Match quality belongs to this query, never to the shared index.
+        var results = new List<FileSearchResultDto>(best.Count);
+        while (best.TryDequeue(out var item, out var priority))
         {
-            if (item.Directory.Contains(t, StringComparison.OrdinalIgnoreCase) || item.Name.Contains(t, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!t.Contains('\\') || !item.Path.Contains(t, StringComparison.OrdinalIgnoreCase)) return false;
+            results.Add(new FileSearchResultDto
+            {
+                Name = item.Name,
+                Directory = item.Directory,
+                IsDirectory = item.IsDirectory,
+                SizeBytes = item.SizeBytes,
+                ModifiedAt = item.ModifiedAt,
+                MatchKind = priority.Kind == MatchKind.Recent ? null : priority.Kind.ToString().ToLowerInvariant()
+            });
         }
-        return true;
+        results.Reverse();
+        return results;
+    }
+
+    private static MatchKind? Match(FileSearchResultDto item, string query, string[] terms, bool isPath)
+    {
+        const StringComparison cmp = StringComparison.OrdinalIgnoreCase;
+        if (terms.Length == 0) return MatchKind.Recent;
+        if (isPath && query.EndsWith(item.Name, cmp) && item.Path.Equals(query, cmp)) return MatchKind.Exact;
+
+        bool name = false, directory = false;
+        foreach (var term in terms)
+        {
+            // Both .pdf and *.pdf mean a real suffix, including in queries like "invoices *.pdf".
+            if (term.Length > 1 && (term[0] == '.' || term.StartsWith("*.", StringComparison.Ordinal)) && !term.Contains('\\'))
+            {
+                var suffix = term.AsSpan(term[0] == '*' ? 1 : 0);
+                if (item.IsDirectory || !item.Name.AsSpan().EndsWith(suffix, cmp)) return null;
+                name = true;
+            }
+            else if (item.Name.Contains(term, cmp)) name = true;
+            else if (item.Directory.Contains(term, cmp)) directory = true;
+            else
+            {
+                // A term spanning the final separator must match the end of the parent and start of the name.
+                int slash = term.LastIndexOf('\\');
+                if (slash < 0 || !item.Directory.AsSpan().TrimEnd('\\').EndsWith(term.AsSpan(0, slash), cmp) ||
+                    !item.Name.AsSpan().StartsWith(term.AsSpan(slash + 1), cmp)) return null;
+                directory = name = true;
+            }
+        }
+        if (directory) return name ? MatchKind.Mixed : MatchKind.Path;
+        if (item.Name.Equals(query, cmp)) return MatchKind.Exact;
+        if (!item.IsDirectory && Path.GetFileNameWithoutExtension(item.Name.AsSpan()).Equals(query.AsSpan(), cmp))
+            return MatchKind.Stem;
+        return item.Name.StartsWith(terms[0], cmp) ? MatchKind.Prefix : MatchKind.Contains;
     }
 
     private static bool IsExplicitAppDataScope(string scope)

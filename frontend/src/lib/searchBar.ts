@@ -67,11 +67,12 @@ export function findScope(id: string | null | undefined): SearchScope | null {
  * "app chrome" -> { scope: Apps, rest: "chrome" }. Requires the alias to be followed by whitespace,
  * so typing "app" alone never scopes (it still matches "App…" titles).
  */
-export function detectScopePrefix(text: string): { scope: SearchScope; rest: string } | null {
+export function detectScopePrefix(text: string, simple = false): { scope: SearchScope; rest: string } | null {
   const m = /^(\S+)\s+([\s\S]*)$/.exec(text);
   if (!m) return null;
   const alias = m[1].toLowerCase();
   const scope = SEARCH_SCOPES.find((s) => s.aliases.includes(alias));
+  if (simple && scope && !['apps', 'commands', 'files', 'clipboard'].includes(scope.id)) return null;
   return scope ? { scope, rest: m[2] } : null;
 }
 
@@ -358,6 +359,8 @@ export function detectPath(input: string): string | null {
 // ---------------------------------------------------------------------------------------------
 
 export interface HintFlags {
+  simple: boolean;
+  herdr: boolean;
   bangs: boolean;
   scopes: boolean;
   history: boolean;
@@ -366,19 +369,21 @@ export interface HintFlags {
 }
 
 export function rootPlaceholderHints(f: HintFlags): string[] {
-  const hints = [
-    'Search apps, files & commands…',
+  const hints = ['Search apps, files and folders…'];
+  if (f.herdr) hints.push('Start a Herdr task with “codex review my changes”', 'Try “agy explain this project”');
+  hints.push('Find PDFs with “*.pdf” or “invoices .pdf”');
+  if (!f.simple) hints.push(
     'Ask “weather in Tel Aviv”',
     'Convert “5 usd to ils”',
     'Try “מזג אוויר בתל אביב”',
     'Math: “15% of 240”',
-  ];
-  if (f.bangs) hints.push('“!yt lofi” searches YouTube, “!gh react” GitHub');
-  if (f.scopes) hints.push('Type “app ” or “cmd ” to search just one kind');
+  );
+  if (!f.simple && f.bangs) hints.push('“!yt lofi” searches YouTube, “!gh react” GitHub');
+  if (f.scopes) hints.push('Use “app ” or “files ” to narrow your search');
   if (f.history) hints.push('Press ↑ to bring back a previous search');
   if (f.paths) hints.push('Paste a path like C:\\Users to open it');
-  if (f.colors) hints.push('Paste a colour like #FF6363 to preview it');
-  hints.push('Type “> ipconfig” to run a PowerShell command');
+  if (!f.simple && f.colors) hints.push('Paste a colour like #FF6363 to preview it');
+  if (!f.simple) hints.push('Type “> ipconfig” to run a PowerShell command');
   return hints;
 }
 

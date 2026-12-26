@@ -70,7 +70,7 @@ public sealed class DesktopWidgetWindow : Window
         _env = env;
         _dispatcher = dispatcher;
 
-        Title = rec.Kind == "tasks" ? "nstart77 Tasks Widget" : "nstart77 Sticky Note";
+        Title = rec.Kind == "tasks" ? "nLaunch Tasks Widget" : "nLaunch Sticky Note";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.CanResize;
         ShowInTaskbar = false;

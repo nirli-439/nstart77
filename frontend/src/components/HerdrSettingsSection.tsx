@@ -75,25 +75,25 @@ export const HerdrSettingsSection: React.FC<Props> = ({ settings, updateSetting,
       <div className="ray-settings-group">
         <SettingsRow
           title="Enable Herdr Integration"
-          desc='Herdr spaces in root search (Enter jumps to the space), "Open Herdr", and "herdr <task>" to start a new agent space'
+          desc='Type codex, agy, claude or gemini followed by a request. Press Enter for a new local space, or Ctrl+O to choose its folder. Works in Simple mode.'
         >
           <Toggle checked={cfg.enabled} onChange={(v) => updateSetting('herdrEnabled', String(v))} />
         </SettingsRow>
-        <SettingsRow
+        {settings.simpleMode === 'false' && <SettingsRow
           title="Show Agents in Root Search"
           desc='Each agent appears as "Claude Code in <space>" with its status. Enter shows it, Tab or Ctrl+Enter types a prompt into it'
         >
           <Toggle checked={cfg.showAgents} onChange={(v) => updateSetting('herdrShowAgents', String(v))} />
-        </SettingsRow>
+        </SettingsRow>}
       </div>
 
       <div className="ray-settings-section-title">New Agent Space</div>
       <div className="ray-settings-group">
-        <SettingsRow title="Default Agent" desc='Started by "herdr <task>" and "Herdr: New Agent Space" (Alt+1-3 picks another one)'>
+        {settings.simpleMode === 'false' && <SettingsRow title="Default Agent" desc='Used for “herdr” followed by a task. A named tool always starts that tool.'>
           <select className="ray-input" style={{ width: 220 }} value={cfg.defaultAgent} onChange={(e) => updateSetting('herdrDefaultAgent', e.target.value)}>
             {HERDR_AGENTS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
           </select>
-        </SettingsRow>
+        </SettingsRow>}
         <SettingsRow title="Default Folder" desc={cfg.defaultFolder || 'Your home folder (Ctrl+O on a new-space row picks another one)'}>
           <button
             className="ray-btn"

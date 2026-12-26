@@ -84,6 +84,7 @@ const CLI_META: Record<string, { title: string; shortcut: string[]; icon: React.
   claude: { title: 'Open in Claude Code', shortcut: ['Alt', 'C'], icon: <Sparkles size={14} style={{ color: '#D97757' }} /> },
   codex: { title: 'Open in Codex', shortcut: ['Alt', 'X'], icon: <Bot size={14} style={{ color: '#10A37F' }} /> },
   gemini: { title: 'Open in Gemini CLI', shortcut: ['Alt', 'G'], icon: <Gem size={14} style={{ color: '#4285F4' }} /> },
+  agy: { title: 'Open in Antigravity', shortcut: ['Alt', 'A'], icon: <Sparkles size={14} /> },
 };
 
 /** Parent folder of a Windows path ("C:\a\b.txt" -> "C:\a"). */
@@ -107,7 +108,7 @@ export function buildAiCliActions(
 ): ActionItem[] {
   if (!folder) return [];
   return clis
-    .filter((c) => CLI_META[c.id])
+    .filter((c) => CLI_META[c.id] && (c.installed || CLI_TOOL_IDS[c.id]))
     .map((c) => {
       const meta = CLI_META[c.id];
       if (!c.installed) {

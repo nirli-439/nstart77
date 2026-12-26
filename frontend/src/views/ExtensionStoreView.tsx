@@ -358,7 +358,7 @@ export const ExtensionStoreView: React.FC<Props> = ({
               onClick={async () => {
                 const res = await callBridge<{ ok: boolean; message: string }>('extensions.saveCustom', {
                   name: bName.trim(),
-                  description: `Custom ${bKind} plugin built in nstart77`,
+                  description: `Custom ${bKind} plugin built in nLaunch`,
                   category: 'Custom',
                   icon: 'terminal',
                   commands: [

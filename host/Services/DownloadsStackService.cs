@@ -373,7 +373,7 @@ public sealed class DownloadsStackService
         var exe = FindExe();
         Changed();
         if (exe == null) return (true, $"Latest Downloads Stack is {rel.Tag}");
-        if (recorded.Length == 0) return (true, $"Latest release is {rel.Tag} (this install wasn't made by nstart77; use Update to replace it)");
+        if (recorded.Length == 0) return (true, $"Latest release is {rel.Tag} (this install wasn't made by nLaunch; use Update to replace it)");
         if (!IsNewer(rel.Tag, recorded)) return (true, $"Downloads Stack {recorded} is up to date");
         if (!auto) return (true, $"Downloads Stack {rel.Tag} is available");
 
@@ -382,7 +382,7 @@ public sealed class DownloadsStackService
             if (_db.GetSetting(UpdateNotifiedKey) != rel.Tag)
             {
                 _db.SetSetting(UpdateNotifiedKey, rel.Tag);
-                Notify("Downloads Stack update", $"Downloads Stack {rel.Tag} is available. Open nstart77 Settings → Downloads Stack → Update (it restarts the app).");
+                Notify("Downloads Stack update", $"Downloads Stack {rel.Tag} is available. Open nLaunch Settings → Downloads Stack → Update (it restarts the app).");
             }
             return (true, $"Downloads Stack {rel.Tag} is available");
         }

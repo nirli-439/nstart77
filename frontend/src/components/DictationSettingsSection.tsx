@@ -292,7 +292,7 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
             dir="auto"
             rows={2}
             value={customWords}
-            placeholder="e.g. nstart77, ניר, Raycast, WebView2"
+            placeholder="e.g. nLaunch, ניר, Raycast, WebView2"
             onChange={(e) => setCustomWords(e.target.value)}
             onBlur={() => {
               if (customWords !== (settings.dictationPrompt ?? '')) updateSetting('dictationPrompt', customWords.trim());
@@ -351,7 +351,7 @@ export const DictationSettingsSection: React.FC<Props> = ({ settings, updateSett
                 : backend === 'cpu'
                   ? 'Active: CPU. '
                   : 'Shows the active engine after the first dictation. ') +
-            'Uses the graphics card through Vulkan when available (much faster with large models), with automatic CPU fallback. Changes apply after restarting nstart77.'
+            'Uses the graphics card through Vulkan when available (much faster with large models), with automatic CPU fallback. Changes apply after restarting nLaunch.'
           }
         >
           <Toggle checked={settings.dictationGpu !== 'false'} onChange={(v) => updateSetting('dictationGpu', String(v))} />

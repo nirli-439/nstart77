@@ -1,7 +1,17 @@
 # Changelog
 
-All notable changes to **nstart77** are documented here.
+All notable changes to **nLaunch** (formerly **nstart77**) are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
+
+## [1.32.0] - 2026-12-26
+
+### nstart77 is now nLaunch
+
+- The launcher, tray, Settings and installer use the new name. The executable and data folder retain their existing names to preserve updates, settings and shortcuts.
+- Start a fresh local Herdr space from the search bar. Type `codex`, `agy`, `claude` or `gemini` followed by a task, then press Enter. Ctrl+O lets you choose a project folder. Works in Simple mode.
+- Apps, files and folders now share a ranked results list. Search by executable name, path, alias or extension. Exact names beat loose matches, and file results refresh when indexing finishes.
+- Custom application folders include portable executables. Renaming or deleting a shortcut refreshes the list.
+- File Search drops stale results while typing. Enter on an empty list no longer starts a reindex.
 
 ## [1.31.4] - 2026-12-18
 

@@ -115,6 +115,7 @@ public sealed class FileSearchResultDto
     public string Directory { get; set; } = "";
     public string Path => Directory.Length == 0 ? Name : Directory[^1] == '\\' ? Directory + Name : Directory + "\\" + Name;
     public string Extension => IsDirectory ? "folder" : System.IO.Path.GetExtension(Name).ToLowerInvariant();
+    public string? MatchKind { get; init; }
     public bool IsDirectory { get; set; }
     public long SizeBytes { get; set; }
     public long ModifiedAt { get; set; }

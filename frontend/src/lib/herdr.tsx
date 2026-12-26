@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bot, Copy, ExternalLink, FolderOpen, LayoutGrid, MessageSquareText, Plus, Rocket } from 'lucide-react';
 import { callBridge } from './bridge';
 import { fuzzyMatch } from './fuzzy';
+import { AGENTS, type AgentPrompt } from './agentPrompt';
 import type { ExtraRootRow } from './rootExtras';
 
 /**
@@ -47,11 +48,9 @@ export interface HerdrStatus {
   running: boolean;
 }
 
-export type HerdrAgent = 'claude' | 'codex' | 'gemini' | 'none';
+export type HerdrAgent = AgentPrompt['agent']['id'] | 'none';
 export const HERDR_AGENTS: { id: HerdrAgent; label: string }[] = [
-  { id: 'claude', label: 'Claude Code' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'gemini', label: 'Gemini CLI' },
+  ...AGENTS,
   { id: 'none', label: 'No agent (shell)' },
 ];
 
@@ -116,6 +115,7 @@ export const appLabel = (app?: string | null) => {
   const a = (app ?? '').toLowerCase();
   if (a === 'claude-code' || a === 'claude') return 'Claude Code';
   if (a === 'codex') return 'Codex';
+  if (a === 'agy') return 'Antigravity';
   if (a === 'gemini' || a === 'gemini-cli') return 'Gemini CLI';
   if (!a) return 'Terminal';
   return a.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -140,7 +140,7 @@ export async function herdrNewSpace(opts: HerdrNewSpaceOpts, showToast: (m: stri
   const task = (opts.task ?? '').trim();
   const res = await call('herdr.newSpace', {
     agent: opts.agent ?? 'claude',
-    task: task || undefined,
+    task: opts.agent === 'none' ? undefined : task || undefined,
     folder: opts.folder || undefined,
     name: opts.name || (task ? spaceNameFromTask(task) : undefined),
   });
@@ -184,6 +184,36 @@ export interface HerdrRootCtx {
 
 const badge = (bg: string, icon: React.ReactNode) => <span className="ray-cmd-badge" style={{ background: bg }}>{icon}</span>;
 const HERDR_BG = 'linear-gradient(180deg,#A16207,#713F12)';
+
+/** A direct request works even in Simple mode and before the background Herdr list has loaded. */
+export function agentPromptRow({ agent, task }: AgentPrompt, settings: Record<string, string>, showToast: (msg: string) => void): HerdrRootRow {
+  const { defaultFolder } = herdrSettings(settings);
+  const start = async (folder: string) => {
+    await herdrNewSpace({ agent: agent.id, task, folder }, showToast);
+  };
+  return {
+    id: `herdr:start:${agent.id}`,
+    section: 'New Herdr space',
+    title: `Start ${agent.label}`,
+    subtitle: defaultFolder || 'Your home folder',
+    tag: 'Ctrl+O · Choose folder',
+    score: 3000,
+    icon: badge(HERDR_BG, <Rocket size={14} />),
+    primaryLabel: `Start ${agent.label}`,
+    onExecute: () => start(defaultFolder),
+    extraActions: [{
+      id: 'herdr-choose-folder', title: 'Choose Folder and Start…', shortcut: ['Ctrl', 'O'],
+      icon: <FolderOpen size={14} />,
+      onSelect: async () => {
+        const folder = await callBridge<string | null>('files.pickFolder', { title: `Start ${agent.label} in…` });
+        if (folder) await start(folder);
+      },
+    }, {
+      id: 'herdr-settings', title: 'Herdr Settings',
+      onSelect: () => callBridge('window.openSettings', { tab: 'herdr' }),
+    }],
+  };
+}
 const STATUS_BG: Record<string, string> = {
   working: 'linear-gradient(180deg,#3B82F6,#1D4ED8)',
   idle: 'linear-gradient(180deg,#71717A,#3F3F46)',
@@ -338,7 +368,7 @@ export function buildHerdrRootRows(q: string, data: HerdrList, ctx: HerdrRootCtx
     rows.push({
       id: 'herdr:new-task',
       title: `New ${agentName} Agent: "${query}"`,
-      subtitle: `Herdr · new space in ${folderLabel} · Alt+1-3 for another agent, Ctrl+O to pick a folder`,
+      subtitle: `Herdr · new space in ${folderLabel} · Ctrl+O to pick a folder`,
       section: 'Herdr',
       tag: 'New Space',
       // First unless a space/agent matched the text strongly (substring or better), then below it.

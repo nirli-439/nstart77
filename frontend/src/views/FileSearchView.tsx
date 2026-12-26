@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import { Copy, EyeOff, File, Folder, FolderOpen, RefreshCw, Terminal } from 'lucide-react';
 import { callBridge, FileIndexStatus, FilePreview, FileSearchResult, onBridgeEvent } from '../lib/bridge';
@@ -27,109 +27,85 @@ export const FileSearchView: React.FC<Props> = ({
   setActions,
   showToast,
 }) => {
-  const [results, setResults] = useState<FileSearchResult[]>([]);
+  const [search, setSearch] = useState<{ items: FileSearchResult[]; failed?: boolean } | null>(null);
+  const [revision, refresh] = useReducer((n: number) => n + 1, 0);
   const [preview, setPreview] = useState<FilePreview | null>(null);
-  const [loading, setLoading] = useState(false);
   const [indexStatus, setIndexStatus] = useState<FileIndexStatus | null>(null);
   const aiClis = useInstalledAiClis();
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const wasIndexingRef = useRef(false);
-  const queryRef = useRef(query);
-  queryRef.current = query;
-
-  const runSearch = useCallback(async (q: string) => {
-    setLoading(true);
-    try {
-      const res = await callBridge<FileSearchResult[]>('files.search', { query: q, limit: 60 });
-      setResults(Array.isArray(res) ? res : []);
-      setSelectedIndex(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [setSelectedIndex]);
 
   useEffect(() => {
     callBridge<FileIndexStatus>('files.indexStatus').then((st) => {
-      if (st) {
-        setIndexStatus(st);
-        wasIndexingRef.current = st.isIndexing;
-      }
+      if (st) setIndexStatus((latest) => latest ?? st);
     }).catch(() => {});
 
     return onBridgeEvent<FileIndexStatus>('files:indexProgress', (st) => {
       if (!st) return;
       setIndexStatus(st);
-      if (wasIndexingRef.current && !st.isIndexing) {
-        runSearch(queryRef.current);
-      }
-      wasIndexingRef.current = st.isIndexing;
+      if (!st.isIndexing) refresh();
     });
-  }, [runSearch]);
+  }, []);
 
-  useEffect(() => {
-    if (isHoverSelection()) return;
-    rowRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
-  }, [selectedIndex]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      runSearch(query);
-    }, 90);
-    return () => clearTimeout(timer);
-  }, [query, runSearch]);
-
-  const current = results[selectedIndex];
-  const currentRef = useRef<FileSearchResult | undefined>(current);
-  currentRef.current = current;
-
-  const ignoreSelectedFolder = useCallback(async (item: FileSearchResult) => {
-    const target = item.isDirectory ? item.path : item.directory;
-    if (!target) return;
-    const res = await callBridge<{ ok: boolean; message: string }>('files.ignoreFolder', { path: target });
-    showToast(res?.message || 'Folder ignored from indexing');
-    await runSearch(queryRef.current);
-  }, [runSearch, showToast]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === 'i') {
-        const item = currentRef.current;
-        if (item) {
-          e.preventDefault();
-          e.stopPropagation();
-          void ignoreSelectedFolder(item);
-        }
+  // Invalidate the previous selection before another Enter can act on it.
+  useLayoutEffect(() => {
+    setSearch(null);
+    setSelectedIndex(0);
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const items = await callBridge<FileSearchResult[]>('files.search', { query, limit: 60 });
+        if (!cancelled) setSearch({ items: Array.isArray(items) ? items : [] });
+      } catch {
+        if (!cancelled) setSearch({ items: [], failed: true });
       }
+    }, 90);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
     };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [ignoreSelectedFolder]);
+  }, [query, revision, setSelectedIndex]);
 
-  useEffect(() => {
-    if (!current) {
-      setPreview(null);
-      return;
+  const results = search?.items ?? [];
+  const index = Math.max(0, Math.min(selectedIndex, results.length - 1));
+  const current = results[index];
+  useLayoutEffect(() => {
+    if (selectedIndex !== index) setSelectedIndex(index);
+    if (!isHoverSelection()) rowRefs.current[index]?.scrollIntoView({ block: 'nearest' });
+  }, [index, selectedIndex, setSelectedIndex]);
+
+  const reindex = useCallback(async () => {
+    try {
+      await callBridge('files.reindex');
+      showToast('Reindexing files and folders…');
+    } catch {
+      showToast('Could not start indexing');
     }
+  }, [showToast]);
+
+  const runFileAction = useCallback(async (method: 'files.open' | 'files.reveal' | 'files.terminal', path: string) => {
+    const ok = await callBridge<boolean>(method, { path }).catch(() => false);
+    if (!ok) showToast(method === 'files.terminal' ? 'Could not open Terminal' : 'Could not open this item. It may have moved or been deleted.');
+  }, [showToast]);
+
+  useLayoutEffect(() => {
+    setPreview(null);
+    if (!current || current.isDirectory) return;
     let cancelled = false;
     callBridge<FilePreview>('files.preview', { path: current.path }).then((p) => {
       if (!cancelled) setPreview(p);
-    });
+    }).catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [current?.path]);
+  }, [current]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const reindexAction: ActionItem = {
       id: 'reindex',
-      title: 'Reindex Home Folder Files',
+      title: 'Reindex Files and Folders',
       shortcut: ['Ctrl', 'R'],
       icon: <RefreshCw size={14} />,
-      onSelect: async () => {
-        const st = await callBridge<FileIndexStatus>('files.reindex');
-        if (st) setIndexStatus(st);
-        showToast('Reindexing Home folder files...');
-      },
+      onSelect: reindex,
     };
     const manageIgnoredAction: ActionItem = {
       id: 'manage-ignored',
@@ -148,21 +124,21 @@ export const FileSearchView: React.FC<Props> = ({
         title: 'Open',
         shortcut: ['↵'],
         icon: <FolderOpen size={14} />,
-        onSelect: () => callBridge('files.open', { path: current.path }),
+        onSelect: () => runFileAction('files.open', current.path),
       },
       {
         id: 'reveal',
         title: 'Show in Explorer',
         shortcut: ['Ctrl', 'Enter'],
         icon: <Folder size={14} />,
-        onSelect: () => callBridge('files.reveal', { path: current.path }),
+        onSelect: () => runFileAction('files.reveal', current.path),
       },
       {
         id: 'terminal',
         title: 'Open in Terminal',
         shortcut: ['Ctrl', 'T'],
         icon: <Terminal size={14} />,
-        onSelect: () => callBridge('files.terminal', { path: current.path }),
+        onSelect: () => runFileAction('files.terminal', current.path),
       },
       ...buildAiCliActions(current.isDirectory ? current.path : current.directory || parentFolder(current.path), aiClis, showToast, !current.isDirectory),
       {
@@ -171,8 +147,8 @@ export const FileSearchView: React.FC<Props> = ({
         shortcut: ['Ctrl', 'C'],
         icon: <Copy size={14} />,
         onSelect: async () => {
-          await callBridge('clipboard.copyText', { text: current.path });
-          showToast('Path Copied');
+          const ok = await callBridge<boolean>('clipboard.copyText', { text: current.path }).catch(() => false);
+          showToast(ok ? 'Path copied' : 'Could not copy the path');
         },
       },
       {
@@ -181,12 +157,18 @@ export const FileSearchView: React.FC<Props> = ({
         shortcut: ['Ctrl', 'I'],
         danger: true,
         icon: <EyeOff size={14} />,
-        onSelect: () => ignoreSelectedFolder(current),
+        onSelect: async () => {
+          const path = current.isDirectory ? current.path : current.directory;
+          if (!path) return;
+          const res = await callBridge<{ ok: boolean; message: string }>('files.ignoreFolder', { path }).catch(() => null);
+          showToast(res?.message || (res?.ok ? 'Folder ignored' : 'Could not ignore this folder'));
+          if (res?.ok) refresh();
+        },
       },
       reindexAction,
       manageIgnoredAction,
     ]);
-  }, [current, aiClis, ignoreSelectedFolder, setActions, showToast]);
+  }, [current, aiClis, runFileAction, reindex, setActions, showToast]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -201,7 +183,7 @@ export const FileSearchView: React.FC<Props> = ({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, marginBottom: 4 }}>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Indexing Home folder… <strong>{indexStatus.indexedCount.toLocaleString()}</strong> files
+              Indexing… <strong>{indexStatus.indexedCount.toLocaleString()}</strong> items
               {indexStatus.currentFolder ? ` (${indexStatus.currentFolder})` : ''}
             </span>
             <span style={{ flexShrink: 0, color: 'var(--color-text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
@@ -232,11 +214,11 @@ export const FileSearchView: React.FC<Props> = ({
             flexShrink: 0,
           }}
         >
-          <span>{indexStatus.indexedCount.toLocaleString()} indexed items across {indexStatus.scopes.length} scope{indexStatus.scopes.length === 1 ? '' : 's'}</span>
+          <span title={indexStatus.scopes.join('\n')}>{indexStatus.indexedCount.toLocaleString()} items indexed in {indexStatus.scopes.length} location{indexStatus.scopes.length === 1 ? '' : 's'}</span>
           <button
             className="ray-btn"
             style={{ height: 20, padding: '0 7px', fontSize: 10.5 }}
-            onClick={() => callBridge<FileIndexStatus>('files.reindex').then((st) => { if (st) setIndexStatus(st); })}
+            onClick={reindex}
           >
             <RefreshCw size={10} /> Reindex
           </button>
@@ -245,21 +227,27 @@ export const FileSearchView: React.FC<Props> = ({
 
       <div className="ray-split" style={{ flex: 1, minHeight: 0 }}>
         <div className="ray-split-left">
-          {loading && results.length === 0 ? (
+          {!search ? (
             <div className="ray-empty">Searching files...</div>
           ) : results.length === 0 ? (
             <div className="ray-empty">
-              {indexStatus?.isIndexing ? 'Indexing files in background...' : 'No matching files found'}
+              {search.failed ? (
+                <>
+                  File search failed.
+                  <button className="ray-btn" onClick={() => refresh()}>Try again</button>
+                </>
+              ) : indexStatus?.isIndexing ? 'Indexing files in the background…' : 'No matching files or folders'}
+              {!indexStatus?.isIndexing && <span>Press Ctrl+R to rebuild the index.</span>}
             </div>
           ) : (
             results.map((f, idx) => (
               <div
                 key={f.path}
                 ref={(el) => { rowRefs.current[idx] = el; }}
-                className={`ray-row ${idx === selectedIndex ? 'is-selected' : ''}`}
-                onMouseMove={(e) => selectOnHover(e, idx, selectedIndex, setSelectedIndex)}
+                className={`ray-row ${idx === index ? 'is-selected' : ''}`}
+                onMouseMove={(e) => selectOnHover(e, idx, index, setSelectedIndex)}
                 onClick={() => setSelectedIndex(idx)}
-                onDoubleClick={() => callBridge('files.open', { path: f.path })}
+                onDoubleClick={() => runFileAction('files.open', f.path)}
               >
                 <div className="ray-row-icon">
                   {f.isDirectory ? <Folder size={15} style={{ color: 'var(--blue)' }} /> : <File size={15} />}
@@ -300,7 +288,13 @@ export const FileSearchView: React.FC<Props> = ({
               </div>
             </>
           ) : (
-            <div className="ray-empty">Type to search local files & folders</div>
+            <div className="ray-empty">
+              {search && !indexStatus?.isIndexing ? (
+                <button className="ray-btn" onClick={() => callBridge('window.openSettings', { tab: 'file-search' })}>
+                  <FolderOpen size={14} /> Manage indexed folders
+                </button>
+              ) : 'Search local files and folders'}
+            </div>
           )}
         </div>
       </div>

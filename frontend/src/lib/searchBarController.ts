@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { BuiltinRoute } from '../data/commands';
 import {
   detectScopePrefix, findScope, ghostCompletion, loadSearchHistory, pushSearchHistory, rootPlaceholderHints,
-  SEARCH_SCOPES, SearchScope, serializeScopedQuery, settingOn,
+  SearchScope, serializeScopedQuery, settingOn,
 } from './searchBar';
 import { useRotatingHint } from '../components/SearchBarField';
 
@@ -25,6 +25,7 @@ interface Options {
   /** Selected root row (null when the calculator card or nothing is selected). */
   currentRow: { title: string; hasInlineArg?: boolean } | null;
   inlinePromptOpen: boolean;
+  agentPrompt: boolean;
   launcherVisible: boolean;
   settings: Record<string, string | undefined>;
   searchRef: React.RefObject<HTMLInputElement>;
@@ -34,6 +35,7 @@ export function useSearchBarController(o: Options) {
   const { route, query, setQuery, setRoute, scopeId, setScopeId, settings, searchRef } = o;
   const scope = route === 'root' ? findScope(scopeId) : null;
   const scopesOn = settingOn(settings, 'searchScopes');
+  const simple = settingOn(settings, 'simpleMode');
   const historyOn = settingOn(settings, 'searchHistoryEnabled');
   const ghostOn = settingOn(settings, 'searchGhostComplete');
   const hintsOn = settingOn(settings, 'searchRotatingHints');
@@ -69,7 +71,7 @@ export function useSearchBarController(o: Options) {
     if (route === 'root' && scopesOn && !scope) {
       const alias = text.trimStart().split(/\s/)[0].toLowerCase();
       if (suppressAliasRef.current && suppressAliasRef.current !== alias) suppressAliasRef.current = null;
-      const hit = detectScopePrefix(text);
+      const hit = detectScopePrefix(text, simple);
       if (hit && suppressAliasRef.current !== alias) {
         // "file explorer", "game bar": if the selected result's title literally starts with
         // "<alias> ", the user is typing a title, so don't hijack it into a scope.
@@ -81,18 +83,18 @@ export function useSearchBarController(o: Options) {
       }
     }
     setQuery(text);
-  }, [route, scopesOn, scope, applyScope, setQuery, o.currentRow]);
+  }, [route, scopesOn, scope, simple, applyScope, setQuery, o.currentRow]);
 
   const fullText = serializeScopedQuery(scope, query);
 
   const recordHistory = useCallback(() => {
-    if (!historyOn || route !== 'root') return;
+    if (!historyOn || route !== 'root' || o.agentPrompt) return;
     if (/^!\S*$/.test(fullText.trim())) return; // half-typed bang picker, not a real search
     pushSearchHistory(fullText);
-  }, [historyOn, route, fullText]);
+  }, [historyOn, route, fullText, o.agentPrompt]);
 
   const recallText = useCallback((text: string) => {
-    const hit = scopesOn ? detectScopePrefix(text) : null;
+    const hit = scopesOn ? detectScopePrefix(text, simple) : null;
     if (hit && hit.scope.kind === 'filter') {
       setScopeId(hit.scope.id);
       setQuery(hit.rest);
@@ -100,7 +102,7 @@ export function useSearchBarController(o: Options) {
       setScopeId(null);
       setQuery(text);
     }
-  }, [scopesOn, setQuery, setScopeId]);
+  }, [scopesOn, simple, setQuery, setScopeId]);
 
   const clearAll = useCallback(() => {
     histPosRef.current = -1;
@@ -135,7 +137,7 @@ export function useSearchBarController(o: Options) {
         return true;
       }
       const alias = query.trim().toLowerCase();
-      const s = scopesOn && !scope ? SEARCH_SCOPES.find((x) => x.aliases.includes(alias)) : undefined;
+      const s = scopesOn && !scope ? detectScopePrefix(alias + ' ', simple)?.scope : undefined;
       if (s && !o.currentRow?.hasInlineArg) {
         e.preventDefault();
         applyScope(s, '');
@@ -174,6 +176,8 @@ export function useSearchBarController(o: Options) {
   }, [route, o, searchRef, scope, query, setScopeId, setQuery, ghost, scopesOn, applyScope, historyOn, fullText, recallText, recordHistory]);
 
   const hints = useMemo(() => rootPlaceholderHints({
+    simple,
+    herdr: settingOn(settings, 'herdrEnabled'),
     bangs: settingOn(settings, 'searchBangsEnabled'),
     scopes: scopesOn,
     history: historyOn,
@@ -183,7 +187,7 @@ export function useSearchBarController(o: Options) {
   const rotating = useRotatingHint(hints, hintsOn && route === 'root' && !query && !scope && o.launcherVisible);
   const rootPlaceholder = scope
     ? `Search ${scope.label}…`
-    : hintsOn ? rotating.hint : 'Search for apps and commands...';
+    : hintsOn ? rotating.hint : hints[0];
 
   return { scope, ghost, handleInputChange, handleKeyDown, recordHistory, clearAll, rootPlaceholder };
 }

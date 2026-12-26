@@ -58,7 +58,7 @@ public sealed class TipsAssistantService
         new("paste-sequence", "Paste sequentially", "Run 'Paste Sequentially' to paste your clipboard items one after another.", "paste sequentially"),
         new("floating-notes", "Floating Notes", "Alt+Shift+N toggles an always-on-top scratchpad for quick notes.", "floating notes"),
         new("capture-ocr", "Copy text from the screen", "Run 'Capture Area & Extract Text (OCR)' to snip any region and copy the text inside it.", "extract text"),
-        new("capture-hud", "Screenshot editor", "Win+Shift+S and PrtSc open the nstart77 capture HUD. Press E on the preview to draw, add arrows or redact.", "capture area"),
+        new("capture-hud", "Screenshot editor", "Win+Shift+S and PrtSc open the nLaunch capture HUD. Press E on the preview to draw, add arrows or redact.", "capture area"),
         new("window-layouts", "Snap windows", "Type 'left half', 'center' or 'almost maximize' to snap the active window. Assign hotkeys in Settings.", "left half"),
         new("task-switcher", "Task Switcher", "The Task Switcher lets you switch, close, minimize or pin any open window. Try typing 'switch'.", "task switcher"),
         new("emoji", "Emoji & symbols", "Search emojis, arrows and special symbols and copy them in one keystroke.", "emoji"),
@@ -75,7 +75,7 @@ public sealed class TipsAssistantService
         new("dev-tools", "Developer tools", "Format JSON, decode JWTs, hash text and convert timestamps in Developer Tools.", "developer tools"),
         new("uuid", "Quick generators", "Type 'uuid' to generate and copy a UUID, or 'strong password' for a 20-character password.", "uuid"),
         new("text-transform", "Smart Text Transform", "Sort, dedupe, slugify or extract URLs and emails from text, then paste the result.", "text transform"),
-        new("snippets", "Snippets", "Save text snippets with a keyword and nstart77 expands them as you type anywhere.", "snippets"),
+        new("snippets", "Snippets", "Save text snippets with a keyword and nLaunch expands them as you type anywhere.", "snippets"),
         new("quicklinks", "Quicklinks", "Save your favorite sites, searches and folders as Quicklinks and open them by name.", "quicklinks"),
         new("capslock-lang", "CapsLock language switch", "CapsLock can switch your input language (Shift+CapsLock still types capitals).", "capslock"),
         new("compact-mode", "Compact Mode", "Prefer a slim search bar? Run 'Toggle Compact Mode'.", "compact mode"),
@@ -849,7 +849,7 @@ public sealed class TipsAssistantService
         var menu = NovaMenu.Create();
         _menu = menu;
 
-        menu.Items.Add(NovaMenu.Item("Open nstart77", () => _openLauncher(null)));
+        menu.Items.Add(NovaMenu.Item("Open nLaunch", () => _openLauncher(null)));
         if (_missed.Count > 0)
             menu.Items.Add(NovaMenu.Item(_missed.Count == 1 ? "Show missed notification" : $"Show {_missed.Count} missed notifications", ShowMissed));
         if (NotificationChatService.Current is { IsEnabled: true } chat)

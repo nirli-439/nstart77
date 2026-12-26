@@ -1,25 +1,44 @@
 <p align="center">
-  <img src="docs/images/icon.png" alt="nstart77" width="88" height="88" />
+  <img src="docs/images/icon.png" alt="nLaunch" width="88" height="88" />
 </p>
 
-<h1 align="center">nstart77</h1>
+<h1 align="center">nLaunch</h1>
 
 <p align="center">
-  <strong>One search bar for everything on your Windows PC.</strong><br/>
-  Apps, answers, passwords, clipboard, windows, AI. Press <kbd>Alt</kbd>+<kbd>Space</kbd> and type.
+  <strong>nstart77 is now nLaunch.</strong><br/>
+  Press <kbd>Alt</kbd>+<kbd>Space</kbd> to find something on your PC or start an AI task.
 </p>
 
 <p align="center">
   <a href="https://github.com/nirli-439/nstart77/releases/latest"><img src="https://img.shields.io/github/v/release/nirli-439/nstart77?style=for-the-badge&color=FF6363&label=Download" alt="Download" /></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10 / 11" />
-  <img src="https://img.shields.io/badge/100%25-Local-34D399?style=for-the-badge" alt="100% local" />
 </p>
 
 <p align="center">
-  <img src="docs/images/features/suggestions.png" alt="nstart77 suggests what you usually open at this time of day" width="88%" />
+  <img src="docs/images/features/suggestions.png" alt="Suggestions based on what you usually open at this time of day" width="88%" />
 </p>
 
 ---
+
+## New in 1.32.0
+
+**Find apps, files and folders together.** Exact names come before loose matches. Search by app name, executable, alias, filename or folder. Press **Enter** to open a result or **Ctrl+Enter** on a file to show it in Explorer.
+
+| Type | What happens |
+| --- | --- |
+| `code.exe` | Finds the app by executable name |
+| `invoices .pdf` | Finds PDFs with “invoices” in the name or folder path |
+| `files *.xlsx` | Opens File Search for spreadsheets |
+| `codex review my changes` | Starts Codex in a fresh Herdr space |
+| `agy explain the build errors` | Starts Antigravity in a fresh Herdr space |
+
+**Start an AI task.** Install Herdr and the CLI you want to use. Type `codex`, `agy`, `claude` or `gemini` followed by your request. Press **Enter** to send it, or **Ctrl+O** to choose a folder and start there. Set your usual project in **Settings → Herdr → Default Folder**. The default is your Windows home folder. A tool name alone stays a normal search. Use `files` before a filename that starts with one of these names.
+
+Local search runs on your PC. Direct requests skip launcher history and go to the selected agent through Herdr. That agent may use an online service and work with files in the selected folder.
+
+File search covers your home folder by default. Add locations under **Settings → File Search**, or add a portable app folder under **Settings → Applications**. Code projects appear as folders. Hidden files and common build folders stay out of the file index.
+
+**Simple mode** includes local search, direct Herdr requests, calculator, clipboard and window switching. Turn it off in **Settings → General** for the additional features below.
 
 ## ✨ Ask it anything, in Hebrew or English
 
@@ -126,7 +145,7 @@ Press <kbd>Alt</kbd>+<kbd>H</kbd> in any text box and just talk. A small pill sh
 
 | | |
 | :--- | :--- |
-| <kbd>Alt</kbd>+<kbd>Space</kbd> or <kbd>Win</kbd> | Open nstart77 |
+| <kbd>Alt</kbd>+<kbd>Space</kbd> or <kbd>Win</kbd> | Open nLaunch |
 | <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Run result 1–9 |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> | More actions |
 | <kbd>Alt</kbd>+<kbd>H</kbd> | Dictation |
@@ -139,9 +158,9 @@ Press <kbd>Alt</kbd>+<kbd>H</kbd> in any text box and just talk. A small pill sh
 ## 📥 Install
 
 1. Download the **Setup.exe** from the [latest release](https://github.com/nirli-439/nstart77/releases/latest).
-2. Run it. nstart77 starts in your tray.
+2. Run it. nLaunch starts in your tray.
 3. Press <kbd>Alt</kbd>+<kbd>Space</kbd>.
 
-Updates install from inside the app. Everything stays on your PC.
+Existing users can update in place. nLaunch keeps the `nstart77.exe` filename and data folder for compatibility. Run Setup to refresh Windows shortcuts and the Installed Apps name.
 
 <sub>What's new: [CHANGELOG](CHANGELOG.md) · Building from source and plugins: [docs/DEVELOPING.md](docs/DEVELOPING.md)</sub>

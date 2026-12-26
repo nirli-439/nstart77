@@ -11,7 +11,7 @@ export const BootSplash: React.FC<{ status: string }> = ({ status }) => (
       <div className="nsplash-glow" />
       <div className="nsplash-badge">&#x2726;</div>
     </div>
-    <div className="nsplash-title">nstart77</div>
+    <div className="nsplash-title">nLaunch</div>
     <div className="nsplash-status">{status}</div>
     <div className="nsplash-track">
       <div className="nsplash-bar" />

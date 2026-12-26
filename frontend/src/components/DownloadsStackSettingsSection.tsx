@@ -83,7 +83,7 @@ export const DownloadsStackSettingsSection: React.FC<Props> = ({ settings, updat
         !st.managed ? 'existing install adopted (updates only when you click Update)' : null,
       ].filter(Boolean).join(' · ')
       : enabled
-        ? 'A Mac-style Downloads stack for Windows. nstart77 installs it automatically shortly after startup, or install it now.'
+        ? 'A Mac-style Downloads stack for Windows. nLaunch installs it automatically shortly after startup, or install it now.'
         : 'A Mac-style Downloads stack for Windows. Turn it on below, or install it now.';
 
   return (
@@ -166,7 +166,7 @@ export const DownloadsStackSettingsSection: React.FC<Props> = ({ settings, updat
           desc={st && st.hotkeyConflicts.length > 0
             ? (
               <span style={{ color: '#F59E0B', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <AlertTriangle size={12} /> nstart77 also uses {st.hotkey}: {st.hotkeyConflicts.join(', ')}. Change it there so Downloads Stack gets the key.
+                <AlertTriangle size={12} /> nLaunch also uses {st.hotkey}: {st.hotkeyConflicts.join(', ')}. Change it there so Downloads Stack gets the key.
               </span>
             )
             : 'Downloads Stack\'s own global hotkey (set by the app; root search "Downloads Stack" works too)'}

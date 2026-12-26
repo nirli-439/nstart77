@@ -63,7 +63,7 @@ export const NotificationChatSettings: React.FC<Props> = ({ settings, updateSett
       </Row>
       <Row
         title="Replace Windows Pop-ups"
-        desc="Hide Windows' own notification banners so only Nova's bubbles show. Notifications stay in Windows' Notification Center. System alerts and calls keep their Windows pop-up (they can have buttons). Restored when turned off or when nstart77 quits"
+        desc="Hide Windows' own notification banners so only Nova's bubbles show. Notifications stay in Windows' Notification Center. System alerts and calls keep their Windows pop-up (they can have buttons). Restored when turned off or when nLaunch quits"
       >
         <Toggle checked={settings.notifChatHideBanners !== 'false'} disabled={!on} onChange={(v) => updateSetting('notifChatHideBanners', String(v))} />
       </Row>

@@ -384,7 +384,7 @@ export const STORE_EXTENSIONS: StoreExtensionDef[] = [
   {
     id: 'tools',
     name: 'Tools & Integrations',
-    description: 'One place to see which CLIs nstart77 integrations need (Bitwarden CLI, KeePassXC, Claude Code, Codex, Gemini CLI, WSL, VS Code...) and install any missing one with a click.',
+    description: 'One place to see which CLIs nLaunch integrations need (Bitwarden CLI, KeePassXC, Claude Code, Codex, Gemini CLI, WSL, VS Code...) and install any missing one with a click.',
     author: 'Personal Core',
     category: 'System',
     commandCount: 1,
@@ -433,7 +433,7 @@ export const STORE_EXTENSIONS: StoreExtensionDef[] = [
   {
     id: 'tasks-calendar',
     name: 'Tasks, Calendar & Desktop Widgets',
-    description: 'Type "task ..." or "event ..." in search to add tasks (nstart77 / TickTick / Google Tasks) and calendar events (Google Calendar / Outlook). Pin sticky notes and a tasks list to your desktop.',
+    description: 'Type "task ..." or "event ..." in search to add tasks (nLaunch / TickTick / Google Tasks) and calendar events (Google Calendar / Outlook). Pin sticky notes and a tasks list to your desktop.',
     author: 'Personal Core',
     category: 'Productivity',
     commandCount: 5,

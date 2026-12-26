@@ -81,7 +81,7 @@ const DEFAULT_APP_SCOPES = [
 ];
 
 /** Settings pages shown in Simple mode (lib/simpleMode.ts); the rest come back when it is turned off. */
-const SIMPLE_NAV = new Set<string>(['general', 'launcher', 'shortcuts', 'keyboard', 'advanced', 'about', 'applications', 'games', 'calculator', 'clipboard', 'file-search']);
+const SIMPLE_NAV = new Set<string>(['general', 'launcher', 'shortcuts', 'keyboard', 'advanced', 'about', 'applications', 'games', 'calculator', 'clipboard', 'file-search', 'herdr']);
 
 const NAV_ITEMS: NavDef[] = [
   // Core Settings
@@ -110,7 +110,7 @@ const NAV_ITEMS: NavDef[] = [
   { id: 'games', label: 'Games', section: 'ext', extensionId: 'games', iconBg: 'linear-gradient(180deg, #475569, #1E293B)', keywords: ['steam', 'epic'], renderIcon: () => <Gamepad2 size={12} color="#fff" /> },
   { id: 'navigation', label: 'Navigation', section: 'ext', iconBg: 'linear-gradient(180deg, #2563EB, #1E40AF)', keywords: ['switch windows', 'window switcher'], renderIcon: () => <Compass size={12} color="#fff" /> },
   { id: 'quicklinks', label: 'Quicklinks', section: 'ext', iconBg: 'linear-gradient(180deg, #8B5CF6, #6D28D9)', keywords: ['web search', 'urls', 'google', 'duckduckgo'], renderIcon: () => <Link2 size={12} color="#fff" /> },
-  { id: 'raycast', label: 'nstart77', section: 'ext', iconBg: 'linear-gradient(180deg, #FF6363, #DC2626)', keywords: ['store', 'theme studio', 'confetti', 'quit', 'nstart77'], renderIcon: () => <Sparkles size={12} color="#fff" /> },
+  { id: 'raycast', label: 'nLaunch', section: 'ext', iconBg: 'linear-gradient(180deg, #FF6363, #DC2626)', keywords: ['store', 'theme studio', 'confetti', 'quit', 'nlaunch', 'nstart77'], renderIcon: () => <Sparkles size={12} color="#fff" /> },
   { id: 'focus', label: 'Pomodoro Focus', section: 'ext', extensionId: 'pomodoro', iconBg: 'linear-gradient(180deg, #22C55E, #15803D)', keywords: ['timer', 'break', 'focus'], renderIcon: () => <Timer size={12} color="#fff" /> },
   { id: 'notes', label: 'Floating Notes', section: 'ext', extensionId: 'notes', iconBg: 'linear-gradient(180deg, #EF4444, #B91C1C)', keywords: ['markdown', 'opacity', 'topmost'], renderIcon: () => <StickyNote size={12} color="#fff" /> },
   { id: 'run', label: 'Run', section: 'ext', iconBg: 'linear-gradient(180deg, #3B82F6, #1E3A8A)', keywords: ['win+r', 'shell', 'command'], renderIcon: () => <Terminal size={12} color="#fff" /> },
@@ -810,10 +810,10 @@ export const SettingsApp: React.FC = () => {
             {nav === 'general' && (
               <>
                 <div className="ray-settings-group">
-                  <Row title="Open at Login" desc="Automatically start nstart77 minimized in the tray on Windows boot">
+                  <Row title="Open at Login" desc="Automatically start nLaunch minimized in the tray on Windows boot">
                     <Toggle checked={settings.launchAtStartup !== 'false'} onChange={(v) => updateSetting('launchAtStartup', String(v))} />
                   </Row>
-                  <Row title="Start Menu &amp; Desktop Shortcuts" desc="Create shortcuts for nstart77 in Windows Start Menu and on your Desktop">
+                  <Row title="Start Menu &amp; Desktop Shortcuts" desc="Create shortcuts for nLaunch in Windows Start Menu and on your Desktop">
                     <button
                       className="ray-btn"
                       onClick={async () => {
@@ -824,22 +824,22 @@ export const SettingsApp: React.FC = () => {
                       <Plus size={13} /> Create Shortcuts
                     </button>
                   </Row>
-                  <Row title="Simple Mode" desc="Search only programs, files, clipboard, calculator, Alt+Tab and Kill Process. Turn off to bring back every other feature (Nova, notes, AI, extensions...). Background features follow after a restart.">
+                  <Row title="Simple Mode" desc="Focus on apps, files, clipboard, calculator and direct Herdr tasks. Turn off for the full set of commands and extensions. Background features follow after a restart.">
                     <Toggle checked={settings.simpleMode !== 'false'} onChange={(v) => updateSetting('simpleMode', String(v))} />
                   </Row>
                   <Row title="Show in System Tray" desc="Show quick-access icon in the Windows notification area">
                     <Toggle checked={settings.showInTray !== 'false'} onChange={(v) => updateSetting('showInTray', String(v))} />
                   </Row>
-                  <Row title="Automatically Check for Updates" desc="Check GitHub Releases (nirli-439/nstart77) on startup and every 4 hours">
+                  <Row title="Automatically Check for Updates" desc="Check GitHub Releases on startup and every 4 hours">
                     <Toggle checked={settings.autoCheckUpdates !== 'false'} onChange={(v) => updateSetting('autoCheckUpdates', String(v))} />
                   </Row>
-                  <Row title="Update Notifications" desc="Show a Windows notification when a new nstart77 version arrives">
+                  <Row title="Update Notifications" desc="Show a Windows notification when a new nLaunch version arrives">
                     <Toggle checked={settings.notifyUpdates !== 'false'} onChange={(v) => updateSetting('notifyUpdates', String(v))} />
                   </Row>
                   <Row title="New Software Notifications" desc="Notify when new apps or runnable shortcuts are installed on your device">
                     <Toggle checked={settings.notifyNewApps !== 'false'} onChange={(v) => updateSetting('notifyNewApps', String(v))} />
                   </Row>
-                  <Row title="Nova Assistant" desc="Nova stays above the taskbar: click to open nstart77, right-click for options. Shares tips now and then and shows notifications (steps aside for fullscreen apps)">
+                  <Row title="Nova Assistant" desc="Nova stays above the taskbar: click to open nLaunch, right-click for options. Shares tips now and then and shows notifications (steps aside for fullscreen apps)">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <button
                         className="ray-btn"
@@ -899,10 +899,10 @@ export const SettingsApp: React.FC = () => {
                   </Row>
                   <NovaActivitySettings settings={settings} updateSetting={updateSetting} />
                   <NotificationChatSettings settings={settings} updateSetting={updateSetting} />
-                  <Row title="Replace Start Menu (Win Key)" desc="Press Win key alone to open nstart77; Win + key combos still work">
+                  <Row title="Replace Start Menu (Win Key)" desc="Press Win alone to open nLaunch. Other Windows key shortcuts still work.">
                     <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
                   </Row>
-                  <Row title="Replace Snipping Tool (Win+Shift+S & PrtSc)" desc="Use nstart77 Capture HUD with live dimensions, auto-copy, Pin & OCR text extraction">
+                  <Row title="Replace Snipping Tool (Win+Shift+S & PrtSc)" desc="Use nLaunch Capture HUD with live dimensions, auto-copy, Pin & OCR text extraction">
                     <Toggle checked={settings.replaceSnippingTool !== 'false'} onChange={(v) => updateSetting('replaceSnippingTool', String(v))} />
                   </Row>
                   <Row
@@ -989,7 +989,7 @@ export const SettingsApp: React.FC = () => {
                     </Row>
                   )}
 
-                  <Row title="Theme Studio" desc="Edit or create themes for nstart77">
+                  <Row title="Theme Studio" desc="Edit or create themes for nLaunch">
                     <button className="ray-btn" onClick={() => setShowThemeStudio((s) => !s)}>
                       <Paintbrush size={13} /> {showThemeStudio ? 'Hide Studio' : 'Customize Theme'}
                     </button>
@@ -1018,7 +1018,7 @@ export const SettingsApp: React.FC = () => {
                   <div className="ray-settings-row" style={{ alignItems: 'flex-start' }}>
                     <div className="ray-settings-row-info">
                       <div className="ray-settings-row-title">Window Mode</div>
-                      <div className="ray-settings-row-desc">Choose your preferred mode when opening nstart77</div>
+                      <div className="ray-settings-row-desc">Choose your preferred mode when opening nLaunch</div>
                     </div>
                     <div className="ray-window-mode-grid">
                       <button
@@ -1237,13 +1237,13 @@ export const SettingsApp: React.FC = () => {
               return (
                 <>
                   <div className="ray-settings-group">
-                    <Row title="Replace Start Menu (Win Key)" desc="Intercept solo Windows Key press to toggle nstart77">
+                    <Row title="Replace Start Menu (Win Key)" desc="Intercept solo Windows Key press to toggle nLaunch">
                       <Toggle checked={settings.replaceStartMenu !== 'false'} onChange={(v) => updateSetting('replaceStartMenu', String(v))} />
                     </Row>
-                    <Row title="Replace Alt+Tab (Task Switcher)" desc="Hold Alt+Tab to cycle open windows visually with nstart77 Task Switcher">
+                    <Row title="Replace Alt+Tab (Task Switcher)" desc="Hold Alt+Tab to cycle open windows visually with nLaunch Task Switcher">
                       <Toggle checked={settings.replaceAltTab !== 'false'} onChange={(v) => updateSetting('replaceAltTab', String(v))} />
                     </Row>
-                    <Row title="Replace Snipping Tool (Win+Shift+S & PrtSc)" desc="Intercept Win+Shift+S and PrintScreen with nstart77 Capture HUD + OCR">
+                    <Row title="Replace Snipping Tool (Win+Shift+S & PrtSc)" desc="Intercept Win+Shift+S and PrintScreen with nLaunch Capture HUD + OCR">
                       <Toggle checked={settings.replaceSnippingTool !== 'false'} onChange={(v) => updateSetting('replaceSnippingTool', String(v))} />
                     </Row>
                     <Row
@@ -1349,7 +1349,7 @@ export const SettingsApp: React.FC = () => {
                           >
                             <option value="switch-language">Switch Input Language</option>
                             <option value="send-shortcut">Send Key / Shortcut</option>
-                            <option value="toggle-launcher">Toggle nstart77</option>
+                            <option value="toggle-launcher">Toggle nLaunch</option>
                             <option value="task-switcher">Open Task Switcher</option>
                             <option value="open-notes">Toggle Floating Notes</option>
                             <option value="open-clipboard">Open Clipboard History</option>
@@ -1442,20 +1442,20 @@ export const SettingsApp: React.FC = () => {
                       </span>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 17, fontWeight: 700 }}>nstart77 for Windows</span>
-                          <span className="ray-tag accent">v{updateInfo?.currentVersion ?? '1.1.0'}</span>
+                          <span style={{ fontSize: 17, fontWeight: 700 }}>nLaunch for Windows</span>
+                          {updateInfo?.currentVersion && <span className="ray-tag accent">v{updateInfo.currentVersion}</span>}
                           {updateInfo && (
                             <span className="ray-tag">{updateInfo.isSelfContained ? 'Standalone' : '.NET 8'}</span>
                           )}
                         </div>
                         <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
-                          Clean-room personal build — 100% local SQLite, zero AI, zero Teams, zero Telemetry
+                          <strong>nstart77 is now nLaunch.</strong> Your settings and shortcuts stay with you.
                         </div>
                       </div>
                     </div>
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
-                    Includes Root Launcher, Calculator &amp; Natural Timezone Conversions, Clipboard History with WinRT OCR, Snippets, Quicklinks, Window Management (27 layouts), Alt+Tab Task Switcher, AppControl, Applications &amp; Steam/Epic Games, Chrome Browser &amp; In-Page Reader, Screenshots HUD, Color Picker, Kill Process, Script Commands, Pomodoro Focus, Typing Practice, Floating Notes, and Local Extensions.
+                    Find apps, games, files and folders on this PC. Type a name, a folder and part of a filename, or an extension like <code>*.pdf</code>. Start a new Herdr space with <code>codex review my changes</code> or <code>agy explain this project</code>.
                   </div>
                 </div>
 
@@ -1467,14 +1467,14 @@ export const SettingsApp: React.FC = () => {
                         ? `Update Available: v${updateInfo.latestVersion}`
                         : updateInfo?.latestVersion
                           ? `Up to Date (v${updateInfo.currentVersion})`
-                          : `Current Version: v${updateInfo?.currentVersion ?? '1.1.0'}`
+                          : updateInfo?.currentVersion ? `Current version v${updateInfo.currentVersion}` : 'Check for updates'
                     }
                     desc={
                       updateInfo?.error
                         ? `Check failed: ${updateInfo.error}`
                         : updateInfo?.updateAvailable
                           ? `${updateInfo.assetName ?? 'Windows x64 package'}${updateInfo.assetSizeBytes ? ` · ${(updateInfo.assetSizeBytes / (1024 * 1024)).toFixed(1)} MB` : ''}`
-                          : 'Updates are downloaded cleanly from github.com/nirli-439/nstart77'
+                          : 'nLaunch updates come from github.com/nirli-439/nstart77'
                     }
                   >
                     <button
@@ -1570,7 +1570,7 @@ export const SettingsApp: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
                   <div>
                     <div className="ray-settings-row-title">Search Scopes</div>
-                    <div className="ray-settings-row-desc">Directories included when scanning for Applications</div>
+                    <div className="ray-settings-row-desc">Search shortcuts here. Folders you add also include portable .exe files.</div>
                   </div>
                   <button
                     className="ray-btn"
@@ -1720,7 +1720,7 @@ export const SettingsApp: React.FC = () => {
                   <Row
                     title={
                       fileIndex?.isIndexing
-                        ? `Indexing Home Folder… ${fileIndex.percent}%`
+                        ? `Indexing files and folders… ${fileIndex.percent}%`
                         : `File Search Index (${(fileIndex?.indexedCount ?? 0).toLocaleString()} items)`
                     }
                     desc={
@@ -1728,7 +1728,7 @@ export const SettingsApp: React.FC = () => {
                         ? `${fileIndex.indexedCount.toLocaleString()} files found across ${fileIndex.directoriesScanned.toLocaleString()} folders${fileIndex.currentFolder ? ` · ${fileIndex.currentFolder}` : ''}`
                         : fileIndex?.lastIndexedAt
                           ? `Last indexed: ${new Date(fileIndex.lastIndexedAt).toLocaleString()}`
-                          : 'Indexes your Home folder and custom scopes in the background'
+                          : 'Indexes the folders below in the background'
                     }
                   >
                     <button
@@ -1787,7 +1787,7 @@ export const SettingsApp: React.FC = () => {
                 </div>
 
                 <div className="ray-settings-group">
-                  <Row title="Show Files in Main Search" desc="List up to 5 matching files under the other results as you type">
+                  <Row title="Show Files in Main Search" desc="Rank up to 5 matching files and folders alongside your apps">
                     <Toggle checked={settings.rootFileResults !== 'false'} onChange={(v) => updateSetting('rootFileResults', String(v))} />
                   </Row>
                 </div>
@@ -1983,7 +1983,7 @@ export const SettingsApp: React.FC = () => {
                   <Row title="Always On Top" desc="Keep Floating Notes above other windows">
                     <Toggle checked={settings.notesAlwaysOnTop !== 'false'} onChange={(v) => updateSetting('notesAlwaysOnTop', String(v))} />
                   </Row>
-                  <Row title="Restore Desktop Widgets on Startup" desc="Re-open pinned sticky-note and tasks widgets when nstart77 starts">
+                  <Row title="Restore Desktop Widgets on Startup" desc="Re-open pinned sticky-note and tasks widgets when nLaunch starts">
                     <Toggle checked={settings.desktopWidgetsRestore !== 'false'} onChange={(v) => updateSetting('desktopWidgetsRestore', String(v))} />
                   </Row>
                 </div>
@@ -2303,7 +2303,7 @@ export const SettingsApp: React.FC = () => {
                     }
                     desc={
                       geminiStatus?.installed
-                        ? `${geminiStatus.executablePath}${geminiStatus.detectedShortcut ? ` · Popup shortcut: ${geminiStatus.detectedShortcut}${geminiStatus.shortcutConflictsWithLauncher ? ' (matches nstart77 hotkey — Auto launches directly)' : ''}` : ''}`
+                        ? `${geminiStatus.executablePath}${geminiStatus.detectedShortcut ? ` · Popup shortcut: ${geminiStatus.detectedShortcut}${geminiStatus.shortcutConflictsWithLauncher ? ' (matches nLaunch hotkey — Auto launches directly)' : ''}` : ''}`
                         : 'Install Google Gemini for Windows or set the custom executable path below'
                     }
                   >
@@ -2360,7 +2360,7 @@ export const SettingsApp: React.FC = () => {
                   </Row>
                   <Row
                     title="Popup Trigger Mode"
-                    desc="How nstart77 opens the Gemini Desktop popup"
+                    desc="How nLaunch opens the Gemini Desktop popup"
                   >
                     <select
                       className="ray-input"
@@ -2710,7 +2710,7 @@ export const SettingsApp: React.FC = () => {
             {nav === 'navigation' && (
               <>
                 <div className="ray-settings-group">
-                  <Row title="Replace Alt+Tab Window Switcher" desc="Use nstart77 Task Switcher when pressing Alt+Tab or Alt+Shift+Tab">
+                  <Row title="Replace Alt+Tab Window Switcher" desc="Use nLaunch Task Switcher when pressing Alt+Tab or Alt+Shift+Tab">
                     <Toggle checked={settings.replaceAltTab !== 'false'} onChange={(v) => updateSetting('replaceAltTab', String(v))} />
                   </Row>
                 </div>
@@ -2727,7 +2727,7 @@ export const SettingsApp: React.FC = () => {
                     </button>
                   </Row>
                 </div>
-                {commandsForPage((c) => c.category === 'nstart77' || c.category === 'Extension Store' || c.category === 'Fun')}
+                {commandsForPage((c) => c.category === 'nLaunch' || c.category === 'Extension Store' || c.category === 'Fun')}
               </>
             )}
             {nav === 'focus' && commandsForPage((c) => c.category === 'Pomodoro')}

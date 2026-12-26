@@ -159,7 +159,7 @@ export function buildIndexRootRows(q: string, data: RootIndexData, showToast: (m
     rows.push({
       id: `task:${t.id}`,
       title: t.title,
-      subtitle: due ? `${overdue ? 'Overdue · ' : 'Due '}${due.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}${t.hasTime ? ` ${due.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''}` : 'nstart77 Tasks',
+      subtitle: due ? `${overdue ? 'Overdue · ' : 'Due '}${due.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}${t.hasTime ? ` ${due.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ''}` : 'nLaunch Tasks',
       section: 'Tasks',
       tag: 'Task',
       score: m.score,

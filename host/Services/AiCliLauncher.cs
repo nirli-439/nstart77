@@ -27,6 +27,7 @@ public static class AiCliLauncher
         ("claude", "Claude Code", "claude"),
         ("codex", "Codex", "codex"),
         ("gemini", "Gemini CLI", "gemini"),
+        ("agy", "Antigravity", "agy"),
     };
 
     private static readonly string[] ExecExtensions = { ".exe", ".cmd", ".bat", ".ps1" };
@@ -99,6 +100,8 @@ public static class AiCliLauncher
         yield return System.IO.Path.Combine(home, ".local", "bin");
         yield return System.IO.Path.Combine(home, ".claude", "local");
         yield return System.IO.Path.Combine(local, "Programs", "OpenAI", "Codex", "bin");
+        yield return System.IO.Path.Combine(local, "agy", "bin");
+        yield return System.IO.Path.Combine(home, ".gemini", "bin");
         yield return System.IO.Path.Combine(roaming, "npm");
         yield return System.IO.Path.Combine(home, ".bun", "bin");
         yield return System.IO.Path.Combine(local, "pnpm");

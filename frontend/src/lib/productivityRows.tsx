@@ -69,7 +69,7 @@ export function buildProductivityRows(q: string, ctx: Ctx): ProductivityRow[] {
     rows.push(
       {
         id: 'productivity:task-local',
-        title: `Add "${title}" to nstart77 Tasks`,
+        title: `Add "${title}" to nLaunch Tasks`,
         subtitle: `Saved locally${dueText}`,
         section: 'Suggestions',
         tag: 'Tasks',
@@ -79,7 +79,7 @@ export function buildProductivityRows(q: string, ctx: Ctx): ProductivityRow[] {
         onExecute: () => addLocal(false),
         extraActions: [
           { id: 'task-add-open', title: 'Add Task & Open Task List', shortcut: ['Ctrl', 'Enter'], onSelect: () => addLocal(true) },
-          { id: 'task-open-list', title: 'Open nstart77 Tasks', shortcut: ['Ctrl', 'O'], onSelect: () => ctx.openTasks() },
+          { id: 'task-open-list', title: 'Open nLaunch Tasks', shortcut: ['Ctrl', 'O'], onSelect: () => ctx.openTasks() },
         ],
       },
       {
@@ -134,7 +134,7 @@ export function buildProductivityRows(q: string, ctx: Ctx): ProductivityRow[] {
     const title = capitalizeFirst(p.title || raw);
     const { start, end, allDay, defaulted } = resolveEventTimes(p);
     const when = formatEventWhen(start, end, allDay) + (defaulted ? ' (no time given: next hour)' : '');
-    const gcalUrl = googleCalendarUrl(title, start, end, allDay, 'Added from nstart77');
+    const gcalUrl = googleCalendarUrl(title, start, end, allDay, 'Added from nLaunch');
 
     const addOutlook = async (forceIcs: boolean) => {
       const res = await callBridge<BridgeResult>('calendar.addOutlook', {
@@ -191,7 +191,7 @@ export function buildProductivityRows(q: string, ctx: Ctx): ProductivityRow[] {
       },
       {
         id: 'productivity:event-task',
-        title: `Add "${title}" to nstart77 Tasks`,
+        title: `Add "${title}" to nLaunch Tasks`,
         subtitle: `Local reminder · due ${allDay ? formatDue(start.getTime(), false) : formatDue(start.getTime(), true)}`,
         section: 'Suggestions',
         tag: 'Tasks',

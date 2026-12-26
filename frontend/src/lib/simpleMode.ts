@@ -10,7 +10,7 @@ export const isSimpleMode = (settings: Record<string, string> | null | undefined
 
 const KEEP_EXTENSIONS = new Set(['clipboard-ocr', 'file-search', 'task-switcher', 'kill-process']);
 /** Commands without an extension: the calculator, and nstart77's own (Settings, Themes, Updates, Quit...). */
-const KEEP_CATEGORIES = new Set(['Calculator', 'nstart77']);
+const KEEP_CATEGORIES = new Set(['Calculator', 'nLaunch']);
 /** Search plumbing that stays: open a typed path or URL, Search Files, and Google as the one web fallback. */
 const KEEP_IDS = new Set(['fallback:web-default', 'fallback:google', 'fallback:files', 'fallback:url', 'path:open', 'scope:everywhere', 'util:reload-apps']);
 const COMMANDS = new Map(PERSONAL_COMMANDS.map((c) => [c.id, c]));

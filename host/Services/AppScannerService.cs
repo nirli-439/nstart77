@@ -31,6 +31,11 @@ public sealed class AppScannerService : IDisposable
         "uninstall", "readme", "release notes", "documentation", "help", "manual", "license", "website", "changelog"
     };
 
+    private static readonly string[] PortableExclusions =
+    {
+        "unins", "setup", "installer", "update", "helper", "crashpad", "crashreport", "elevate"
+    };
+
     public AppScannerService(DatabaseService db)
     {
         _db = db;
@@ -97,15 +102,17 @@ public sealed class AppScannerService : IDisposable
             var scanConfiguration = (_db.GetSetting("appSearchScopes") ?? "") + "\n" + (_db.GetSetting("appDeepSearch") ?? "false");
             var map = new Dictionary<string, AppInfo>(StringComparer.OrdinalIgnoreCase);
 
-            var startDirs = GetConfiguredScopes();
+            var defaults = DefaultSearchScopes().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var portableApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var deepSearch = string.Equals(_db.GetSetting("appDeepSearch"), "true", StringComparison.OrdinalIgnoreCase);
             var maxDepth = deepSearch ? 12 : 3;
 
-            foreach (var rawDir in startDirs)
+            foreach (var dir in GetConfiguredScopes().Select(ExpandScopePath).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                var dir = ExpandScopePath(rawDir);
-                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
-                var files = EnumerateLnkFiles(dir, maxDepth);
+                if (!Directory.Exists(dir)) continue;
+                // Only folders the user adds explicitly can contribute loose executables.
+                var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
+                var files = CollectLaunchers(root, maxDepth, defaults.Contains(root) ? null : portableApps);
 
                 foreach (var lnk in files)
                 {
@@ -134,17 +141,9 @@ public sealed class AppScannerService : IDisposable
 
                         if (!string.IsNullOrWhiteSpace(rawTarget))
                         {
-                            // Skip plain folder shortcuts unless they carry an AUMID
-                            if (Directory.Exists(rawTarget) && !File.Exists(rawTarget))
+                            if (!File.Exists(rawTarget))
                             {
-                                if (aumid == null) continue;
-                                target = $"shell:AppsFolder\\{aumid}";
-                                source = "uwp";
-                                iconSource = target;
-                            }
-                            else if (!File.Exists(rawTarget))
-                            {
-                                // Dead/uninstalled shortcut target -> skip unless it carries a valid AUMID
+                                // Skip folders and dead targets unless they carry an AUMID.
                                 if (aumid == null) continue;
                                 target = $"shell:AppsFolder\\{aumid}";
                                 source = "uwp";
@@ -256,6 +255,23 @@ public sealed class AppScannerService : IDisposable
                 {
                     existing.IconUrl = uwp.IconUrl;
                 }
+            }
+
+            // Prefer existing shortcuts, including their display names, arguments and icons.
+            var targets = map.Values.Select(a => a.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var exe in portableApps)
+            {
+                var name = Path.GetFileNameWithoutExtension(exe).Trim();
+                if (name.Length == 0 || map.ContainsKey(name) || targets.Contains(exe) ||
+                    PortableExclusions.Any(k => name.Contains(k, StringComparison.OrdinalIgnoreCase))) continue;
+                map[name] = new AppInfo
+                {
+                    Id = "app:" + HashId(name),
+                    Name = name,
+                    Path = exe,
+                    WorkingDirectory = Path.GetDirectoryName(exe),
+                    IconUrl = EnsureIconPng(name, exe)
+                };
             }
 
             var sorted = map.Values.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -791,7 +807,7 @@ public sealed class AppScannerService : IDisposable
         return Environment.ExpandEnvironmentVariables(p);
     }
 
-    private static List<string> EnumerateLnkFiles(string rootDir, int maxDepth)
+    private static List<string> CollectLaunchers(string rootDir, int maxDepth, HashSet<string>? portableApps)
     {
         var results = new List<string>();
         var queue = new Queue<(string dir, int depth)>();
@@ -801,15 +817,19 @@ public sealed class AppScannerService : IDisposable
             var (dir, depth) = queue.Dequeue();
             try
             {
-                results.AddRange(Directory.EnumerateFiles(dir, "*.lnk", SearchOption.TopDirectoryOnly));
-                if (depth < maxDepth)
+                foreach (var item in new DirectoryInfo(dir).EnumerateFileSystemInfos())
                 {
-                    foreach (var sub in Directory.EnumerateDirectories(dir))
+                    if (item is DirectoryInfo)
                     {
-                        if (string.Equals(Path.GetFileName(sub), "Tombstones", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        queue.Enqueue((sub, depth + 1));
+                        if (depth < maxDepth && (item.Attributes & FileAttributes.ReparsePoint) == 0 &&
+                            !item.Name.Equals("Tombstones", StringComparison.OrdinalIgnoreCase))
+                            queue.Enqueue((item.FullName, depth + 1));
                     }
+                    else if (item.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+                        results.Add(item.FullName);
+                    else if (portableApps != null && item.Extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) &&
+                             (item.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0)
+                        portableApps.Add(item.FullName);
                 }
             }
             catch { }
@@ -999,11 +1019,13 @@ public sealed class AppScannerService : IDisposable
                     var fsw = new FileSystemWatcher(dir)
                     {
                         IncludeSubdirectories = true,
-                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime | NotifyFilters.LastWrite,
-                        EnableRaisingEvents = true
+                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite
                     };
                     fsw.Created += OnShortcutFsChanged;
+                    fsw.Deleted += OnShortcutFsChanged;
+                    fsw.Changed += OnShortcutFsChanged;
                     fsw.Renamed += OnShortcutFsChanged;
+                    fsw.EnableRaisingEvents = true;
                     _watchers.Add(fsw);
                 }
                 catch { }
@@ -1015,11 +1037,9 @@ public sealed class AppScannerService : IDisposable
     {
         try
         {
-            var ext = Path.GetExtension(e.FullPath);
-            if (!ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase) &&
-                !ext.Equals(".url", StringComparison.OrdinalIgnoreCase) &&
-                !ext.Equals(".appref-ms", StringComparison.OrdinalIgnoreCase) &&
-                !ext.Equals(".exe", StringComparison.OrdinalIgnoreCase))
+            static bool IsLauncher(string path) =>
+                Path.GetExtension(path).ToLowerInvariant() is ".lnk" or ".url" or ".appref-ms" or ".exe";
+            if (!IsLauncher(e.FullPath) && !(e is RenamedEventArgs renamed && IsLauncher(renamed.OldFullPath)))
                 return;
 
             lock (_lock)

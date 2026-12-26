@@ -12,7 +12,9 @@
     <AssemblyName>nstart77</AssemblyName>
     <RootNamespace>RaycastPersonal</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.31.4</Version>
+    <Product>nLaunch</Product>
+    <AssemblyTitle>nLaunch</AssemblyTitle>
+    <Version>1.32.0</Version>
     <Authors>Personal Build</Authors>
     <!-- Published builds are precompiled: less JIT work at startup. -->
     <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>

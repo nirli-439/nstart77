@@ -349,7 +349,7 @@ public sealed class BridgeDispatcher
 
             case "tips.notify":
                 {
-                    var title = GetString(p, "title") ?? "nstart77";
+                    var title = GetString(p, "title") ?? "nLaunch";
                     var body = GetString(p, "body") ?? "";
                     return new { ok = TipsAssistantService.Current?.Notify(title, body) == true };
                 }
@@ -1161,14 +1161,8 @@ public sealed class BridgeDispatcher
 
             case "herdr.newSpace":
                 {
-                    // `argv` (string[]) wins; else `agent` = claude | codex | gemini | none.
-                    var argv = GetStringList(p, "argv", "__none__");
-                    if (argv.Count == 0)
-                    {
-                        var agent = (GetString(p, "agent") ?? _db.GetSetting("herdrDefaultAgent") ?? "claude").Trim().ToLowerInvariant();
-                        if (agent is "claude" or "codex" or "gemini") argv.Add(agent);
-                    }
-                    var (ok, message) = await Herdr.NewSpaceAsync(GetString(p, "name"), GetString(p, "folder"), argv.ToArray(), GetString(p, "task"), _hideLauncher);
+                    var agent = (GetString(p, "agent") ?? _db.GetSetting("herdrDefaultAgent") ?? "claude").Trim().ToLowerInvariant();
+                    var (ok, message) = await Herdr.NewSpaceAsync(GetString(p, "name"), GetString(p, "folder"), agent, GetString(p, "task"), _hideLauncher);
                     return new { ok, message };
                 }
 
@@ -1399,7 +1393,7 @@ public sealed class BridgeDispatcher
                     return true;
                 }
 
-            // Required external tools (detect + install from inside nstart77)
+            // Required external tools (detect + install from inside nLaunch)
             case "tools.list":
                 {
                     List<string>? ids = null;
@@ -1451,7 +1445,7 @@ public sealed class BridgeDispatcher
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                         {
                             FileName = "cmd.exe",
-                            Arguments = $"/k winget install --id {id} --exact --accept-source-agreements --accept-package-agreements && echo. && echo Done. Return to nstart77 and press Refresh.",
+                            Arguments = $"/k winget install --id {id} --exact --accept-source-agreements --accept-package-agreements && echo. && echo Done. Return to nLaunch and press Refresh.",
                             UseShellExecute = true
                         });
                         System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
@@ -1645,7 +1639,7 @@ public sealed class BridgeDispatcher
             // Tray status (e.g. Pomodoro live countdown)
             case "tray.setStatus":
                 {
-                    var status = GetString(p, "status") ?? "nstart77";
+                    var status = GetString(p, "status") ?? "nLaunch";
                     System.Windows.Application.Current.Dispatcher.Invoke(() => _setTrayStatus(status));
                     return true;
                 }
@@ -1925,7 +1919,7 @@ public sealed class BridgeDispatcher
         {
             var exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe) || !File.Exists(exe))
-                return (false, "Could not locate nstart77 executable.");
+                return (false, "Could not locate nLaunch executable.");
 
             var workDir = Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory;
             int created = 0;
@@ -1934,10 +1928,10 @@ public sealed class BridgeDispatcher
             {
                 var smFolder = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                    "nstart77");
+                    "nLaunch");
                 Directory.CreateDirectory(smFolder);
-                var smLnk = Path.Combine(smFolder, "nstart77.lnk");
-                if (CreateShortcut(smLnk, exe, workDir, "nstart77 — Personal Launcher & Task Switcher"))
+                var smLnk = Path.Combine(smFolder, "nLaunch.lnk");
+                if (CreateShortcut(smLnk, exe, workDir, "nLaunch — Personal Launcher & Task Switcher"))
                     created++;
             }
 
@@ -1945,8 +1939,8 @@ public sealed class BridgeDispatcher
             {
                 var deskLnk = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                    "nstart77.lnk");
-                if (CreateShortcut(deskLnk, exe, workDir, "nstart77 — Personal Launcher & Task Switcher"))
+                    "nLaunch.lnk");
+                if (CreateShortcut(deskLnk, exe, workDir, "nLaunch — Personal Launcher & Task Switcher"))
                     created++;
             }
 

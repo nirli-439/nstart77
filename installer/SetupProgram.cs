@@ -97,13 +97,13 @@ namespace NStart77Setup
                 if (reportProgress != null) reportProgress(pct, msg);
             };
 
-            progress(5, "Stopping any running nstart77 process...");
+            progress(5, "Stopping any running nLaunch process...");
             StopRunningInstances();
 
             progress(15, "Preparing install directory...");
             Directory.CreateDirectory(installDir);
 
-            progress(25, "Extracting nstart77 files...");
+            progress(25, "Extracting nLaunch files...");
             using (Stream res = Assembly.GetExecutingAssembly().GetManifestResourceStream("nstart77.payload.zip"))
             {
                 if (res == null)
@@ -165,25 +165,25 @@ namespace NStart77Setup
             string uninstallCmd = WriteUninstallerScripts(installDir);
 
             progress(86, "Creating Start Menu & Desktop shortcuts...");
-            string startMenuDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                "nstart77");
-            string startMenuLnk = Path.Combine(startMenuDir, "nstart77.lnk");
-            string uninstallLnk = Path.Combine(startMenuDir, "Uninstall nstart77.lnk");
-            string desktopLnk = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                "nstart77.lnk");
-
+            const string description = "nLaunch — Personal Launcher & Task Switcher";
             if (createStartMenu)
             {
+                string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+                string startMenuDir = Path.Combine(programs, "nLaunch");
+                string legacy = Path.Combine(programs, "nstart77");
                 Directory.CreateDirectory(startMenuDir);
-                CreateShortcut(startMenuLnk, targetExe, installDir, "nstart77 — Personal Launcher & Task Switcher", "", targetExe);
-                CreateShortcut(uninstallLnk, uninstallCmd, installDir, "Uninstall nstart77", "", targetExe);
+                CreateShortcut(Path.Combine(startMenuDir, "nLaunch.lnk"), Path.Combine(legacy, "nstart77.lnk"),
+                    targetExe, installDir, description, targetExe);
+                CreateShortcut(Path.Combine(startMenuDir, "Uninstall nLaunch.lnk"), Path.Combine(legacy, "Uninstall nstart77.lnk"),
+                    uninstallCmd, installDir, "Uninstall nLaunch", targetExe);
+                try { Directory.Delete(legacy, false); } catch { } // Only if empty.
             }
 
             if (createDesktop)
             {
-                CreateShortcut(desktopLnk, targetExe, installDir, "nstart77 — Personal Launcher & Task Switcher", "", targetExe);
+                string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                CreateShortcut(Path.Combine(desktop, "nLaunch.lnk"), Path.Combine(desktop, "nstart77.lnk"),
+                    targetExe, installDir, description, targetExe);
             }
 
             progress(93, "Configuring boot autorun & Windows registry...");
@@ -213,7 +213,7 @@ namespace NStart77Setup
             {
                 if (uninstKey != null)
                 {
-                    uninstKey.SetValue("DisplayName", "nstart77");
+                    uninstKey.SetValue("DisplayName", "nLaunch");
                     uninstKey.SetValue("DisplayVersion", GetAppVersion());
                     uninstKey.SetValue("Publisher", "nirli-439");
                     uninstKey.SetValue("DisplayIcon", targetExe + ",0");
@@ -228,7 +228,7 @@ namespace NStart77Setup
 
             if (launchAfter)
             {
-                progress(98, "Launching nstart77...");
+                progress(98, "Launching nLaunch...");
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = targetExe,
@@ -250,11 +250,28 @@ $ErrorActionPreference = 'SilentlyContinue'
 Get-Process -Name 'nstart77', 'RaycastPersonal' | Stop-Process -Force
 Start-Sleep -Milliseconds 400
 
-$smDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'nstart77'
-if (Test-Path $smDir) { Remove-Item $smDir -Recurse -Force }
-
-$deskLnk = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'nstart77.lnk'
-if (Test-Path $deskLnk) { Remove-Item $deskLnk -Force }
+$shell = New-Object -ComObject WScript.Shell
+$programs = [Environment]::GetFolderPath('Programs')
+$desktop = [Environment]::GetFolderPath('DesktopDirectory')
+function Remove-LauncherShortcut($Path, $Target, $Arguments = '') {
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        $shortcut = $shell.CreateShortcut($Path)
+        if ($shortcut.TargetPath -eq (Join-Path $PSScriptRoot $Target) -and $shortcut.Arguments -eq $Arguments) {
+            Remove-Item -LiteralPath $Path -Force
+        }
+    }
+}
+foreach ($brand in 'nLaunch', 'nstart77') {
+    $smDir = Join-Path $programs $brand
+    Remove-LauncherShortcut (Join-Path $smDir ($brand + '.lnk')) 'nstart77.exe'
+    Remove-LauncherShortcut (Join-Path $smDir ('Uninstall ' + $brand + '.lnk')) 'Uninstall-nstart77.cmd'
+    Remove-LauncherShortcut (Join-Path $desktop ($brand + '.lnk')) 'nstart77.exe'
+    Remove-LauncherShortcut (Join-Path $programs ('Task Manager (' + $brand + ').lnk')) 'nstart77.exe' '--addon task-manager'
+    Remove-LauncherShortcut (Join-Path $programs ('Clipboard Manager (' + $brand + ').lnk')) 'nstart77.exe' '--addon clipboard-manager'
+    if ((Test-Path -LiteralPath $smDir) -and !(Get-ChildItem -LiteralPath $smDir -Force)) {
+        [IO.Directory]::Delete($smDir, $false)
+    }
+}
 
 Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'nstart77', 'RaycastPersonal'
 Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\nstart77' -Recurse -Force
@@ -263,7 +280,7 @@ $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Start-Process -FilePath 'cmd.exe' -ArgumentList ""/c ping -n 2 127.0.0.1 >nul & rmdir /s /q `""$dir`"""" -WindowStyle Hidden
 if (-not $Quiet) {
     Add-Type -AssemblyName PresentationFramework
-    [System.Windows.MessageBox]::Show('nstart77 has been uninstalled.', 'nstart77 Uninstaller', 'OK', 'Information') | Out-Null
+    [System.Windows.MessageBox]::Show('nLaunch has been uninstalled.', 'nLaunch Uninstaller', 'OK', 'Information') | Out-Null
 }
 ";
             File.WriteAllText(psPath, psBody, new UTF8Encoding(false));
@@ -290,7 +307,7 @@ if (-not $Quiet) {
             Thread.Sleep(250);
         }
 
-        private static void CreateShortcut(string lnkPath, string targetPath, string workDir, string description, string args, string iconExe)
+        private static void CreateShortcut(string lnkPath, string legacyPath, string targetPath, string workDir, string description, string iconExe)
         {
             try
             {
@@ -299,13 +316,19 @@ if (-not $Quiet) {
                 dynamic shell = Activator.CreateInstance(t);
                 if (shell == null) return;
                 dynamic sc = shell.CreateShortcut(lnkPath);
+                if (File.Exists(lnkPath) && (!string.Equals((string)sc.TargetPath, targetPath, StringComparison.OrdinalIgnoreCase) ||
+                    !string.IsNullOrEmpty((string)sc.Arguments))) return;
                 sc.TargetPath = targetPath;
                 sc.WorkingDirectory = workDir;
                 sc.Description = description;
                 sc.IconLocation = iconExe + ",0";
-                if (!string.IsNullOrEmpty(args))
-                    sc.Arguments = args;
                 sc.Save();
+                if (File.Exists(legacyPath))
+                {
+                    dynamic old = shell.CreateShortcut(legacyPath);
+                    if (string.Equals((string)old.TargetPath, targetPath, StringComparison.OrdinalIgnoreCase) &&
+                        string.IsNullOrEmpty((string)old.Arguments)) File.Delete(legacyPath);
+                }
             }
             catch { }
         }
@@ -335,7 +358,7 @@ if (-not $Quiet) {
             _noLaunch = noLaunch;
             string ver = SetupProgram.GetAppVersion();
 
-            Text = "nstart77 Setup v" + ver;
+            Text = "nLaunch Setup v" + ver;
             ClientSize = new Size(490, 527);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -353,7 +376,7 @@ if (-not $Quiet) {
             };
             var titleLbl = new Label
             {
-                Text = "Install nstart77  v" + ver,
+                Text = "Install nLaunch  v" + ver,
                 Font = new Font("Segoe UI Semibold", 15f),
                 ForeColor = Color.White,
                 Location = new Point(22, 14),
@@ -436,7 +459,7 @@ if (-not $Quiet) {
             tips.SetToolTip(_chkKeepAwake, "Stops your PC from sleeping, from the tray or by typing \"awake 2h\".");
             tips.SetToolTip(_chkDownloadsStack, "Mac-style Downloads stack (Ctrl+Alt+D), from GitHub.");
             tips.SetToolTip(_chkMisterDm, "Fast, modern download manager by Ahmed Nefzaoui.");
-            _chkLaunch = MakeCheck("Launch nstart77 after installation", 364, !_noLaunch);
+            _chkLaunch = MakeCheck("Launch nLaunch after installation", 364, !_noLaunch);
             Controls.Add(_chkTaskManager);
             Controls.Add(_chkClipboard);
             Controls.Add(_chkKeepAwake);
@@ -449,7 +472,7 @@ if (-not $Quiet) {
 
             _statusLabel = new Label
             {
-                Text = "Ready to install nstart77.",
+                Text = "Ready to install nLaunch.",
                 Location = new Point(24, 406),
                 Size = new Size(442, 20),
                 ForeColor = Color.FromArgb(175, 180, 190)
@@ -510,7 +533,7 @@ if (-not $Quiet) {
             string targetDir = (_dirBox.Text ?? "").Trim();
             if (string.IsNullOrEmpty(targetDir))
             {
-                MessageBox.Show(this, "Please choose an install folder.", "nstart77 Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Please choose an install folder.", "nLaunch Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -557,7 +580,7 @@ if (-not $Quiet) {
                     BeginInvoke((MethodInvoker)delegate
                     {
                         _progress.Value = 100;
-                        _statusLabel.Text = "nstart77 installed successfully!";
+                        _statusLabel.Text = "nLaunch installed successfully!";
                         _installBtn.Visible = false;
                         _cancelBtn.Text = "Finish";
                         _cancelBtn.Enabled = true;

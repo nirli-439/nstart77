@@ -7,19 +7,16 @@ export function fuzzyMatch(query: string, target: string, extraKeywords: string[
   const q = query.trim().toLowerCase();
   if (!q) return { score: 0, indices: [] };
 
-  const tLower = target.toLowerCase();
-  const direct = scoreString(q, tLower);
-  if (direct) return direct;
-
-  let bestExtra: number | null = null;
+  let best = scoreString(q, target.toLowerCase());
+  if (best && best.score >= 720) return best;
   for (const kw of extraKeywords) {
     if (!kw) continue;
     const m = scoreString(q, kw.toLowerCase());
-    if (m && (bestExtra === null || m.score > bestExtra)) {
-      bestExtra = m.score * 0.72;
+    if (m && (!best || m.score * 0.72 > best.score)) {
+      best = { score: m.score * 0.72, indices: [] };
     }
   }
-  return bestExtra !== null ? { score: bestExtra, indices: [] } : null;
+  return best;
 }
 
 function scoreString(q: string, target: string): FuzzyMatch | null {
@@ -61,7 +58,8 @@ function scoreString(q: string, target: string): FuzzyMatch | null {
   }
 
   if (qi < q.length) return null;
-  return { score: score - target.length * 0.15, indices };
+  // Long runs separated by one gap can otherwise outscore an exact title.
+  return { score: Math.min(360, score - target.length * 0.15), indices };
 }
 
 export function frecencyBoost(count: number, lastUsedAt: number): number {

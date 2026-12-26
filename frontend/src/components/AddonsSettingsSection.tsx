@@ -87,7 +87,7 @@ export const AddonsSettingsSection: React.FC<Props> = ({ flash, openTab }) => {
   return (
     <>
       <div className="ray-settings-row-desc" style={{ margin: '0 2px 14px' }}>
-        Add-ons are optional apps for nstart77. The built-in ones open in their own window, get their own taskbar button and Start
+        Add-ons are optional apps for nLaunch. The built-in ones open in their own window, get their own taskbar button and Start
         menu shortcut, and can replace the Windows tool on its usual shortcut. Search their names in the launcher to open,
         install or replace them.
       </div>
@@ -96,7 +96,7 @@ export const AddonsSettingsSection: React.FC<Props> = ({ flash, openTab }) => {
       <div className="ray-settings-group">
         {windows.map((a) => (
           <React.Fragment key={a.id}>
-            <Row icon={addonBadge(a.id, 13)} title={a.name} desc={<>{a.description}<br /><span style={{ opacity: 0.75 }}>{statusText(a)}{a.enabled ? ` · Start menu: "${a.name} (nstart77)"` : ''}</span></>}>
+            <Row icon={addonBadge(a.id, 13)} title={a.name} desc={<>{a.description}<br /><span style={{ opacity: 0.75 }}>{statusText(a)}{a.enabled ? ` · Available in the Start menu` : ''}</span></>}>
               {a.enabled && (
                 <button className="ray-btn" disabled={busy(a)} onClick={() => call(a.id, 'addons.open', { id: a.id })}>
                   <Rocket size={13} /> Open
@@ -109,7 +109,7 @@ export const AddonsSettingsSection: React.FC<Props> = ({ flash, openTab }) => {
                 icon={<span style={{ width: 22, display: 'inline-flex', justifyContent: 'center', color: 'var(--color-text-tertiary)' }}><Keyboard size={14} /></span>}
                 title={`Replace ${a.replaces} (${a.replaceHotkey})`}
                 desc={a.replaced
-                  ? `${a.replaceHotkey} opens nstart77's ${a.name}.${a.id === 'task-manager' ? ' Windows Task Manager is still one click away in its Actions (Ctrl+K).' : ''}`
+                  ? `${a.replaceHotkey} opens nLaunch's ${a.name}.${a.id === 'task-manager' ? ' Windows Task Manager is still one click away in its Actions (Ctrl+K).' : ''}`
                   : `Off: ${a.replaceHotkey} opens ${a.replaces} as usual.`}
               >
                 <Toggle checked={a.replaced} disabled={busy(a)} onChange={(v) => call(a.id, 'addons.setReplace', { id: a.id, on: v })} />

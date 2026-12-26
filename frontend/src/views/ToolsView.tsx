@@ -56,7 +56,7 @@ export const ToolsView: React.FC<Props> = ({ query, selectedIndex, setSelectedIn
   return (
     <div className="ray-scroll">
       <div className="ray-section-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
-        <span>Tools used by nstart77 integrations</span>
+        <span>Tools used by nLaunch integrations</span>
         <span style={{ fontWeight: 400, opacity: 0.6 }}>{missing ? `${missing} not installed` : 'All installed'}</span>
       </div>
       {list.length === 0 ? (

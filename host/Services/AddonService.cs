@@ -193,7 +193,7 @@ public sealed class AddonService
         ReplaceChanged?.Invoke();
         Changed();
         return (true, on
-            ? $"{a.ReplaceHotkey} now opens nstart77's {a.Name} instead of {a.Replaces}"
+            ? $"{a.ReplaceHotkey} now opens nLaunch's {a.Name} instead of {a.Replaces}"
             : $"{a.ReplaceHotkey} opens {a.Replaces} again");
     }
 
@@ -373,42 +373,34 @@ public sealed class AddonService
             SyncShortcut(a, IsEnabled(a.Id));
     }
 
-    private static string ShortcutPath(AddonDef a) =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), $"{a.Name} (nstart77).lnk");
-
     private static void SyncShortcut(AddonDef a, bool enabled)
     {
         try
         {
-            var lnk = ShortcutPath(a);
+            var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            var lnk = Path.Combine(programs, $"{a.Name} (nLaunch).lnk");
+            var legacy = Path.Combine(programs, $"{a.Name} (nstart77).lnk");
             var exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe) || exe.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase)) return;
             // Dev builds share the real settings DB: never point the user's Start menu at a bin\ folder.
             if (exe.Contains(@"\bin\Debug\", StringComparison.OrdinalIgnoreCase) || exe.Contains(@"\bin\Release\", StringComparison.OrdinalIgnoreCase)) return;
-            if (enabled)
+            var arguments = $"--addon {a.Id}";
+            bool IsOurs(string path)
             {
-                // (Re)create when missing or when it points at another nstart77.exe (moved / reinstalled).
-                if (!File.Exists(lnk) || !string.Equals(ShortcutTarget(lnk), exe, StringComparison.OrdinalIgnoreCase))
-                    BridgeDispatcher.CreateShortcut(lnk, exe, Path.GetDirectoryName(exe) ?? "", $"nstart77 {a.Name}: {a.Description}", $"--addon {a.Id}");
+                var shortcut = Win32Native.ResolveShortcut(path);
+                return string.Equals(shortcut.TargetPath, exe, StringComparison.OrdinalIgnoreCase) &&
+                    shortcut.Arguments == arguments;
             }
-            else if (File.Exists(lnk))
+            if (File.Exists(lnk))
             {
-                File.Delete(lnk);
+                if (!IsOurs(lnk)) return;
+                if (!enabled) File.Delete(lnk);
             }
+            else if (enabled && !BridgeDispatcher.CreateShortcut(lnk, exe, Path.GetDirectoryName(exe) ?? "",
+                $"nLaunch {a.Name}: {a.Description}", arguments)) return;
+            if (File.Exists(legacy) && IsOurs(legacy)) File.Delete(legacy);
         }
         catch { }
-    }
-
-    private static string? ShortcutTarget(string lnk)
-    {
-        try
-        {
-            var shellType = Type.GetTypeFromProgID("WScript.Shell");
-            if (shellType == null) return null;
-            dynamic? shell = Activator.CreateInstance(shellType);
-            return shell?.CreateShortcut(lnk).TargetPath as string;
-        }
-        catch { return null; }
     }
 
     // ------------------------------------------------------------------ external apps

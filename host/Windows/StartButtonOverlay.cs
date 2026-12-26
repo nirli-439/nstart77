@@ -47,7 +47,7 @@ internal sealed class StartButtonOverlay : Window
         Topmost = true;
         Width = Height = 1;
         Left = Top = -32000;
-        ToolTip = "nstart77";
+        ToolTip = "nLaunch";
 
         var image = new Image { Source = LoadIcon(), Stretch = Stretch.Uniform, Margin = new Thickness(0) };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);

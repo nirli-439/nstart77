@@ -180,22 +180,29 @@ public sealed class HerdrService
     public Task<(bool Ok, string Message)> FocusAgentAsync(string terminal, Action hideLauncher) =>
         DoAndShowAsync("agent.focus", new Dictionary<string, object?> { ["terminal"] = terminal }, hideLauncher, "Showing agent");
 
-    /// <summary>New space, optionally starting an agent (argv) with a first message (task).</summary>
-    public Task<(bool Ok, string Message)> NewSpaceAsync(string? name, string? folder, string[]? argv, string? task, Action hideLauncher)
+    /// <summary>Only a recognized agent can receive a first message. Never type it into a shell.</summary>
+    public async Task<(bool Ok, string Message)> NewSpaceAsync(string? name, string? folder, string agent, string? task, Action hideLauncher)
     {
-        var args = new Dictionary<string, object?>();
-        if (!string.IsNullOrWhiteSpace(name)) args["name"] = name.Trim();
-        // Default: Settings → Herdr → Default Folder, else the user's home (Herdr would otherwise
-        // use the focused terminal's folder, which may be on another machine).
+        if (_db.GetSetting("herdrEnabled") == "false") return (false, "Enable Herdr in Settings first");
         if (string.IsNullOrWhiteSpace(folder)) folder = _db.GetSetting("herdrDefaultFolder");
-        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder.Trim()))
-            folder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        args["folder"] = folder.Trim();
-        args["machine"] = ""; // this computer
-        if (argv is { Length: > 0 }) args["argv"] = argv;
-        if (!string.IsNullOrWhiteSpace(task)) args["task"] = task.Trim();
-        args["focus"] = true;
-        return DoAndShowAsync("space.new", args, hideLauncher, argv is { Length: > 0 } ? $"Started {argv[0]} in a new Herdr space" : "Created a Herdr space");
+        folder = string.IsNullOrWhiteSpace(folder)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            : FileSearchService.ExpandUserPath(folder);
+        if (!Directory.Exists(folder)) return (false, "Herdr folder unavailable. Press Ctrl+O to choose another folder.");
+
+        var args = new Dictionary<string, object?> { ["folder"] = folder, ["machine"] = "", ["focus"] = true };
+        if (!string.IsNullOrWhiteSpace(name)) args["name"] = name.Trim();
+        if (agent != "none")
+        {
+            var cli = AiCliLauncher.Detect().FirstOrDefault(c => c.Id == agent);
+            if (cli == null) return (false, "Unknown Herdr agent");
+            if (!cli.Installed) cli = AiCliLauncher.Detect(force: true).First(c => c.Id == agent);
+            if (!cli.Installed) return (false, $"{cli.Name} CLI not found. Install {cli.Command} first.");
+            args["argv"] = new[] { cli.Command };
+            if (!string.IsNullOrWhiteSpace(task)) args["task"] = task.Trim();
+        }
+        else if (!string.IsNullOrWhiteSpace(task)) return (false, "Choose an agent for this task");
+        return await DoAndShowAsync("space.new", args, hideLauncher, agent == "none" ? "Created a Herdr space" : $"Started {agent} in a new Herdr space");
     }
 
     /// <summary>Types <paramref name="text"/> into a terminal and presses Enter (<c>herdr-core send</c>).</summary>
@@ -216,7 +223,6 @@ public sealed class HerdrService
 
     private async Task<(bool Ok, string Message)> DoAndShowAsync(string command, Dictionary<string, object?> args, Action hideLauncher, string okMessage)
     {
-        System.Windows.Application.Current.Dispatcher.Invoke(hideLauncher);
         var (running, runMsg) = await EnsureRunningAsync();
         if (!running) return (false, runMsg);
         var app = AppExe()!;
@@ -225,6 +231,7 @@ public sealed class HerdrService
         Invalidate();
         var err = ErrorText(stdout, stderr);
         if (code != 0) return (false, err ?? $"herdr-app do {command} failed ({code})");
+        System.Windows.Application.Current.Dispatcher.Invoke(hideLauncher);
         await BringToFrontAsync();
         return (true, okMessage);
     }

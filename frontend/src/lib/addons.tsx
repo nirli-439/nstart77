@@ -370,7 +370,7 @@ export function buildAddonRootRows(q: string, state: AddonState, ctx: AddonRootC
           ? {
             id: `addon:${a.id}:restore`,
             title: `Restore ${a.replaces}`,
-            subtitle: `${a.replaceHotkey} opens ${a.replaces} again instead of nstart77's ${a.name}`,
+            subtitle: `${a.replaceHotkey} opens ${a.replaces} again instead of nLaunch's ${a.name}`,
             section,
             tag: 'Replace',
             score: m.score - 20,
@@ -381,8 +381,8 @@ export function buildAddonRootRows(q: string, state: AddonState, ctx: AddonRootC
           }
           : {
             id: `addon:${a.id}:replace`,
-            title: `Replace ${a.replaces} with nstart77`,
-            subtitle: `${a.replaceHotkey} opens nstart77's ${a.name} · undo anytime (search "restore ${a.replaces.toLowerCase()}")`,
+            title: `Replace ${a.replaces} with nLaunch`,
+            subtitle: `${a.replaceHotkey} opens nLaunch's ${a.name} · undo anytime (search "restore ${a.replaces.toLowerCase()}")`,
             section,
             tag: 'Replace',
             score: m.score - 2,

@@ -43,7 +43,7 @@
                     </Grid>
                 </Border>
             </Grid>
-            <TextBlock x:Name="TitleText" Text="nstart77" Foreground="#FFFFFF" FontSize="19" FontWeight="SemiBold"
+            <TextBlock x:Name="TitleText" Text="nLaunch" Foreground="#FFFFFF" FontSize="19" FontWeight="SemiBold"
                        FontFamily="Segoe UI Variable Text, Segoe UI"
                        HorizontalAlignment="Center" Margin="0,0,0,5" />
             <TextBlock x:Name="StatusText" Text="Starting..." Foreground="#8CFFFFFF" FontSize="12.5"

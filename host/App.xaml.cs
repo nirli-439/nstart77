@@ -336,11 +336,11 @@ public partial class App : Application
             if ((_db?.GetSetting("notifyNewApps") ?? "true") != "true") return;
 
             string title = added.Count == 1
-                ? "New Software Detected — nstart77"
-                : $"{added.Count} New Apps Detected — nstart77";
+                ? "New Software Detected — nLaunch"
+                : $"{added.Count} New Apps Detected — nLaunch";
             string body = added.Count == 1
                 ? $"{added[0].Name} is ready to run. Click to configure a shortcut."
-                : $"{string.Join(", ", added.Take(2).Select(a => a.Name))}{(added.Count > 2 ? $" (+{added.Count - 2} more)" : "")} added to nstart77. Click to set shortcuts.";
+                : $"{string.Join(", ", added.Take(2).Select(a => a.Name))}{(added.Count > 2 ? $" (+{added.Count - 2} more)" : "")} added to nLaunch. Click to set shortcuts.";
             ShowWindowsNotification(title, body, "new-apps");
         };
         _ = Task.Run(async () =>
@@ -459,7 +459,7 @@ public partial class App : Application
 
         var hotkey = _hotkeys?.CurrentStatus.ActiveLauncherHotkey ?? "Alt+Space";
         ShowWindowsNotification(
-            "nstart77 is ready to use",
+            "nLaunch is ready to use",
             $"Minimized in your tray. Press {hotkey} (or Win) anytime, or click here to open.",
             "launcher");
     }
@@ -653,7 +653,7 @@ public partial class App : Application
         _trayIcon = new NotifyIcon
         {
             Icon = _trayIconGraphic,
-            Text = "nstart77",
+            Text = "nLaunch",
             ContextMenuStrip = menu
         };
         _trayIcon.MouseClick += (_, args) =>
@@ -761,7 +761,7 @@ public partial class App : Application
                 {
                     _lastNotifiedUpdateVersion = info.LatestVersion;
                     ShowWindowsNotification(
-                        "nstart77 Update Available",
+                        "nLaunch Update Available",
                         $"Version v{info.LatestVersion} is available on GitHub. Click to install.",
                         "update");
                 }
@@ -887,7 +887,7 @@ public partial class App : Application
         if (_keepAwakeDisplayItem != null && _db != null)
             _keepAwakeDisplayItem.Checked = string.Equals(_db.GetSetting("keepAwake.keepDisplay"), "true", StringComparison.OrdinalIgnoreCase);
         if (updateTooltip && _trayIcon != null)
-            _trayIcon.Text = active ? "nstart77 · Keep Awake on" : "nstart77";
+            _trayIcon.Text = active ? "nLaunch · Keep Awake on" : "nLaunch";
     }
 
     private void QuitApp()

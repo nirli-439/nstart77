@@ -11,7 +11,8 @@ import {
   GoogleDriveIndexStatus, NoteItem, onBridgeEvent, QuicklinkItem, ScriptCommand, ScriptRunResult, SnippetItem, UpdateCheckInfo,
 } from '../lib/bridge';
 import { evaluateCalculator, parseCurrenciesSetting } from '../lib/calculator';
-import { frecencyBoost, fuzzyMatch } from '../lib/fuzzy';
+import { fuzzyMatch } from '../lib/fuzzy';
+import { matchLocal } from '../lib/localSearch';
 import { isHoverSelection, selectOnHover } from '../lib/hoverSelect';
 import { applyThemeToDocument, resolveEffectiveThemeId } from '../lib/themes';
 import { BuiltinRoute, PERSONAL_COMMANDS, PersonalCommandDef, WINDOW_LAYOUTS } from '../data/commands';
@@ -28,7 +29,8 @@ import { useRequiredTools } from '../lib/requiredTools';
 import { buildIndexRootRows, useRootIndex } from '../lib/rootIndex';
 import { buildFileRootRows, useFileRootMatches } from '../lib/rootFiles';
 import { isSimpleMode, simpleExtensionStates, simpleKeepsCommandId, simpleKeepsRow } from '../lib/simpleMode';
-import { buildHerdrRootRows, useHerdr } from '../lib/herdr';
+import { agentPromptRow, buildHerdrRootRows, useHerdr } from '../lib/herdr';
+import { parseAgentPrompt } from '../lib/agentPrompt';
 import { buildDownloadsStackRootRows, useDownloadsStack } from '../lib/downloadsStack';
 import { buildAddonRootRows, useAddons } from '../lib/addons';
 import { buildNotifChatRootRows, notifChatEnabled, useNotifChatItems } from '../lib/notifChat';
@@ -155,24 +157,24 @@ const TOUR_STEPS: {
   keys: string[];
 }[] = [
   {
-    title: 'Launch & Install Software',
-    desc: 'Type to search apps, Start Menu shortcuts & Steam/Epic games, or install missing software straight from Winget & Chocolatey.',
+    title: 'nstart77 is now nLaunch',
+    desc: 'Type a name to find apps, files and folders together. Press Enter to open the first result.',
     keys: ['Alt+Space', 'Win', 'Ctrl+1..9'],
   },
   {
-    title: 'Calculator, Currency & Ask Gemini',
-    desc: 'Calculate math, convert live currencies ($100, 100 usd to ils), check timezones, or type "g <question>" to ask the Gemini Desktop popup.',
-    keys: ['$100', '100 usd to ils', 'g <prompt>'],
+    title: 'Start an AI task in Herdr',
+    desc: 'Try “codex review my changes”. Use agy, claude or gemini to pick another tool. Press Ctrl+O to start in a specific folder.',
+    keys: ['Enter', 'Ctrl+O'],
   },
   {
-    title: 'Home Folder & Google Drive Search',
-    desc: 'Search indexed Home folder files and synced Google Drives. Press Ctrl+I on any result to ignore its folder from indexing.',
-    keys: ['Search Files', 'Search Google Drive', 'Ctrl+I'],
+    title: 'Find Files and Folders',
+    desc: 'Search by name, folder or extension. In File Search, Ctrl+I ignores the selected folder.',
+    keys: ['files budget', '*.pdf', 'Ctrl+I'],
   },
   {
-    title: 'Task Switcher, Clipboard & Notes',
-    desc: 'Switch open windows visually with Alt+Tab (Alt+1..9), search Clipboard History with OCR, open Floating Notes, or manage apps in AppControl.',
-    keys: ['Alt+Tab', 'Alt+Shift+V', 'Alt+Shift+N'],
+    title: 'Windows, Clipboard and Calculator',
+    desc: 'Switch open windows, search clipboard history or type a calculation in the search bar.',
+    keys: ['Alt+Tab', 'Alt+Shift+V', '15% of 240'],
   },
   {
     title: 'Key Remaps, Action Menu & Settings',
@@ -824,7 +826,7 @@ export const LauncherApp: React.FC = () => {
             } else if (res?.error) {
               showToast(`Update check failed: ${res.error}`);
             } else {
-              showToast(`nstart77 v${res?.currentVersion ?? '1.2.0'} is up to date`);
+              showToast(`nLaunch${res?.currentVersion ? ' v' + res.currentVersion : ''} is up to date`);
             }
           }
           break;
@@ -832,7 +834,7 @@ export const LauncherApp: React.FC = () => {
           {
             const st = await callBridge<FileIndexStatus>('files.reindex');
             if (st) setFileIndex(st);
-            showToast('Indexing Home folder files...');
+            showToast('Indexing files and folders…');
           }
           break;
         case 'reindex-gdrive':
@@ -948,18 +950,23 @@ export const LauncherApp: React.FC = () => {
       }),
     [settings.timeFormat, configuredCurrencies, settings.defaultCurrency, currencyRates]
   );
-  // Smart answers: Hebrew / natural-language phrasing falls back to a normalized calculator query.
+  const rootQuery = route === 'root' && !scopeId ? query : '';
+  const prompt = useMemo(() => settings.herdrEnabled !== 'false' ? parseAgentPrompt(rootQuery) : null,
+    [rootQuery, settings.herdrEnabled]);
+  // A prompt has one destination. Don't also submit it to search, smart answers or query history.
+  const searchQuery = prompt ? '' : rootQuery;
   const calcResult = useMemo(
-    () => (route === 'root' && !scopeId ? evaluateSmartCalc(query, evalCalc) : null),
-    [route, query, evalCalc, scopeId]
+    () => searchQuery ? evaluateSmartCalc(searchQuery, evalCalc) : null,
+    [searchQuery, evalCalc]
   );
 
   const wslRootDistros = useWslRootDistros(extensionStates['wsl'] !== false);
-  const pwRoot = usePasswordRootMatches(route === 'root' ? query : '', extensionStates['passwords'] !== false);
-  // Matching files from the local index, under the other results (Settings > File Search can turn it off).
+  const pwRoot = usePasswordRootMatches(searchQuery, extensionStates['passwords'] !== false);
+  // Use the same ranking pass as applications, including after a background index completes.
   const fileRoot = useFileRootMatches(
-    route === 'root' && !scopeId ? query : '',
+    searchQuery,
     extensionStates['file-search'] !== false && settingOn(settings, 'rootFileResults'),
+    fileIndex?.lastIndexedAt,
   );
   const { tools: reqTools, install: reqInstall } = useRequiredTools();
   // All-in-one search: SSH hosts, projects, open tasks and Docker containers in root results.
@@ -998,45 +1005,37 @@ export const LauncherApp: React.FC = () => {
     setQuery(term);
     setSelectedIndex(0);
   }, []);
-  const pathProbe = usePathProbe(route === 'root' && !scopeId ? query : '', settingOn(settings, 'searchPathDetect'));
+  const pathProbe = usePathProbe(searchQuery, settingOn(settings, 'searchPathDetect'));
   const rowDetails = useRowDetails(apps, games, frecency, settings.showResultDetails !== 'false');
 
   const rootItems = useMemo<RootRow[]>(() => {
     if (route !== 'root') return [];
+    if (prompt) return [agentPromptRow(prompt, settings, showToast)];
     const q = query.trim();
     const scopeDef = findScope(scopeId);
     const frecMap = new Map(frecency.map((f) => [f.itemId, f]));
     const ovMap = new Map(overrides.map((o) => [o.commandId, o]));
 
-    const all: RootRow[] = [];
+    const all: RootRow[] = fileRoot?.length ? buildFileRootRows(fileRoot, showToast) : [];
 
     // 1. Personal Commands (filtered by Extension Store install state)
     for (const cmd of PERSONAL_COMMANDS) {
+      if (simple && !simpleKeepsCommandId(cmd.id)) continue;
       if (cmd.extensionId && extensionStates[cmd.extensionId] === false) continue;
       const ov = ovMap.get(cmd.id);
-      if (ov && !ov.enabled) continue;
-      const keywords = [...(cmd.keywords ?? []), cmd.category];
-      if (ov?.alias) keywords.push(ov.alias);
-
-      const m = q ? fuzzyMatch(q, cmd.title, keywords) : { score: 0, indices: [] };
-      const aliasExact = Boolean(q && ov?.alias && ov.alias.toLowerCase() === q.toLowerCase());
-      if (!m && !aliasExact) continue;
-
       const f = frecMap.get(cmd.id);
-      const boost = f ? frecencyBoost(f.count, f.lastUsedAt) : 0;
-      const pinBoost = ov?.pinned ? 400 : 0;
-      const aliasBoost = aliasExact ? 1200 : 0;
+      const m = matchLocal(q, cmd.title, ov, f, [...(cmd.keywords ?? []), cmd.category]);
+      if (!m) continue;
 
       all.push({
         id: cmd.id,
         title: cmd.title,
         subtitle: cmd.category,
-        section: ov?.pinned ? 'Pinned' : f && !q ? 'Suggestions' : q ? 'Results' : cmd.category,
+        section: q ? 'Results' : ov?.pinned ? 'Pinned' : f ? 'Suggestions' : cmd.category,
         tag: 'Command',
         alias: ov?.alias,
         hotkey: ov?.hotkey,
-        indices: m?.indices,
-        score: (m?.score ?? 0) + boost + pinBoost + aliasBoost,
+        ...m,
         icon: renderCommandIcon(cmd.icon, cmd.wmLayout),
         primaryLabel: cmd.route ? 'Open Command' : 'Run Command',
         hasInlineArg: cmd.hasInlineArg,
@@ -1069,20 +1068,18 @@ export const LauncherApp: React.FC = () => {
     // 2. Installed Windows Applications
     for (const app of apps) {
       const ov = ovMap.get(app.id);
-      if (ov && !ov.enabled) continue;
-      const m = q ? fuzzyMatch(q, app.name, [app.source, ov?.alias ?? '']) : { score: 0, indices: [] };
-      if (!m) continue;
       const f = frecMap.get(app.id);
-      const boost = f ? frecencyBoost(f.count, f.lastUsedAt) : 0;
+      const m = matchLocal(q, app.name, ov, f, [], app.path);
+      if (!m) continue;
       all.push({
         id: app.id,
         title: app.name,
         subtitle: app.source === 'uwp' ? 'Windows App' : 'Application',
-        section: ov?.pinned ? 'Pinned' : f && !q ? 'Suggestions' : 'Applications',
+        section: q ? 'Results' : ov?.pinned ? 'Pinned' : f ? 'Suggestions' : 'Applications',
         tag: 'Application',
+        alias: ov?.alias,
         hotkey: ov?.hotkey,
-        indices: m.indices,
-        score: m.score + boost + (ov?.pinned ? 400 : 0),
+        ...m,
         icon: <AppIcon src={app.iconUrl} />,
         primaryLabel: 'Open Application',
         onExecute: async () => {
@@ -1194,23 +1191,19 @@ export const LauncherApp: React.FC = () => {
     if (extensionStates['games'] !== false) {
       for (const game of games) {
         const ov = ovMap.get(game.id);
-        if (ov && !ov.enabled) continue;
-        const m = q ? fuzzyMatch(q, game.name, ['game', 'steam', 'epic', ov?.alias ?? '']) : { score: 0, indices: [] };
-        const aliasExact = Boolean(q && ov?.alias && ov.alias.toLowerCase() === q.toLowerCase());
-        if (!m && !aliasExact) continue;
         const f = frecMap.get(game.id);
         if (!q && !f && !ov?.pinned) continue;
-        const boost = f ? frecencyBoost(f.count, f.lastUsedAt) : 0;
+        const m = matchLocal(q, game.name, ov, f, ['game', 'steam', 'epic']);
+        if (!m) continue;
         all.push({
           id: game.id,
           title: game.name,
           subtitle: 'Game',
-          section: ov?.pinned ? 'Pinned' : f && !q ? 'Suggestions' : 'Games',
+          section: q ? 'Results' : ov?.pinned ? 'Pinned' : f ? 'Suggestions' : 'Games',
           tag: 'Game',
           alias: ov?.alias,
           hotkey: ov?.hotkey,
-          indices: m?.indices,
-          score: (m?.score ?? 0) + boost + (ov?.pinned ? 400 : 0) + (aliasExact ? 1200 : 0),
+          ...m,
           icon: game.iconUrl ? <AppIcon src={game.iconUrl} /> : <Gamepad2 size={15} style={{ color: 'var(--green)' }} />,
           primaryLabel: 'Launch Game',
           onExecute: async () => {
@@ -1245,7 +1238,7 @@ export const LauncherApp: React.FC = () => {
     const buildPool = !q && frecency.length > 0;
 
     // 3. Quicklinks (only when searching or pinned)
-    if (q || buildPool || scopeDef) {
+    if (!simple && (q || buildPool || scopeDef)) {
       for (const ql of quicklinks) {
         const m = fuzzyMatch(q, ql.name, [ql.link, 'quicklink']);
         if (!m) continue;
@@ -1463,7 +1456,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     if (scopeDef?.match) ordered = ordered.filter(scopeDef.match);
-    const trimmed = (simple ? ordered.filter(simpleKeepsRow) : ordered).slice(0, q || scopeDef ? 45 : 35);
+    const trimmed = ordered.slice(0, q || scopeDef ? 45 : 35);
     if (scopeDef && q && trimmed.length === 0) {
       trimmed.push({
         id: 'scope:everywhere',
@@ -1486,7 +1479,7 @@ export const LauncherApp: React.FC = () => {
         trimmed.unshift({
           id: 'instant:shell',
           title: `Run PowerShell: ${shellCmd}`,
-          subtitle: 'Execute command and view output in nstart77',
+          subtitle: 'Execute command and view output in nLaunch',
           section: 'Suggestions',
           tag: 'PowerShell',
           score: 3000,
@@ -1562,14 +1555,14 @@ export const LauncherApp: React.FC = () => {
         });
       }
       // Tasks & calendar events: "task buy milk tomorrow", "event lunch with Dana fri 13:00"
-      insertProductivityRows<RootRow>(trimmed, buildProductivityRows(q, {
+      if (!simple) insertProductivityRows<RootRow>(trimmed, buildProductivityRows(q, {
         showToast,
         resetQuery: () => setQuery(''),
         openTasks: () => { setQuery(''); setRoute('tasks'); setSelectedIndex(0); },
       }), q);
 
-      trimmed.push(...buildFileRootRows(fileRoot, showToast));
-      const noLocalMatch = trimmed.length === 0;
+      const waitingForFiles = fileRoot === null && trimmed.length === 0;
+      const noLocalMatch = trimmed.length === 0 && !waitingForFiles;
       const useSection = `Use "${q}" with...`;
       if (extensionStates['package-manager'] !== false) {
         const pkgFallback: RootRow = {
@@ -1661,9 +1654,9 @@ export const LauncherApp: React.FC = () => {
       trimmed.push(
         {
           id: 'fallback:files',
-          title: 'Search Files',
-          subtitle: 'File Search',
-          section: useSection,
+          title: 'Search Files and Folders',
+          subtitle: q,
+          section: waitingForFiles ? 'Results' : useSection,
           tag: 'Command',
           score: -10,
           icon: renderCommandIcon('folder-search'),
@@ -1741,11 +1734,11 @@ export const LauncherApp: React.FC = () => {
     }
 
     return simple ? trimmed.filter(simpleKeepsRow) : trimmed;
-  }, [simple, route, query, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, addons, notifItems, fileRoot]);
+  }, [simple, route, query, prompt, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, addons, notifItems, fileRoot]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({
-    query: route === 'root' && !scopeId && !simple ? query : '',
+    query: simple ? '' : searchQuery,
     settings,
     calcActive: Boolean(calcResult),
     baseRows: rootItems,
@@ -1881,7 +1874,7 @@ export const LauncherApp: React.FC = () => {
   const searchBar = useSearchBarController({
     route, query, setQuery, setRoute, scopeId, setScopeId, selectedIndex, setSelectedIndex,
     navCount: navRootCount, currentRow: currentRootRow, inlinePromptOpen: Boolean(inlinePrompt),
-    launcherVisible, settings, searchRef,
+    launcherVisible, settings, searchRef, agentPrompt: !!prompt,
   });
   recordHistoryRef.current = searchBar.recordHistory;
 
@@ -1976,7 +1969,7 @@ export const LauncherApp: React.FC = () => {
 
     // Dispatch Action Panel keyboard shortcuts (e.g. Ctrl+Enter, Ctrl+Shift+Enter, Ctrl+P, Ctrl+C, Ctrl+X, Ctrl+O, Ctrl+I, Ctrl+R, Ctrl+W, Ctrl+S, Ctrl+T)
     if (!inlinePrompt && (e.ctrlKey || e.altKey)) {
-      const matched = activeActions.find((act, idx) => idx > 0 && matchesActionShortcut(e, act.shortcut));
+      const matched = activeActions.find((act, idx) => (idx > 0 || route === 'files') && matchesActionShortcut(e, act.shortcut));
       if (matched) {
         const ae = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
         const hasTextSel = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && ae.selectionStart !== ae.selectionEnd;
@@ -2004,7 +1997,7 @@ export const LauncherApp: React.FC = () => {
     } else if (e.key === 'Enter' && !inlinePrompt) {
       const tag = document.activeElement?.tagName;
       if (tag === 'TEXTAREA' || tag === 'INPUT' && document.activeElement !== searchRef.current) return;
-      if (activeActions[0]) {
+      if (activeActions[0] && (route !== 'files' || activeActions[0].id === 'open')) {
         e.preventDefault();
         activeActions[0].onSelect();
       }
@@ -2056,7 +2049,7 @@ export const LauncherApp: React.FC = () => {
     passwords: 'Passwords',
     tools: 'Tools & Integrations',
     wsl: 'WSL Distros',
-    tasks: 'nstart77 Tasks',
+    tasks: 'nLaunch Tasks',
     'env-explorer': 'Environment Variables & PATH',
     'text-transform': 'Smart Text Transform',
     'app-packs': 'Recommended App Packs',
@@ -2141,7 +2134,7 @@ export const LauncherApp: React.FC = () => {
             value={query}
             onChange={searchBar.handleInputChange}
             placeholder={placeholderText}
-            title="Search apps, files, Google Drive, Winget/Choco, math/currency ($100), !bangs (!yt, !gh), paths, colours — or 'g <question>' to ask Gemini"
+            title="Search apps, files and folders. Start a Herdr task with codex, agy, claude or gemini followed by your request."
             scope={searchBar.scope}
             onRemoveScope={() => setScopeId(null)}
             ghost={searchBar.ghost}
@@ -2692,7 +2685,7 @@ export const LauncherApp: React.FC = () => {
       {/* Slim Indexing Progress Strip (Home folder or Google Drive) */}
       {!isCompact && (fileIndex?.isIndexing || gdriveIndex?.isIndexing) && (() => {
         const active = fileIndex?.isIndexing ? fileIndex : gdriveIndex!;
-        const label = fileIndex?.isIndexing ? 'Indexing Home folder…' : 'Indexing Google Drive…';
+        const label = fileIndex?.isIndexing ? 'Indexing files and folders…' : 'Indexing Google Drive…';
         return (
           <div
             style={{
@@ -2787,11 +2780,11 @@ export const LauncherApp: React.FC = () => {
       {!isCompact && (
         <div className="ray-footer">
           <div className="ray-footer-left">
-            <span className="ray-brand-dot" title="nstart77 is running locally in the background">
+            <span className="ray-brand-dot" title="nLaunch is running locally in the background">
               <Sparkles size={10} />
             </span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {route === 'emoji' ? emojiStatus : route === 'root' ? 'nstart77' : routeTitle[route]}
+              {route === 'emoji' ? emojiStatus : route === 'root' ? 'nLaunch' : routeTitle[route]}
             </span>
             {quickTimers.length > 0 && (
               <button
@@ -2813,7 +2806,7 @@ export const LauncherApp: React.FC = () => {
               type="button"
               className="ray-action-trigger"
               style={{ height: 22, padding: '0 6px', color: tourOpen ? 'var(--accent)' : 'var(--color-text-secondary)' }}
-              title="Quick Guide: 5-step walkthrough of how to use nstart77"
+              title="Quick Guide: 5-step walkthrough of how to use nLaunch"
               onClick={() => {
                 setTourOpen((o) => !o);
                 setTourStep(0);
@@ -2843,7 +2836,7 @@ export const LauncherApp: React.FC = () => {
                 <Shortcut keys={['Tab']} />
               </span>
             )}
-            {activeActions[0] && (
+            {activeActions[0] && (route !== 'files' || activeActions[0].id === 'open') && (
               <button
                 className="ray-action-trigger"
                 title={`Run "${activeActions[0].title}" (Enter)`}

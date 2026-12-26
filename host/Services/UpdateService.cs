@@ -243,7 +243,7 @@ public sealed class UpdateService
                 return (false, "Downloaded archive does not contain nstart77.exe.");
 
             // 4. Write detached PowerShell swap + relaunch helper
-            broadcastEvent("update:progress", new { stage = "restarting", percent = 100, message = "Installing update & restarting nstart77..." });
+            broadcastEvent("update:progress", new { stage = "restarting", percent = 100, message = "Installing update & restarting nLaunch..." });
             var targetDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var scriptPath = Path.Combine(tempRoot, "apply-update.ps1");
             int currentPid = Environment.ProcessId;

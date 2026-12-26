@@ -39,7 +39,7 @@ import { buildProductivityRows, insertProductivityRows, productivityIcon } from 
 import { buildAiRootRows, runRootAiCommand, setAiSettingsSnapshot } from '../lib/aiRootIntegration';
 import { formatUsedAgo, rankSuggestions, recentUses } from '../lib/suggestions';
 import { evaluateSmartCalc, useSmartAnswers } from '../lib/smartAnswers';
-import { findScope, settingOn } from '../lib/searchBar';
+import { findScope, parseCmdQuery, settingOn } from '../lib/searchBar';
 import { buildSearchBarFallbackRows, buildSearchBarTopRows, searchBarFallbackLead, usePathProbe } from '../lib/searchBarRows';
 import { useSearchBarController } from '../lib/searchBarController';
 import { SearchBarField } from '../components/SearchBarField';
@@ -258,7 +258,7 @@ function renderCommandIcon(icon: string, wmLayout?: string): React.ReactNode {
 
 export const LauncherApp: React.FC = () => {
   const [query, setQuery] = useState('');
-  /** Root search scope chip ("app ", "cmd ", ...) — see lib/searchBar.ts. */
+  /** Root search scope chip ("app ", "command ", ...) — see lib/searchBar.ts. */
   const [scopeId, setScopeId] = useState<string | null>(null);
   const recordHistoryRef = useRef<() => void>(() => {});
   const [route, setRoute] = useState<BuiltinRoute | 'root'>('root');
@@ -953,8 +953,10 @@ export const LauncherApp: React.FC = () => {
   const rootQuery = route === 'root' && !scopeId ? query : '';
   const prompt = useMemo(() => settings.herdrEnabled !== 'false' ? parseAgentPrompt(rootQuery) : null,
     [rootQuery, settings.herdrEnabled]);
-  // A prompt has one destination. Don't also submit it to search, smart answers or query history.
-  const searchQuery = prompt ? '' : rootQuery;
+  const cmdLine = parseCmdQuery(rootQuery);
+  // Keep direct actions out of search providers, smart answers and query history.
+  const directAction = !!(prompt || cmdLine);
+  const searchQuery = directAction ? '' : rootQuery;
   const calcResult = useMemo(
     () => searchQuery ? evaluateSmartCalc(searchQuery, evalCalc) : null,
     [searchQuery, evalCalc]
@@ -1011,6 +1013,20 @@ export const LauncherApp: React.FC = () => {
   const rootItems = useMemo<RootRow[]>(() => {
     if (route !== 'root') return [];
     if (prompt) return [agentPromptRow(prompt, settings, showToast)];
+    if (cmdLine) return [{
+      id: 'instant:cmd',
+      section: 'Command Prompt',
+      title: cmdLine,
+      subtitle: 'Opens a new window in your home folder and keeps it open',
+      tag: 'cmd.exe',
+      score: 3000,
+      icon: <Terminal size={15} />,
+      primaryLabel: 'Run in Command Prompt',
+      onExecute: async () => {
+        const ok = await callBridge<boolean>('shell.openCmd', { command: cmdLine }).catch(() => false);
+        if (!ok) showToast('Could not open Command Prompt');
+      },
+    }];
     const q = query.trim();
     const scopeDef = findScope(scopeId);
     const frecMap = new Map(frecency.map((f) => [f.itemId, f]));
@@ -1734,7 +1750,7 @@ export const LauncherApp: React.FC = () => {
     }
 
     return simple ? trimmed.filter(simpleKeepsRow) : trimmed;
-  }, [simple, route, query, prompt, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, addons, notifItems, fileRoot]);
+  }, [simple, route, query, prompt, cmdLine, frecency, overrides, extensionStates, localExtensions, apps, taskbarPinned, games, quicklinks, snippets, scripts, notes, settings, scopeId, pathProbe, launcherVisible, executeBuiltin, recordUse, showToast, wslRootDistros, pwRoot, reqTools, reqInstall, openPasswords, askSecret, rootIndex, herdr, downloadsStack, addons, notifItems, fileRoot]);
 
   // Smart answers (weather, time, dates, AI CLI questions) — see lib/smartAnswers.tsx
   const smart = useSmartAnswers({
@@ -1874,7 +1890,7 @@ export const LauncherApp: React.FC = () => {
   const searchBar = useSearchBarController({
     route, query, setQuery, setRoute, scopeId, setScopeId, selectedIndex, setSelectedIndex,
     navCount: navRootCount, currentRow: currentRootRow, inlinePromptOpen: Boolean(inlinePrompt),
-    launcherVisible, settings, searchRef, agentPrompt: !!prompt,
+    launcherVisible, settings, searchRef, skipHistory: directAction,
   });
   recordHistoryRef.current = searchBar.recordHistory;
 
@@ -2134,7 +2150,7 @@ export const LauncherApp: React.FC = () => {
             value={query}
             onChange={searchBar.handleInputChange}
             placeholder={placeholderText}
-            title="Search apps, files and folders. Start a Herdr task with codex, agy, claude or gemini followed by your request."
+            title="Search apps, files and folders. Use cmd for Command Prompt or codex, agy, claude or gemini for a Herdr task."
             scope={searchBar.scope}
             onRemoveScope={() => setScopeId(null)}
             ghost={searchBar.ghost}

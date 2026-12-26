@@ -25,7 +25,7 @@ interface Options {
   /** Selected root row (null when the calculator card or nothing is selected). */
   currentRow: { title: string; hasInlineArg?: boolean } | null;
   inlinePromptOpen: boolean;
-  agentPrompt: boolean;
+  skipHistory: boolean;
   launcherVisible: boolean;
   settings: Record<string, string | undefined>;
   searchRef: React.RefObject<HTMLInputElement>;
@@ -88,10 +88,10 @@ export function useSearchBarController(o: Options) {
   const fullText = serializeScopedQuery(scope, query);
 
   const recordHistory = useCallback(() => {
-    if (!historyOn || route !== 'root' || o.agentPrompt) return;
+    if (!historyOn || route !== 'root' || o.skipHistory) return;
     if (/^!\S*$/.test(fullText.trim())) return; // half-typed bang picker, not a real search
     pushSearchHistory(fullText);
-  }, [historyOn, route, fullText, o.agentPrompt]);
+  }, [historyOn, route, fullText, o.skipHistory]);
 
   const recallText = useCallback((text: string) => {
     const hit = scopesOn ? detectScopePrefix(text, simple) : null;

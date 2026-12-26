@@ -1323,6 +1323,15 @@ public sealed class BridgeDispatcher
             case "media.control":
                 return PowerFeaturesHelper.SendMediaKey(GetString(p, "action") ?? "play-pause");
 
+            case "shell.openCmd":
+                {
+                    var start = PowerFeaturesHelper.CommandPromptStartInfo(GetString(p, "command") ?? "");
+                    using var process = System.Diagnostics.Process.Start(start);
+                    if (process == null) return false;
+                    System.Windows.Application.Current.Dispatcher.Invoke(_hideLauncher);
+                    return true;
+                }
+
             case "shell.run":
                 return await PowerFeaturesHelper.RunQuickShellAsync(GetString(p, "command") ?? "");
 

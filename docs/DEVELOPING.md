@@ -9,7 +9,7 @@ Requires the **.NET 8 SDK**, **Node.js 18+** and the **WebView2 Runtime** (inclu
 ```powershell
 .\build.ps1      # build the frontend and the .NET host
 .\run.ps1        # run from the build output
-.\install.ps1    # install to %LOCALAPPDATA%\Programs\nstart77 with shortcuts and autorun
+.\install.ps1    # install to %LOCALAPPDATA%\Programs\nLaunch or upgrade the existing install
 ```
 
 Run search checks on Windows with Node 22.6+ and the .NET 8 SDK. The Herdr test uses a fake executable and never contacts an AI service.

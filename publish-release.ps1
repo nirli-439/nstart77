@@ -103,7 +103,7 @@ if ([string]::IsNullOrWhiteSpace($Notes)) {
 **nstart77 is now nLaunch.** Existing installations keep their settings, executable and install folder.
 
 - **Recommended — Windows Installer:** Download and run **``nLaunch-$tag-Setup.exe``**
-  - Installs to ``%LOCALAPPDATA%\Programs\nstart77`` (zero .NET dependencies required)
+  - New installations use ``%LOCALAPPDATA%\Programs\nLaunch`` and include the .NET runtime
   - Creates **Start Menu** & **Desktop** shortcuts
   - Enables **Autorun on Windows boot** (minimized in tray)
   - Registers **nLaunch** in Windows *Installed Apps* with a clean uninstaller

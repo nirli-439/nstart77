@@ -78,9 +78,12 @@ namespace NStart77Setup
 
         internal static string GetDefaultInstallDir()
         {
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Programs", "nstart77");
+            var programs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+            // Upgrade an existing legacy install in place. New installs use the product name.
+            var legacy = Path.Combine(programs, "nstart77");
+            if (File.Exists(Path.Combine(legacy, "nstart77.exe")) && !Directory.Exists(Path.Combine(programs, "nLaunch")))
+                return legacy;
+            return Path.Combine(programs, "nLaunch");
         }
 
         internal static void InstallCore(
@@ -430,7 +433,7 @@ if (-not $Quiet) {
                 {
                     dlg.SelectedPath = _dirBox.Text;
                     if (dlg.ShowDialog(this) == DialogResult.OK)
-                        _dirBox.Text = Path.Combine(dlg.SelectedPath, "nstart77");
+                        _dirBox.Text = Path.Combine(dlg.SelectedPath, "nLaunch");
                 }
             };
             Controls.Add(_browseBtn);

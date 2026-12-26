@@ -2,7 +2,30 @@ using System.IO;
 using System.Text.Json;
 using RaycastPersonal.Services;
 
-// Run on Windows. All test data lives under a temporary directory. No apps are launched.
+// Exercise cmd.exe with a harmless pipeline in a hidden, redirected console.
+var info = PowerFeaturesHelper.CommandPromptStartInfo("echo \"A & B\" | findstr /L /C:\"A & B\"");
+if (info.CreateNoWindow || info.UseShellExecute ||
+    info.WorkingDirectory != Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
+    throw new Exception("Wrong Command Prompt launch settings");
+info.CreateNoWindow = true;
+info.RedirectStandardInput = info.RedirectStandardOutput = true;
+using (var cmd = System.Diagnostics.Process.Start(info)!)
+{
+    cmd.StandardInput.WriteLine("@echo SESSION_%COMSPEC%");
+    cmd.StandardInput.WriteLine("exit");
+    cmd.StandardInput.Close();
+    if (!cmd.WaitForExit(5000))
+    {
+        cmd.Kill();
+        throw new Exception("Command Prompt did not finish");
+    }
+    var output = cmd.StandardOutput.ReadToEnd();
+    if (!output.Contains("\"A & B\"") || !output.Contains("SESSION_" + Environment.GetEnvironmentVariable("COMSPEC")))
+        throw new Exception("Command line quoting or interactive session failed");
+}
+Console.WriteLine("PASS: cmd quoting, pipe and interactive session");
+
+// All catalog test data lives under a temporary directory. No discovered apps are launched.
 var root = Directory.CreateTempSubdirectory("nstart77-apps-");
 Environment.SetEnvironmentVariable("NSTART77_DATA_DIR", root.FullName);
 try

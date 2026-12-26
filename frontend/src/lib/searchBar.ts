@@ -1,6 +1,6 @@
 /**
  * Search-bar logic for the root launcher (pure, no React):
- *  - scoped search prefixes ("app ", "cmd ", "file ", Hebrew aliases) shown as a chip
+ *  - scoped search prefixes ("app ", "command ", "file ", Hebrew aliases) shown as a chip
  *  - query history (Up arrow in an empty bar), persisted in localStorage
  *  - "!bang" quick web searches (built-in + user-defined in Settings)
  *  - default web-search engine for the "Use … with" fallbacks
@@ -46,7 +46,7 @@ const notFallback = (r: ScopeRowLike) => !r.id.startsWith('fallback:') && !r.id.
 
 export const SEARCH_SCOPES: SearchScope[] = [
   { id: 'apps', label: 'Apps', aliases: ['app', 'apps', 'אפליקציה', 'אפליקציות'], kind: 'filter', match: (r) => notFallback(r) && (r.tag === 'Application' || r.tag === 'Game') },
-  { id: 'commands', label: 'Commands', aliases: ['cmd', 'command', 'commands', 'פקודה', 'פקודות'], kind: 'filter', match: (r) => r.id.startsWith('cmd:') || r.id.startsWith('ext:') || r.id.startsWith('script') },
+  { id: 'commands', label: 'Commands', aliases: ['command', 'commands', 'פקודה', 'פקודות'], kind: 'filter', match: (r) => r.id.startsWith('cmd:') || r.id.startsWith('ext:') || r.id.startsWith('script') },
   { id: 'games', label: 'Games', aliases: ['game', 'games', 'משחק', 'משחקים'], kind: 'filter', match: (r) => notFallback(r) && r.tag === 'Game' },
   { id: 'notes', label: 'Notes', aliases: ['note', 'notes', 'פתק', 'פתקים'], kind: 'filter', match: (r) => r.id.startsWith('note:') },
   { id: 'snippets', label: 'Snippets', aliases: ['snip', 'snippet', 'snippets'], kind: 'filter', match: (r) => r.id.startsWith('sn:') },
@@ -57,6 +57,11 @@ export const SEARCH_SCOPES: SearchScope[] = [
   { id: 'files', label: 'Files', aliases: ['file', 'files', 'קובץ', 'קבצים'], kind: 'route', route: 'files' },
   { id: 'clipboard', label: 'Clipboard', aliases: ['clip', 'clipboard', 'לוח'], kind: 'route', route: 'clipboard' },
 ];
+
+/** Only "cmd " followed by a command is an execution request. Keep bare "cmd" searchable. */
+export function parseCmdQuery(text: string): string | null {
+  return /^cmd[ \t]+(.+)$/i.exec(text.trim())?.[1] ?? null;
+}
 
 export function findScope(id: string | null | undefined): SearchScope | null {
   if (!id) return null;
@@ -93,7 +98,9 @@ export function loadSearchHistory(): string[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, HISTORY_MAX);
+    // Before 1.32, "cmd" was a search filter. Recalling an old search must never turn it into a shell command.
+    return parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      .slice(0, HISTORY_MAX).map(x => x.replace(/^\s*cmd(?=\s)/i, 'command'));
   } catch {
     return [];
   }
@@ -370,6 +377,7 @@ export interface HintFlags {
 
 export function rootPlaceholderHints(f: HintFlags): string[] {
   const hints = ['Search apps, files and folders…'];
+  hints.push('Type “cmd dir” to run a command in a new window');
   if (f.herdr) hints.push('Start a Herdr task with “codex review my changes”', 'Try “agy explain this project”');
   hints.push('Find PDFs with “*.pdf” or “invoices .pdf”');
   if (!f.simple) hints.push(

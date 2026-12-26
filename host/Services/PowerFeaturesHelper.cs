@@ -285,6 +285,23 @@ public static class PowerFeaturesHelper
         }
     }
 
+    public static ProcessStartInfo CommandPromptStartInfo(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command) || command.IndexOfAny(['\0', '\r', '\n']) >= 0)
+            throw new ArgumentException("Enter one command line.", nameof(command));
+
+        // cmd /S strips exactly the outer quotes. Preserve the user's own quoting and pipes.
+        // The launcher is a GUI process, so Windows creates a console for this child.
+        return new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            Arguments = $"/D /S /K \"{command}\"",
+            WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            UseShellExecute = false,
+            CreateNoWindow = false
+        };
+    }
+
     public static async Task<ScriptRunResultDto> RunQuickShellAsync(string command)
     {
         var sw = Stopwatch.StartNew();

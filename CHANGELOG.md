@@ -7,6 +7,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### nstart77 is now nLaunch
 
+- Type `cmd dir /b` or `cmd` followed by your own command and press Enter. A new Command Prompt window runs the command and stays open. Use `command` to filter launcher commands.
+- New Windows installations use the `nLaunch` program folder.
 - The launcher, tray, Settings and installer use the new name. The executable and data folder retain their existing names to preserve updates, settings and shortcuts.
 - Start a fresh local Herdr space from the search bar. Type `codex`, `agy`, `claude` or `gemini` followed by a task, then press Enter. Ctrl+O lets you choose a project folder. Works in Simple mode.
 - Apps, files and folders now share a ranked results list. Search by executable name, path, alias or extension. Exact names beat loose matches, and file results refresh when indexing finishes.

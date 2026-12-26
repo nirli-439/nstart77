@@ -29,8 +29,11 @@
 | `code.exe` | Finds the app by executable name |
 | `invoices .pdf` | Finds PDFs with “invoices” in the name or folder path |
 | `files *.xlsx` | Opens File Search for spreadsheets |
+| `cmd dir /b` | Lists your home folder in a new Command Prompt window |
 | `codex review my changes` | Starts Codex in a fresh Herdr space |
 | `agy explain the build errors` | Starts Antigravity in a fresh Herdr space |
+
+**Run a command.** Type `cmd` followed by a command and press **Enter**. The window stays open for follow-up commands. Use `command settings` to filter launcher commands. Direct shell commands skip launcher history.
 
 **Start an AI task.** Install Herdr and the CLI you want to use. Type `codex`, `agy`, `claude` or `gemini` followed by your request. Press **Enter** to send it, or **Ctrl+O** to choose a folder and start there. Set your usual project in **Settings → Herdr → Default Folder**. The default is your Windows home folder. A tool name alone stays a normal search. Use `files` before a filename that starts with one of these names.
 
@@ -161,6 +164,6 @@ Press <kbd>Alt</kbd>+<kbd>H</kbd> in any text box and just talk. A small pill sh
 2. Run it. nLaunch starts in your tray.
 3. Press <kbd>Alt</kbd>+<kbd>Space</kbd>.
 
-Existing users can update in place. nLaunch keeps the `nstart77.exe` filename and data folder for compatibility. Run Setup to refresh Windows shortcuts and the Installed Apps name.
+New installations use `%LOCALAPPDATA%\Programs\nLaunch`. Existing users can update in place. nLaunch keeps the `nstart77.exe` filename and data folder for compatibility. Run Setup to refresh Windows shortcuts and the Installed Apps name.
 
 <sub>What's new: [CHANGELOG](CHANGELOG.md) · Building from source and plugins: [docs/DEVELOPING.md](docs/DEVELOPING.md)</sub>

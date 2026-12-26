@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\nstart77'),
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\nLaunch'),
     [switch]$NoStartMenu,
     [switch]$NoDesktop,
     [switch]$NoAutorun,
@@ -9,6 +9,11 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $csproj = Join-Path $root 'host\nstart77.csproj'
+$legacyDir = Join-Path $env:LOCALAPPDATA 'Programs\nstart77'
+if (!$PSBoundParameters.ContainsKey('InstallDir') -and !(Test-Path -LiteralPath $InstallDir) -and
+    (Test-Path -LiteralPath (Join-Path $legacyDir 'nstart77.exe'))) {
+    $InstallDir = $legacyDir
+}
 
 Write-Host "1/4 Building React frontend..." -ForegroundColor Cyan
 Push-Location (Join-Path $root 'frontend')

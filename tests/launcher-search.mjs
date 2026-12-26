@@ -4,7 +4,24 @@ import test from 'node:test';
 import { parseAgentPrompt } from '../frontend/src/lib/agentPrompt.ts';
 import { fuzzyMatch } from '../frontend/src/lib/fuzzy.ts';
 import { fileScore, matchLocal } from '../frontend/src/lib/localSearch.ts';
-import { detectScopePrefix, rootPlaceholderHints } from '../frontend/src/lib/searchBar.ts';
+import { detectScopePrefix, loadSearchHistory, parseCmdQuery, rootPlaceholderHints } from '../frontend/src/lib/searchBar.ts';
+
+test('cmd runs only an explicit command and does not consume other scopes', () => {
+  assert.equal(parseCmdQuery('  CmD   dir "A & B" | sort  '), 'dir "A & B" | sort');
+  assert.equal(parseCmdQuery('cmd echo שלום && ver'), 'echo שלום && ver');
+  for (const q of ['cmd', 'cmd  ', 'cmd.exe', 'cmdlet', 'files cmd notes', 'codex cmd dir', 'cmd echo one\necho two']) {
+    assert.equal(parseCmdQuery(q), null);
+  }
+  assert.equal(detectScopePrefix('cmd dir', true), null);
+  assert.equal(detectScopePrefix('command settings', true).scope.id, 'commands');
+  assert.equal(detectScopePrefix('commands settings').scope.id, 'commands');
+  globalThis.window = { localStorage: { getItem: () => JSON.stringify(['cmd settings', 'cmd']) } };
+  try {
+    assert.deepEqual(loadSearchHistory(), ['command settings', 'cmd']);
+  } finally {
+    delete globalThis.window;
+  }
+});
 
 test('only a complete tool name plus text starts a Herdr task', () => {
   for (const q of ['codex', 'agy   ', 'codex.exe file', 'my codex task', 'files codex notes', 'claude.md', 'cmd hello']) {

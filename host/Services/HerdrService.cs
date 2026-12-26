@@ -198,8 +198,16 @@ public sealed class HerdrService
             if (cli == null) return (false, "Unknown Herdr agent");
             if (!cli.Installed) cli = AiCliLauncher.Detect(force: true).First(c => c.Id == agent);
             if (!cli.Installed) return (false, $"{cli.Name} CLI not found. Install {cli.Command} first.");
-            args["argv"] = new[] { cli.Command };
-            if (!string.IsNullOrWhiteSpace(task)) args["task"] = task.Trim();
+            // Herdr appends "task" as a positional argument. Antigravity only accepts
+            // an interactive prompt via -i, so supply it once in argv instead.
+            var prompt = task?.Trim();
+            if (agent == "agy" && !string.IsNullOrEmpty(prompt))
+                args["argv"] = new[] { cli.Command, "-i", prompt };
+            else
+            {
+                args["argv"] = new[] { cli.Command };
+                if (!string.IsNullOrEmpty(prompt)) args["task"] = prompt;
+            }
         }
         else if (!string.IsNullOrWhiteSpace(task)) return (false, "Choose an agent for this task");
         return await DoAndShowAsync("space.new", args, hideLauncher, agent == "none" ? "Created a Herdr space" : $"Started {agent} in a new Herdr space");

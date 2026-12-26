@@ -46,6 +46,7 @@ try
         var result = await Launch(agent);
         Check(result.Ok, $"{agent} failed: {result.Message}");
     }
+    Check((await Launch("agy", "   ")).Ok, "Empty Antigravity session rejected");
     Check((await Launch("none", null)).Ok, "Empty shell rejected");
     Check(!(await Launch("none")).Ok, "Prompt accepted for shell");
     Check(!(await Launch("cmd.exe")).Ok, "Unknown agent accepted");
@@ -56,7 +57,7 @@ try
     Check(!(await Launch("agy")).Ok, "Disabled integration accepted");
 
     var calls = File.ReadAllLines(capture);
-    Check(calls.Length == agents.Length + 1 && hidden == calls.Length, "Unexpected launches or hides");
+    Check(calls.Length == agents.Length + 2 && hidden == calls.Length, "Unexpected launches or hides");
     for (int i = 0; i < calls.Length; i++)
     {
         var argv = JsonSerializer.Deserialize<string[]>(calls[i])!;
@@ -64,16 +65,28 @@ try
         var payload = doc.RootElement;
         Check(payload.GetProperty("name").GetString() == name && payload.GetProperty("folder").GetString() == folder
             && payload.GetProperty("machine").GetString() == "" && payload.GetProperty("focus").GetBoolean(), "Wrong target");
-        if (i == agents.Length)
+        if (i == agents.Length + 1)
         {
             Check(!payload.TryGetProperty("argv", out _) && !payload.TryGetProperty("task", out _), "Shell received arguments");
             continue;
         }
-        var command = payload.GetProperty("argv");
-        Check(command.GetArrayLength() == 1 && command[0].GetString() == agents[i], "Wrong agent command");
+        var command = payload.GetProperty("argv").Deserialize<string[]>()!;
+        if (i == agents.Length)
+        {
+            Check(command.SequenceEqual(["agy"]) && !payload.TryGetProperty("task", out _),
+                "Empty Antigravity session received a prompt flag");
+            continue;
+        }
+        if (agents[i] == "agy")
+        {
+            Check(command.SequenceEqual(["agy", "-i", prompt]), "Antigravity needs one interactive prompt argument");
+            Check(!payload.TryGetProperty("task", out _), "Herdr would append the prompt a second time");
+            continue;
+        }
+        Check(command.SequenceEqual([agents[i]]), "Wrong agent command");
         Check(payload.GetProperty("task").GetString() == prompt, "Prompt changed in transit");
     }
-    Console.WriteLine("PASS: 4 agent prompts, empty shell, 5 rejected requests. Fake Herdr only.");
+    Console.WriteLine("PASS: 4 agent prompts, empty Antigravity session, empty shell, 5 rejected requests. Fake Herdr only.");
     return 0;
 }
 finally

@@ -14,7 +14,7 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <Product>nLaunch</Product>
     <AssemblyTitle>nLaunch</AssemblyTitle>
-    <Version>1.32.0</Version>
+    <Version>1.32.1</Version>
     <Authors>Personal Build</Authors>
     <!-- Published builds are precompiled: less JIT work at startup. -->
     <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
